@@ -15,6 +15,7 @@ pub mod notify;
 pub mod pad;
 pub mod power;
 pub mod privacy;
+pub mod procs;
 pub mod saving;
 pub mod sqlite;
 pub mod stats;

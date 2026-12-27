@@ -1,5 +1,6 @@
 //! The window itself: its frame, what it shows, and everything that reaches it.
 use crate::ui::{Hit, Out, Spot, Ui};
+use crate::uia::{self, Ask as Asked, Node, Role};
 use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, EASE};
 use skew_compose::glass::{fade, go, ui_color};
 use skew_compose::parts::{glide, Frame};
@@ -47,7 +48,7 @@ const MENU_LINE: f32 = 9.0;
 const BAR: f32 = 4.0;
 
 /// What Windows tells the window, in physical pixels of its inside.
-enum Ev {
+pub(crate) enum Ev {
     Move(f32, f32),
     Leave,
     Down(Button, bool, f32, f32),
@@ -64,6 +65,9 @@ enum Ev {
     Dropped(Vec<String>, f32, f32),
     Close,
     Wake,
+    /// A screen reader has come, or wants something from a place.
+    Told,
+    Ask(usize, Asked),
 }
 #[derive(Clone, Default)]
 struct Edge {
@@ -133,6 +137,7 @@ enum Ask<A: App> {
     Menu((f32, f32), Vec<Item<A::Act>>),
     Scroll(Id, f32, bool),
     See(Id, usize),
+    Say(String),
     After(Instant, A::Msg),
     Close,
 }
@@ -161,6 +166,10 @@ impl<A: App> Cx<'_, A> {
     /// Move a list so that this row can be seen, as little as possible.
     pub fn see(&mut self, list: Id, row: usize) {
         self.asks.push(Ask::See(list, row));
+    }
+    /// Have a screen reader say this, if there is one.
+    pub fn say(&mut self, text: &str) {
+        self.asks.push(Ask::Say(text.into()));
     }
     /// To the top, at once: the list shows something else now.
     pub fn rewind(&mut self, list: Id) {
@@ -235,6 +244,11 @@ struct List<A> {
     now: Option<(usize, usize)>,
     y: Animated,
 }
+struct Sheet<A> {
+    plane: Plane<A>,
+    veil: SpriteVisual,
+    r: Rect,
+}
 struct Menu<A> {
     plane: Plane<A>,
     items: Vec<Item<A>>,
@@ -245,7 +259,17 @@ struct Menu<A> {
 enum On {
     Base,
     List(Id),
+    Sheet,
     Menu,
+}
+/// A place for a screen reader: its number, that of its list, and where it is in the window.
+struct Reach<A> {
+    id: usize,
+    parent: usize,
+    r: Rect,
+    /// Scrolled out of sight.
+    hidden: bool,
+    spot: Spot<A>,
 }
 struct Press<A> {
     at: (f32, f32),
@@ -269,9 +293,13 @@ struct Host<A: App> {
     base: Plane<A::Act>,
     caret: SpriteVisual,
     lists: HashMap<Id, List<A::Act>>,
+    sheet: Option<Sheet<A::Act>>,
     menu: Option<Menu<A::Act>>,
     fields: HashMap<Id, TextBox>,
     field: Option<Id>,
+    /// What Tab has reached, among the places of the front, and the line around it.
+    tab: Option<usize>,
+    ring: Frame,
     paint: Vec<Paint>,
     hover: Option<(On, Rect)>,
     press: Option<Press<A::Act>>,
@@ -299,7 +327,10 @@ struct Look {
 fn look(dark: Option<bool>) -> Look {
     let cfg = Config::load(&profile::settings(&util::data_dir()));
     let sys = util::system_look();
-    i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
+    // A picture in a given look comes in the language that was set before.
+    if dark.is_none() {
+        i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
+    }
     let dark = dark.unwrap_or(match cfg.look.theme {
         Theme::Dark => true,
         Theme::Light => false,
@@ -337,6 +368,7 @@ impl<A: App> Host<A> {
         self.paint.push(paint);
         for a in asks {
             match a {
+                Ask::Say(t) => uia::announce(self.window, &t),
                 Ask::After(t, m) => self.timers.push((t, m)),
                 Ask::Close => self.close(),
                 Ask::Menu(at, items) => drop(self.open(at, items)),
@@ -351,6 +383,9 @@ impl<A: App> Host<A> {
                         let (y, top) = (l.y.target(), row as f32 * l.row);
                         let to = if top < y { top } else { y.max(top + l.row - l.area.h) };
                         self.scroll_to(id, to, false);
+                    }
+                    if uia::wanted() {
+                        uia::announce(self.window, &self.row_name(id, row));
                     }
                 }
             }
@@ -382,11 +417,13 @@ impl<A: App> Host<A> {
         let ground = if self.glass { self.c.tint.0 } else { self.c.solid };
         self.ground.SetBrush(&self.brush(ground)?)?;
         self.caret.SetBrush(&self.brush(self.c.accent)?)?;
+        self.ring.color(&self.gfx, self.c.accent)?;
         // They are made anew in the colours of now.
         for (_, l) in self.lists.drain() {
             self.base.holder.Children()?.Remove(&l.plane.holder)?;
         }
         self.base.glow.color(&self.gfx, self.c.glow)?;
+        self.drop_sheet();
         self.shut_menu();
         self.paint.push(Paint::All);
         Ok(())
@@ -423,7 +460,9 @@ impl<A: App> Host<A> {
             self.base.layer.paint(w, h, k, |p| app.draw(&mut Ui { p, c, active, most, fields, field, out: &mut out }))?;
             self.base.out = out;
             self.arrange()?;
+            self.paint_sheet()?;
             self.place_caret()?;
+            self.place_ring()?;
             let title = self.app.title();
             if title != self.title {
                 let _ = unsafe { SetWindowTextW(hwnd(self.window), &HSTRING::from(&title)) };
@@ -438,6 +477,7 @@ impl<A: App> Host<A> {
         }
         let p = self.pointer.0;
         self.point(p);
+        self.tell();
         if std::mem::take(&mut self.first) {
             // Only now, with something to show.
             unsafe {
@@ -462,7 +502,8 @@ impl<A: App> Host<A> {
                 let plane = Plane::new(&self.gfx, &self.c)?;
                 let bar = Frame::new(&self.gfx, (8000.0, 8000.0), 0.0, self.c.faint)?;
                 plane.holder.Children()?.InsertAtTop(&bar.visual)?;
-                self.base.holder.Children()?.InsertAtTop(&plane.holder)?;
+                // Under a sheet or a menu that is open.
+                self.base.holder.Children()?.InsertAbove(&plane.holder, &self.base.moving)?;
                 self.lists.insert(id, List { plane, bar, area, row, rows, now: None, y: Animated::new(0.0) });
             }
             let l = self.lists.get_mut(id).unwrap();
@@ -529,12 +570,62 @@ impl<A: App> Host<A> {
             return;
         }
         l.y.go(Instant::now(), y, on);
-        if let Err(_e) = self.paint_rows(id, false) {
+        if self.paint_rows(id, false).is_err() {
             self.paint.push(Paint::All);
         }
+        self.tell();
+    }
+    fn paint_sheet(&mut self) -> Result<()> {
+        let Some((w, h)) = self.app.sheet() else {
+            self.drop_sheet();
+            return Ok(());
+        };
+        let k = self.scale;
+        let (w, h) = (w.min(self.size.0 - 24.0), h.min(self.size.1 - 24.0));
+        let r = rect(((self.size.0 - w) / 2.0).round(), ((self.size.1 - h) * 0.4).round(), w, h);
+        let fresh = self.sheet.is_none();
+        if fresh {
+            let plane = Plane::new(&self.gfx, &self.c)?;
+            let veil = self.gfx.compositor.CreateSpriteVisual()?;
+            veil.SetBrush(&self.brush(Color::BLACK.alpha(if self.c.dark { 0.45 } else { 0.25 }))?)?;
+            let kids = self.base.holder.Children()?;
+            kids.InsertAtTop(&veil)?;
+            kids.InsertAtTop(&plane.holder)?;
+            self.shut_menu();
+            self.sheet = Some(Sheet { plane, veil, r });
+            (self.hover, self.tab) = (None, None);
+        }
+        let Some(s) = &mut self.sheet else { return Ok(()) };
+        s.r = r;
+        s.veil.SetSize(Vector2 { X: (self.size.0 * k).ceil(), Y: (self.size.1 * k).ceil() })?;
+        s.plane.place(px(r, k))?;
+        let mut out = Out::default();
+        let (app, c, active, fields, field) = (&self.app, self.c, self.active, &self.fields, self.field);
+        s.plane.layer.paint(w, h, k, |p| draw_sheet(app, &mut Ui { p, c, active, most: false, fields, field, out: &mut out }))?;
+        s.plane.out = out;
+        if fresh {
+            let t = self.motion.content_out();
+            fade(&s.veil, Some(0.0), 1.0, t, Duration::ZERO)?;
+            fade(&s.plane.holder, Some(0.0), 1.0, t, Duration::ZERO)?;
+        }
+        Ok(())
+    }
+    fn drop_sheet(&mut self) {
+        if let Some(s) = self.sheet.take() {
+            if let Ok(kids) = self.base.holder.Children() {
+                let _ = kids.Remove(&s.veil);
+                let _ = kids.Remove(&s.plane.holder);
+            }
+            (self.hover, self.tab) = (None, None);
+        }
+    }
+    /// Where the fields are: on the sheet while there is one. With the place of that surface in the window.
+    fn front(&self) -> (&Out<A::Act>, f32, f32) {
+        self.sheet.as_ref().map_or((&self.base.out, 0.0, 0.0), |s| (&s.plane.out, s.r.x, s.r.y))
     }
     fn place_caret(&mut self) -> Result<()> {
-        let at = self.base.out.caret.filter(|_| self.active);
+        let (front, dx, dy) = self.front();
+        let at = front.caret.filter(|_| self.active).map(|r| rect(r.x + dx, r.y + dy, r.w, r.h));
         self.caret.SetIsVisible(at.is_some())?;
         if let Some(r) = at {
             let r = px(r, self.scale);
@@ -560,6 +651,133 @@ impl<A: App> Host<A> {
             e.holes = out.spots.iter().filter(|s| s.act != Hit::Most).map(|s| px(s.r, k)).collect();
         });
         Ok(())
+    }
+
+    // The way through with Tab, and what a screen reader is told.
+
+    fn place_ring(&mut self) -> Result<()> {
+        let (front, dx, dy) = self.front();
+        let at = self.tab.and_then(|i| front.spots.get(i)).filter(|_| self.active).map(|s| rect(s.r.x + dx, s.r.y + dy, s.r.w, s.r.h));
+        match at {
+            Some(r) => self.ring.go(px(r.inset(-2.0, -2.0), self.scale), 11.0 * self.scale, self.motion.follow(), Duration::ZERO),
+            None => self.ring.hide(Duration::ZERO),
+        }
+    }
+    fn step(&mut self, back: bool) {
+        let front = self.front().0;
+        // The buttons of the window have keys of their own.
+        let ways: Vec<usize> = front.spots.iter().enumerate().filter(|s| matches!(s.1.act, Hit::Act(_) | Hit::Field(_))).map(|s| s.0).collect();
+        let here = ways.iter().position(|i| self.tab == Some(*i) || matches!(front.spots[*i].act, Hit::Field(f) if self.field == Some(f)));
+        let n = ways.len();
+        let next = match (here, back) {
+            (Some(i), false) => (i + 1) % n,
+            (Some(i), true) => (i + n - 1) % n,
+            (None, false) => 0,
+            (None, true) => n.saturating_sub(1),
+        };
+        let Some(&to) = ways.get(next) else { return };
+        let act = front.spots[to].act.clone();
+        // A field shows by itself that it has the keyboard.
+        (self.field, self.tab) = if let Hit::Field(f) = act { (Some(f), None) } else { (None, Some(to)) };
+        if let Some(f) = self.field {
+            self.fields.entry(f).or_default().select_all();
+        }
+        self.paint.push(Paint::All);
+    }
+    fn press(&mut self, s: Spot<A::Act>, how: How) {
+        let show = |how| {
+            let _ = unsafe { ShowWindow(hwnd(self.window), how) };
+        };
+        match s.act {
+            Hit::Act(act) => {
+                self.shut_menu();
+                self.call(|a, cx| a.act(act, how, cx));
+            }
+            _ if how.button != Button::Left => {}
+            Hit::Close => self.close(),
+            Hit::Least => show(SW_MINIMIZE),
+            Hit::Most => show(if unsafe { IsZoomed(hwnd(self.window)) }.as_bool() { SW_RESTORE } else { SW_MAXIMIZE }),
+            Hit::Field(_) => {}
+        }
+    }
+    /// The places of a list with their rows, each with its number in its row.
+    fn rows(l: &List<A::Act>) -> impl Iterator<Item = (usize, usize, &Spot<A::Act>)> {
+        let first = l.now.map_or(0, |n| n.0);
+        let mut last = (usize::MAX, 0);
+        l.plane.out.spots.iter().map(move |s| {
+            let row = first + (s.r.cy() / l.row).max(0.0) as usize;
+            last = if last.0 == row { (row, last.1 + 1) } else { (row, 0) };
+            (row, last.1, s)
+        })
+    }
+    fn row_name(&self, id: Id, row: usize) -> String {
+        self.lists.get(id).and_then(|l| Self::rows(l).find(|r| r.0 == row)).map_or(String::new(), |r| r.2.label.clone())
+    }
+    /// Every place that can be reached now.
+    fn places(&self) -> Vec<Reach<A::Act>> {
+        let mut v = vec![];
+        if let Some(m) = &self.menu {
+            let there = |r: Rect| rect(r.x + m.r.x, r.y + m.r.y, r.w, r.h);
+            return m.plane.out.spots.iter().enumerate().map(|(i, s)| Reach { id: uia::plain(i), parent: 0, r: there(s.r), hidden: false, spot: s.clone() }).collect();
+        }
+        let (front, dx, dy) = self.front();
+        for (i, s) in front.spots.iter().enumerate() {
+            v.push(Reach { id: uia::plain(i), parent: 0, r: rect(s.r.x + dx, s.r.y + dy, s.r.w, s.r.h), hidden: false, spot: s.clone() });
+        }
+        if self.sheet.is_none() {
+            // In the order in which they were announced.
+            for (no, at) in self.base.out.lists.iter().enumerate() {
+                let Some(l) = self.lists.get(at.id) else { continue };
+                let top = l.now.map_or(0.0, |n| n.0 as f32 * l.row) - l.y.target();
+                for (row, nth, s) in Self::rows(l) {
+                    let r = rect(s.r.x + l.area.x, s.r.y + l.area.y + top, s.r.w, s.r.h);
+                    let hidden = r.bottom() <= l.area.y || r.y >= l.area.bottom();
+                    v.push(Reach { id: uia::row(no, row, nth), parent: uia::list(no), r, hidden, spot: s.clone() });
+                }
+            }
+        }
+        v
+    }
+    fn tell(&self) {
+        if !uia::wanted() {
+            return;
+        }
+        let k = self.scale;
+        let mut s = uia::Snap { title: self.app.title(), ..Default::default() };
+        if self.menu.is_none() && self.sheet.is_none() {
+            for (no, at) in self.base.out.lists.iter().enumerate() {
+                s.nodes.push(Node { id: uia::list(no), parent: 0, name: String::new(), role: Role::List, r: px(at.area, k), text: None, hidden: false });
+            }
+        }
+        for Reach { id, parent, r, hidden, spot } in self.places() {
+            let field = if let Hit::Field(f) = spot.act { Some(f) } else { None };
+            if self.menu.is_none() && (field.is_some() && field == self.field || self.tab.is_some_and(|t| uia::plain(t) == id)) {
+                s.focus = id;
+            }
+            let role = if field.is_some() {
+                Role::Field
+            } else if parent != 0 {
+                Role::Row
+            } else {
+                Role::Button
+            };
+            let text = field.map(|f| self.fields.get(f).map_or(String::new(), |t| t.text.clone()));
+            s.nodes.push(Node { id, parent, name: spot.label, role, r: px(r, k), text, hidden });
+        }
+        uia::publish(self.window, s);
+    }
+    fn asked(&mut self, id: usize, a: Asked) {
+        let Some(Reach { r, spot, .. }) = self.places().into_iter().find(|p| p.id == id) else { return };
+        match (a, &spot.act) {
+            (Asked::Text(t), Hit::Field(f)) => {
+                let f = *f;
+                let was = self.fields.get(f).map_or(String::new(), |t| t.text.clone());
+                self.fields.entry(f).or_default().set(&t);
+                self.edited(f, was);
+            }
+            (Asked::Text(_), _) => {}
+            (Asked::Press, _) => self.press(spot, How { at: (r.x, r.bottom()), ..Default::default() }),
+        }
     }
 
     // Menus.
@@ -619,6 +837,7 @@ impl<A: App> Host<A> {
             }
         })?;
         m.plane.out = out;
+        self.tell();
         Ok(())
     }
     fn shut_menu(&mut self) {
@@ -659,6 +878,14 @@ impl<A: App> Host<A> {
         if let Some(m) = &self.menu {
             return m.r.contains(p.0, p.1).then(|| find(&m.plane.out, p.0 - m.r.x, p.1 - m.r.y)).flatten().map(|s| (On::Menu, s));
         }
+        let base = find(&self.base.out, p.0, p.1).map(|s| (On::Base, s));
+        if let Some(s) = &self.sheet {
+            if s.r.contains(p.0, p.1) {
+                return find(&s.plane.out, p.0 - s.r.x, p.1 - s.r.y).map(|s| (On::Sheet, s));
+            }
+            // The window itself can still be closed and moved out of the way.
+            return base.filter(|b| matches!(b.1.act, Hit::Least | Hit::Most | Hit::Close));
+        }
         for (id, l) in &self.lists {
             if l.area.contains(p.0, p.1) {
                 let top = l.now.map_or(0.0, |n| n.0 as f32 * l.row);
@@ -667,12 +894,13 @@ impl<A: App> Host<A> {
                 }
             }
         }
-        find(&self.base.out, p.0, p.1).map(|s| (On::Base, s))
+        base
     }
     fn plane(&self, on: On) -> Option<&Plane<A::Act>> {
         match on {
             On::Base => Some(&self.base),
             On::List(id) => self.lists.get(id).map(|l| &l.plane),
+            On::Sheet => self.sheet.as_ref().map(|s| &s.plane),
             On::Menu => self.menu.as_ref().map(|m| &m.plane),
         }
     }
@@ -720,8 +948,11 @@ impl<A: App> Host<A> {
             self.point(Some(p));
             return;
         }
+        if hit.is_none() && self.sheet.as_ref().is_some_and(|s| !s.r.contains(p.0, p.1)) {
+            return self.call(|a, cx| a.leave_sheet(cx));
+        }
         // The bar of a list is easier to catch than it looks.
-        let bar = self.lists.iter().find_map(|(id, l)| {
+        let bar = self.lists.iter().filter(|_| self.sheet.is_none()).find_map(|(id, l)| {
             let near = rect(l.area.right() - 14.0, l.area.y, 14.0, l.area.h).contains(p.0, p.1);
             let b = l.bar.at().filter(|_| near)?.scale(1.0 / self.scale);
             let y = p.1 - l.area.y;
@@ -732,6 +963,9 @@ impl<A: App> Host<A> {
             return self.pull(p);
         }
         let spot = hit.map(|h| h.1);
+        if self.tab.take().is_some() {
+            self.paint.push(Paint::All);
+        }
         if let (Some(Spot { act: Hit::Field(id), .. }), Button::Left) = (&spot, button) {
             let id = *id;
             let was = self.field.replace(id);
@@ -750,7 +984,9 @@ impl<A: App> Host<A> {
     }
     /// Put the caret of a field at `x`.
     fn place(&mut self, id: Id, x: f32, select: bool) {
-        let Some((_, r, size)) = self.base.out.edits.iter().find(|e| e.0 == id).copied() else { return };
+        let (front, dx, _) = self.front();
+        let Some((_, r, size)) = front.edits.iter().find(|e| e.0 == id).copied() else { return };
+        let x = x - dx;
         let t = self.fields.entry(id).or_default();
         t.place(self.gfx.shared.char_at(&t.text, size, 400, x - r.x), select);
     }
@@ -801,23 +1037,13 @@ impl<A: App> Host<A> {
         // Only what was pressed can be released.
         let now = self.hit(p).map(|h| h.1);
         let Some(s) = spot.filter(|s| now.is_some_and(|n| n.act == s.act)) else { return };
-        let show = |how| {
-            let _ = unsafe { ShowWindow(hwnd(self.window), how) };
-        };
-        match s.act {
-            Hit::Act(act) => {
-                self.shut_menu();
-                self.call(|a, cx| a.act(act, How { button, double, mods: mods(), at: p }, cx));
-            }
-            _ if button != Button::Left => {}
-            Hit::Close => self.close(),
-            Hit::Least => show(SW_MINIMIZE),
-            Hit::Most => show(if unsafe { IsZoomed(hwnd(self.window)) }.as_bool() { SW_RESTORE } else { SW_MAXIMIZE }),
-            Hit::Field(_) => {}
-        }
+        self.press(s, How { button, double, mods: mods(), at: p });
     }
     fn wheel(&mut self, by: f32, p: (f32, f32)) {
         self.shut_menu();
+        if self.sheet.is_some() {
+            return;
+        }
         if let Some((id, y)) = self.lists.iter().find(|l| l.1.area.contains(p.0, p.1)).map(|(id, l)| (*id, l.y.target())) {
             self.scroll_to(id, y - by * NOTCH, false);
         }
@@ -835,6 +1061,16 @@ impl<A: App> Host<A> {
                 return;
             }
         }
+        if self.sheet.is_some() && k.code == VK_ESCAPE.0 {
+            return self.call(|a, cx| a.leave_sheet(cx));
+        }
+        if let Some(i) = self.tab.filter(|_| matches!(VIRTUAL_KEY(k.code), VK_RETURN | VK_SPACE)) {
+            let (front, dx, dy) = self.front();
+            if let Some(s) = front.spots.get(i).cloned() {
+                let at = (s.r.x + dx, s.r.bottom() + dy);
+                return self.press(s, How { mods: k.mods, at, ..Default::default() });
+            }
+        }
         let mut used = false;
         self.call(|a, cx| {
             used = a.key(k, cx);
@@ -842,8 +1078,11 @@ impl<A: App> Host<A> {
                 cx.still();
             }
         });
-        if !used && self.field.is_some() && k.code == VK_ESCAPE.0 {
-            self.field = None;
+        if !used && VIRTUAL_KEY(k.code) == VK_TAB && !k.mods.ctrl && !k.mods.alt {
+            return self.step(k.mods.shift);
+        }
+        if !used && (self.field.is_some() || self.tab.is_some()) && k.code == VK_ESCAPE.0 {
+            (self.field, self.tab) = (None, None);
             self.paint.push(Paint::All);
         }
     }
@@ -941,6 +1180,8 @@ impl<A: App> Host<A> {
             }
             Ev::Close => self.close(),
             Ev::Wake => {}
+            Ev::Told => self.tell(),
+            Ev::Ask(id, a) => self.asked(id, a),
         }
     }
     fn turn(&mut self) {
@@ -968,11 +1209,17 @@ impl<A: App> Host<A> {
     }
 }
 
+fn draw_sheet<A: App>(app: &A, ui: &mut Ui<A::Act>) {
+    let r = ui.area();
+    ui.p.fill(r, 16.0, ui.c.solid);
+    ui.p.stroke(r, 16.0, 1.0, ui.c.line);
+    app.draw_sheet(r, ui);
+}
 fn mods() -> Mods {
     let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
     Mods { ctrl: held(VK_CONTROL), shift: held(VK_SHIFT), alt: held(VK_MENU) }
 }
-fn push(e: Ev) {
+pub(crate) fn push(e: Ev) {
     QUEUE.with_borrow_mut(|q| {
         // Only where the pointer is now matters.
         if matches!((&e, q.back()), (Ev::Move(..), Some(Ev::Move(..))) | (Ev::Size, Some(Ev::Size))) {
@@ -1154,7 +1401,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Close);
                 return LRESULT(0);
             }
+            WM_GETOBJECT => {
+                if let Some(r) = uia::answer(h, w, l) {
+                    return r;
+                }
+            }
             WM_DESTROY => {
+                uia::forget(util::id(h));
                 PostQuitMessage(0);
                 return LRESULT(0);
             }
@@ -1176,6 +1429,15 @@ fn ready() -> Result<windows::System::DispatcherQueueController> {
     unsafe {
         let _ = RoInitialize(RO_INIT_SINGLETHREADED);
         CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })
+    }
+}
+
+/// Ask every window of ours to close, in whichever process it is.
+pub fn close_all() {
+    let mut last = None;
+    while let Ok(h) = unsafe { FindWindowExW(None, last, CLASS, None) } {
+        let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        last = Some(h);
     }
 }
 
@@ -1226,6 +1488,8 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         root.Children()?.InsertAtTop(&ground)?;
         root.Children()?.InsertAtTop(&base.holder)?;
         root.Children()?.InsertAtTop(&caret)?;
+        let ring = Frame::new(&gfx, (8000.0, 8000.0), (2.0 * k).round(), l.c.accent)?;
+        root.Children()?.InsertAtTop(&ring.visual)?;
         let (tx, rx) = channel();
         let window = util::id(h);
         let link = Link { tx, window, woken: Default::default() };
@@ -1243,9 +1507,12 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             base,
             caret,
             lists: HashMap::new(),
+            sheet: None,
             menu: None,
             fields: HashMap::new(),
             field: None,
+            tab: None,
+            ring,
             paint: vec![],
             hover: None,
             press: None,
@@ -1321,6 +1588,12 @@ pub fn snapshot<A: App>(app: &A, size: (f32, f32), scale: f32, dark: bool, scrol
                 }
             });
             p.unclip();
+        }
+        if let Some((w, h)) = app.sheet() {
+            p.fill(whole, 0.0, Color::BLACK.alpha(if dark { 0.45 } else { 0.25 }));
+            p.inner(rect(((whole.w - w) / 2.0).round(), ((whole.h - h) * 0.4).round(), w, h), |p| {
+                draw_sheet(app, &mut Ui { p, c, active: true, most: false, fields: &fields, field: None, out: &mut Out::default() });
+            });
         }
     })?;
     Ok(Pixels { w, h, bgra })
