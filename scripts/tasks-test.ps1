@@ -3,7 +3,7 @@
 #   pwsh scripts/tasks-test.ps1 -Exe target\fast\examples\tasks.exe -Out shots
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "tasks-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
-$limits = @{ open = 800; load = 3000; memory = 45; seen = 3; away = 0.3 }
+$limits = @{ open = 800; load = 3000; memory = 30; seen = 3; away = 0.3 }
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
