@@ -766,8 +766,14 @@ pub fn open(args: &[String]) -> Result<()> {
     }
 }
 /// How that window looks, without one.
-pub fn picture(widgets: bool, dark: bool) -> Result<Pixels> {
+pub fn picture(widgets: bool, tab: Tab, dark: bool) -> Result<Pixels> {
     let mut s = Studio::new(shots::full("folds"), widgets, true);
+    s.tab = tab;
+    if tab != Tab::Look {
+        s.cfg.sound.volume = 0.4;
+        s.cfg.turns = Turns { every: 60, shuffle: true, items: vec!["scene:folds".into(), "scene:snow".into(), "scene:ink".into()] };
+        s.cfg.dark = "scene:ink".into();
+    }
     if widgets {
         s.cards = shots::cards(1.0)?.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
     }

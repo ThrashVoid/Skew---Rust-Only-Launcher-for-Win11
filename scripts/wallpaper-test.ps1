@@ -5,7 +5,7 @@
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "wallpaper-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
 # awake and asleep: MB that belong to it alone. away: % of one core while it cannot be seen. back: ms until it moves again. again: the same with a new Explorer.
-$limits = @{ asleep = 45; away = 0.3; back = 2500; again = 6000; end = 3000 }
+$limits = @{ asleep = 45; away = 0.3; many = 0.5; back = 2500; again = 6000; end = 3000 }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
@@ -36,6 +36,9 @@ public static class Sys {
     IntPtr top = FindWindow("Progman", null), icons = FindWindowEx(top, IntPtr.Zero, "SHELLDLL_DefView", null), own = FindWindowEx(top, IntPtr.Zero, "WorkerW", null);
     return icons != IntPtr.Zero && own != IntPtr.Zero && SetWindowPos(own, icons, 0, 0, 0, 0, 0x13);
   }
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
   public static bool Icons() { return FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero; }
 }
 "@
@@ -208,6 +211,54 @@ $i = Grab; $c = $i.GetPixel([int]($i.Width * 0.5), [int]($i.Height * 0.4)); $i.D
 Check "a picture has its own colours: $($c.R) $($c.G) $($c.B), error $((Ask).error)" ([Math]::Abs($c.R - 20) + [Math]::Abs($c.G - 160) + [Math]::Abs($c.B - 90) -lt 12)
 Settings "$env:SKEW_HOME\is-not-there.mp4" ""; Change; Start-Sleep 3
 Check "one that is gone leaves the picture of Windows: $((Ask).error)" ((Ask).error -ne "none" -and (Apart $before (Points)) -lt 4)
+
+Say "Sound"
+$q = Start-Process $Exe "--listen `"$media\clip.mp4`" `"$env:SKEW_HOME\heard.txt`"" -PassThru
+if (-not $q.WaitForExit(20000)) { $q.Kill() }
+$heard = Get-Content "$env:SKEW_HOME\heard.txt" -Raw -ErrorAction SilentlyContinue
+if (-not $heard -and $server) { Say "      no sound in videos here" }
+else { Check "the sound of a video can be read, jumps and goes round: $heard" ($heard -match "length (2\.9|3\.0)\d after 1\.[45]\d loud 0\.\d*[1-9]\d* round [012]\.") }
+Settings "$media\clip.mp4" "[sound]`nvolume = 0.5"; Change; Start-Sleep 5
+$r = Ask; $line = ($r.text -split "`n" | Where-Object { $_ -like "sound *" }) -join ""
+Say "      with an output, or without one on a machine that has none: $line"
+Check "looking for an output does not stop the pictures" ($server -or ($r.error -eq "none" -and $line -notlike "sound off*"))
+Settings "scene:ridges" ""; Change; Start-Sleep 2
+Check "no sound without a video" ((Ask).text -match "sound off")
+
+Say "Taking turns"
+Settings "scene:ridges" "[turns]`nevery = 1440`nitems = ['scene:snow', '$env:SKEW_HOME\is-not-there.mp4', 'scene:ink']"; Change; Start-Sleep 2
+$a = Ask; Start-Process $Exe "--next" -Wait; Start-Sleep 2; $b = Ask; Start-Process $Exe "--next" -Wait; Start-Sleep 2; $c = Ask
+$names = $a, $b, $c | ForEach-Object { if ($_.text -match "shows (\S+)") { $Matches[1] } }
+Check "they follow each other and leave out what is gone: $names" ($names[0] -eq $names[2] -and $names[0] -ne $names[1] -and $names -contains "scene:snow" -and $names -contains "scene:ink")
+Check "the screen follows" ($b.text -match [regex]::Escape($names[1].Substring(6)) -and $b.error -eq "none")
+
+Say "Every widget"
+Clear-Desk
+$n = 0
+$all = ("clock dial dots calendar weather music todo year battery system hands tall binary week gone sky hours record levels volume mixer outputs focus until note habit rings cores network disks programs agenda screen photo code" -split " " | ForEach-Object {
+  "[[widgets]]`nkind = '$_'`nx = $(($n % 7) / 6)`ny = $([Math]::Floor($n / 7) / 4)`nscale = 0.5`nplate = true`ntext = '$(if ($_ -eq "photo") { "$env:SKEW_HOME\green.png" } else { "Read" })'`nuntil = '2030-01-01'"; $n++ }) -join "`n"
+Settings "scene:folds" $all; Change
+$null = Until { ([regex]::Matches((Ask).text, "widget Some")).Count -eq 35 } 15
+Start-Sleep 7; $r = Ask
+$drawn = ([regex]::Matches($r.text, "widget Some.* old false")).Count
+Check "all 35 are there and drawn: $drawn" ($drawn -eq 35)
+$l = Load 10; Say ("      with all of them: {0:n1} MB, and {1:n1} % of one core together with the wallpaper" -f (Memory), $l)
+Shot "9-wallpaper-widgets"
+if ($r.text -match "widget Some\(Habit\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") {
+  # Today is the last of seven.
+  [Sys]::Click([int]$Matches[1] + [int]([int]$Matches[3] * 0.88), [int]$Matches[2] + [int]([int]$Matches[4] * 0.52))
+  $ms = Until { Test-Path "$folder\habits.json" } 5
+  Check "a click on a habit marks the day" ($null -ne $ms -and (Get-Content "$folder\habits.json" -Raw) -match "Read")
+}
+if ($r.text -match "widget Some\(Focus\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") {
+  [Sys]::Click([int]$Matches[1] + [int]([int]$Matches[3] * 0.41), [int]$Matches[2] + [int]([int]$Matches[4] * 0.68)); Start-Sleep 3
+  Shot "9-wallpaper-focus"
+  Check "the focus timer runs after a click" ((Ask).text -match "focus 14[89]\d true")
+}
+$cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20; Start-Sleep 12
+$l = Load 10
+Check ("covered, all of them take {0:n2} % of one core, at most {1}" -f $l, ($limits.many * $slow)) ($l -le $limits.many * $slow)
+$cover.Kill(); Start-Sleep 2; Clear-Desk
 
 Say "Explorer ends"
 Settings "scene:snow"; Change; Start-Sleep 2

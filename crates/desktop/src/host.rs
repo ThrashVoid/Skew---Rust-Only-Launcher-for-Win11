@@ -1224,7 +1224,7 @@ impl Host {
         for t in self.wall.told() {
             s += &format!("wall {} pace {} frames {} asleep {} what {} error {}\n", t.name, t.pace, t.frames, t.asleep, t.what, if t.error.is_empty() { "none" } else { &t.error });
         }
-        s += &format!("sound {}\nshows {}\n", self.wall.sound(), self.now);
+        s += &format!("sound {}\nshows {}\nfocus {} {}\n", self.wall.sound(), self.now, self.facts.focus.left, self.facts.focus.runs);
         for i in &self.items {
             let kind = self.cfg.widgets.get(i.n).map(|w| w.kind);
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);

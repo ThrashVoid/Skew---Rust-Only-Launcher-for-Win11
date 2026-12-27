@@ -158,6 +158,25 @@ pub fn cards(scale: f32) -> Result<Vec<(Kind, Pixels)>> {
     })
 }
 
+/// All widgets side by side, for whoever looks after them.
+pub fn sheet(dark: bool) -> Result<Pixels> {
+    const CELL: (f32, f32) = (440.0, 270.0);
+    let (cols, rows) = (6, Kind::ALL.len().div_ceil(6));
+    let size = ((CELL.0 as usize * cols) as u32, (CELL.1 as usize * rows) as u32);
+    apart(move || {
+        let gfx = Gfx::new()?;
+        let facts = sample();
+        let bgra = gfx.offscreen(size.0, size.1, 1.0, |p| {
+            p.fill(p.area(), 0.0, if dark { color::rgb(0x3a3350) } else { color::rgb(0xcfd6e4) });
+            for (i, k) in Kind::ALL.into_iter().enumerate() {
+                let cell = rect((i % cols) as f32 * CELL.0, (i / cols) as f32 * CELL.1, CELL.0, CELL.1);
+                p.inner(cell.center(k.size().0, k.size().1), |p| drop(faces::draw(p, &example(k), colours(dark, None), &facts)));
+            }
+        })?;
+        Ok(Pixels { w: size.0, h: size.1, bgra })
+    })
+}
+
 /// A whole desktop, without its icons.
 pub fn desktop(cfg: Desktop, size: (u32, u32), scale: f32, dark: bool) -> Result<Pixels> {
     apart(move || {
@@ -186,6 +205,19 @@ pub fn full(scene: &str) -> Desktop {
         vec![w(Kind::Dots, 0.5, 0.2), w(Kind::Year, 0.5, 0.52), w(Kind::System, 1.0, 1.0)]
     } else if scene == "ridges" {
         vec![w(Kind::Dial, 0.0, 0.0), w(Kind::Todo, 0.0, 1.0), w(Kind::Battery, 1.0, 0.0)]
+    } else if scene == "snow" {
+        let e = |k, x, y| Widget { x, y, ..example(k) };
+        vec![
+            e(Kind::Tall, 0.5, 0.0),
+            e(Kind::Hands, 0.0, 0.0),
+            e(Kind::Hours, 1.0, 0.0),
+            e(Kind::Record, 0.0, 1.0),
+            e(Kind::Levels, 0.24, 1.0),
+            e(Kind::Focus, 1.0, 1.0),
+            e(Kind::Sky, 1.0, 0.36),
+            e(Kind::Habit, 0.0, 0.47),
+            e(Kind::Note, 0.62, 1.0),
+        ]
     } else {
         vec![w(Kind::Clock, 0.5, 0.1), w(Kind::Weather, 0.0, 0.0), w(Kind::Calendar, 1.0, 0.0), w(Kind::Music, 0.0, 1.0), w(Kind::Todo, 1.0, 1.0)]
     };
