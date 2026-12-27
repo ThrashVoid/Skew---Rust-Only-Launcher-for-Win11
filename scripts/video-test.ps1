@@ -104,14 +104,14 @@ Keys "s"
 $null = Shot "9-video-pieces"
 Keys "{UP}"; Keys "{DEL}"
 Keys "^s" 200
-$cut = "$work\valley ü - cut.mp4"
-$ms = Until { (Test-Path $cut) -and (Get-Item $cut).Length -gt 0 } 20
+$new = "$work\valley ü - cut.mp4"
+$ms = Until { (Test-Path $new) -and (Get-Item $new).Length -gt 0 } 20
 Check "saved after $ms ms" ($null -ne $ms)
 Start-Sleep 1
 $null = Shot "9-video-saved"
 Check "the original is as it was" ((Get-FileHash $film).Hash -eq $sum)
 Check "nothing half done is left" (@(Get-ChildItem $work).Count -eq 2)
-$was = & $Cut $film; $is = & $Cut $cut
+$was = & $Cut $film; $is = & $Cut $new
 Say "      $($was[0])"; Say "      $($is[0])"
 $gone = [double]($was[0] -split " ")[0] - [double]($is[0] -split " ")[0]
 Check "it is $gone s shorter" ([Math]::Abs($gone - 12) -lt 0.2)
@@ -119,7 +119,7 @@ Keys "^s" 1500
 Check "a second one gets a name of its own" (Test-Path "$work\valley ü - cut 2.mp4")
 
 Say "The result, in the editor"
-$q = Start-Process $Exe "`"$cut`"" -PassThru; Start-Sleep 4
+$q = Start-Process $Exe "`"$new`"" -PassThru; Start-Sleep 4
 $null = Shot "9-video-result"
 Check "it can be opened again" (-not $q.HasExited)
 $q.Kill()
