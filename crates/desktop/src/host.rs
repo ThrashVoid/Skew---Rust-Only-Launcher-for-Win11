@@ -5,7 +5,7 @@ use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
 use skew_core::color::{self, Color, Palette};
 use skew_core::config::{Clock, Config, Edge, Look, Theme, Units};
-use skew_core::desktop::{pace, seen, snap, Desktop, Kind, Moment, Pace};
+use skew_core::desktop::{pace, seen, snap, Desktop, Kind, Moment, Pace, SLIVER};
 use skew_core::{i18n, profile, rect, store, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, id, Monitor};
@@ -45,6 +45,7 @@ const LOOK: usize = 2;
 const SAMPLE: usize = 3;
 const RETRY: usize = 4;
 const TRIM: usize = 5;
+const WATCH: usize = 6;
 /// Windows come and go in bursts; looking once afterwards is enough.
 const CALM: u32 = 150;
 /// Free space at the edges, and what the dock takes.
@@ -308,6 +309,15 @@ fn covers() -> Vec<Rect> {
 fn whole(m: &Monitor) -> Rect {
     rect(m.x as f32, m.y as f32, m.w as f32, m.h as f32)
 }
+/// Without what a taskbar or a dock keeps for itself.
+fn free(m: &Monitor) -> Rect {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(HMONITOR(m.id as _), &mut i) }.as_bool() {
+        return whole(m);
+    }
+    let w = i.rcWork;
+    rect(w.left as f32, w.top as f32, (w.right - w.left) as f32, (w.bottom - w.top) as f32)
+}
 
 impl Host {
     fn timer(&self, n: usize, ms: Option<u32>) {
@@ -340,6 +350,7 @@ impl Host {
                     self.looking = false;
                     self.look();
                 }
+                WATCH => self.look(),
                 SAMPLE => self.sample(),
                 RETRY => {
                     self.timer(RETRY, None);
@@ -506,7 +517,9 @@ impl Host {
             saver: battery.is_some_and(|b| b.saver),
             calm: !sys.animations || unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0,
         };
-        self.seen = self.monitors.iter().map(|s| if m.away || fullscreen { 0.0 } else { seen(whole(s), &windows) }).collect();
+        self.seen = self.monitors.iter().map(|s| if m.away || fullscreen { 0.0 } else { seen(free(s), &windows) }).collect();
+        // Not every end of a window is told, such as when its program is killed. So look again while one is in the way.
+        self.timer(WATCH, (!m.away && self.seen.iter().any(|s| *s < SLIVER)).then_some(2000));
         let paces: Vec<_> = self.monitors.iter().zip(&self.seen).map(|(_, s)| pace(Moment { seen: if fullscreen { 0.0 } else { *s }, ..m }, self.cfg.play.on_battery)).collect();
         for (i, p) in paces.iter().enumerate() {
             if self.paces.get(i) != Some(p) {
@@ -530,13 +543,8 @@ impl Host {
     }
     /// Where widgets may lie, in units of the design from the corner of the screen.
     fn room(&self, m: &Monitor) -> Rect {
-        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let k = m.scale;
-        let mut r = whole(m);
-        if unsafe { GetMonitorInfoW(HMONITOR(m.id as _), &mut i) }.as_bool() {
-            let w = i.rcWork;
-            r = rect(w.left as f32, w.top as f32, (w.right - w.left) as f32, (w.bottom - w.top) as f32);
-        }
+        let mut r = free(m);
         // The dock may lie over the free part, so its strip is left alone in any case.
         let (dock, all) = (DOCK * k, whole(m));
         match self.shell.bar.edge {
@@ -798,7 +806,7 @@ impl Host {
         if !self.sheets.is_empty() && !self.sheets.iter().all(Sheets::stand) {
             self.arrange(true);
         }
-        self.fetch();
+        self.look();
     }
     fn read_todos(&mut self) {
         if self.cfg.widgets.iter().any(|w| w.kind == Kind::Todo) {
@@ -839,6 +847,9 @@ impl Host {
         let mut s = format!("pid {}\nraised {}\nstands {}\ntrouble {}\n", std::process::id(), RAISED.get(), !self.sheets.is_empty() && self.sheets.iter().all(Sheets::stand), self.trouble);
         for (i, m) in self.monitors.iter().enumerate() {
             s += &format!("screen {} {}x{} at {},{} scale {} seen {:.2}\n", m.name, m.w, m.h, m.x, m.y, m.scale, self.seen.get(i).unwrap_or(&-1.0));
+        }
+        for r in covers() {
+            s += &format!("window {:.0}x{:.0} at {:.0},{:.0}\n", r.w, r.h, r.x, r.y);
         }
         for t in self.wall.told() {
             s += &format!("wall {} pace {} frames {} asleep {} what {} error {}\n", t.name, t.pace, t.frames, t.asleep, t.what, if t.error.is_empty() { "none" } else { &t.error });

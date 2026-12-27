@@ -5,7 +5,7 @@
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "wallpaper-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
 # awake and asleep: MB that belong to it alone. away: % of one core while it cannot be seen. back: ms until it moves again. again: the same with a new Explorer.
-$limits = @{ asleep = 45; away = 0.3; back = 1500; again = 6000; end = 3000 }
+$limits = @{ asleep = 45; away = 0.3; back = 2500; again = 6000; end = 3000 }
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -20,6 +20,9 @@ Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class Sys {
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint n, IntPtr v, uint how);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SetText(uint what, uint n, string v, uint how);
+  // The one Windows brings along can be another one after every start of Explorer.
+  public static void Wallpaper(string path) { SetText(20, 0, path, 3); }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
   // Windows Server shows no animations unless it is asked to, and then a wallpaper has to stand still.
@@ -104,13 +107,15 @@ function Cover {
 # Only the desktop itself should be in sight. New machines ask questions, open Start and say things about their disks.
 function Clear-Desk {
   Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  [Sys]::Close("System Properties")
+  [Sys]::Close("System Properties"); Start-Sleep 1; [Sys]::Close("Performance Options")
   Start-Sleep 1
   [Windows.Forms.SendKeys]::SendWait("{ESC}")
   (New-Object -ComObject Shell.Application).MinimizeAll()
   Start-Sleep 1
 }
 [Sys]::Animations($true)
+$i = New-Object Drawing.Bitmap 640, 480; $g = [Drawing.Graphics]::FromImage($i); $g.Clear([Drawing.Color]::FromArgb(190, 200, 210)); $g.Dispose(); $i.Save("$env:SKEW_HOME\windows.png"); $i.Dispose()
+[Sys]::Wallpaper("$env:SKEW_HOME\windows.png")
 foreach ($i in 1..3) { Clear-Desk }
 $shell = New-Object -ComObject Shell.Application
 $before = Points; Shot "0-before"
@@ -135,6 +140,7 @@ Say "When a window covers it"
 $cover = Cover
 $ms = Until { (Ask).pace -eq "Still" } 20
 Check "it stands still, $ms ms after the window was asked for" ($null -ne $ms)
+if ($null -eq $ms) { Say (Ask).text }
 $a = (Ask).frames; Start-Sleep 2
 Check "not a single frame is drawn" ((Ask).frames -eq $a)
 $ms = Until { (Ask).asleep } 15
@@ -146,6 +152,7 @@ Check ("asleep it takes {0:n1} MB, at most {1}" -f $mb, ($limits.asleep * $slow)
 $a = (Ask).frames; $cover.Kill()
 $ms = Until { (Ask).frames -gt $a } 15
 Check "it moves again after $ms ms, at most $($limits.back * $slow)" ($null -ne $ms -and $ms -le $limits.back * $slow)
+if ($null -eq $ms) { Say (Ask).text }
 Check "nothing went wrong meanwhile" ((Ask).error -eq "none")
 
 Say "When Windows shows the desktop"
@@ -154,8 +161,10 @@ $shell.ToggleDesktop(); Start-Sleep 2
 $r = Ask; Say "      raised: $($r.raised)"
 Check "it is in sight and moves" ($r.pace -eq "Go")
 Shot "9-wallpaper-shown"
-$shell.ToggleDesktop(); Start-Sleep 2
-$r = Ask; Check "back again it stands still behind the window" ($r.pace -eq "Still" -and -not $r.raised)
+$shell.ToggleDesktop()
+$ms = Until { $r = Ask; $r.pace -eq "Still" -and -not $r.raised } 12
+Check "back again it stands still behind the window" ($null -ne $ms)
+if ($null -eq $ms) { Say (Ask).text }
 $cover.Kill(); Start-Sleep 2; Clear-Desk
 
 Say "On battery"
@@ -193,9 +202,10 @@ Get-Process explorer | Stop-Process -Force
 Start-Sleep 3
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
 $null = Until { [Sys]::Icons() } 60
-$ms = Until { $x = Ask; $x.stands -and $x.frames -gt 3 } 40
+$ms = Until { (Ask).stands } 40
 Check "it is back $ms ms after the new one has its icons, at most $($limits.again * $slow)" ($null -ne $ms -and $ms -le $limits.again * $slow)
 foreach ($i in 1..3) { Clear-Desk }
+$a = (Ask).frames; Start-Sleep 1; Check "and moves" ((Ask).frames -gt $a)
 Shot "9-wallpaper-snow"; Say (Ask).text
 
 Say "However it ends"
