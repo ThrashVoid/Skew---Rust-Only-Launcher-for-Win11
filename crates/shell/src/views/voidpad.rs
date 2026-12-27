@@ -132,9 +132,9 @@ pub fn top(ui: &mut Ui, mut a: Rect) {
     ui.text(&say, line, 12.5, 400, c.dim);
 }
 
-/// The widest name of a key, so that the button keeps its size.
+/// Room for the widest name of a key, so that the button keeps its size.
 pub fn widest(ui: &Ui) -> f32 {
-    HoldKey::ALL.iter().map(|k| ui.p.measure(k.name(), 13.0, 600)).fold(0.0, f32::max)
+    HoldKey::ALL.iter().map(|k| ui.p.measure(k.name(), 13.0, 600)).fold(0.0, f32::max) + 12.0
 }
 
 #[cfg(test)]
