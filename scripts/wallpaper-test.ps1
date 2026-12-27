@@ -7,6 +7,7 @@ param([Parameter(Mandatory)][string]$Exe, [string]$Out = "wallpaper-test")
 # awake and asleep: MB that belong to it alone. away: % of one core while it cannot be seen. back: ms until it moves again. again: the same with a new Explorer.
 $limits = @{ asleep = 45; away = 0.3; back = 2500; again = 6000; end = 3000 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
