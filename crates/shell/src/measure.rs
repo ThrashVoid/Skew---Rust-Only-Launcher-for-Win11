@@ -39,6 +39,7 @@ of nothing. .busy: while other programs use all of the processor. Their frames c
 blocked: the longest time during which a click would have had to wait.
 ";
 
+#[derive(Debug)]
 enum Step {
     /// Everything that starts with the bar has settled.
     Begin,
@@ -186,7 +187,7 @@ impl App {
         let ms = since.elapsed().as_secs_f64() * 1e3;
         if m.notes.len() < 60 && (m.rest.is_some() || ms > SLOW && m.moving.load(Relaxed)) {
             let what: String = what.chars().take(60).collect();
-            m.notes.push(format!("# {} {ms:.1} {what}", if m.rest.is_some() { "at rest" } else { "slow" }));
+            m.notes.push(format!("# {} {ms:.1} {what}, {:?}", if m.rest.is_some() { "at rest" } else { "slow" }, m.step));
         }
     }
     /// Something was painted, or nothing had to be. `since`: when the loop woke up.

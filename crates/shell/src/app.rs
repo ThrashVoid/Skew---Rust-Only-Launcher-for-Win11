@@ -430,7 +430,7 @@ impl App {
             woke = Instant::now();
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
-            let mut slowest = (0, Duration::ZERO);
+            let (mut slowest, mut handled) = ((0, Duration::ZERO), Duration::ZERO);
             let busy = if self.measure.is_some() { crate::measure::own_time() } else { Duration::ZERO };
             unsafe {
                 let mut m = MSG::default();
@@ -447,6 +447,7 @@ impl App {
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
                     slowest.1 = woke.elapsed();
+                    handled = slowest.1;
                 }
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                     if m.message == WM_QUIT {
@@ -455,15 +456,18 @@ impl App {
                     let t = Instant::now();
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
-                    if t.elapsed() > slowest.1 {
-                        slowest = (m.message, t.elapsed());
+                    let took = t.elapsed();
+                    handled += took;
+                    if took > slowest.1 {
+                        slowest = (m.message, took);
                     }
                 }
             }
             if self.measure.is_some() && woke.elapsed().as_millis() > 0 {
-                // Whether it was our own work or somebody else let us wait.
+                // Whether it was our own work or somebody else let us wait. What is not handling happened inside Windows,
+                // which sends off what was painted while it looks for the next message.
                 let own = crate::measure::own_time().saturating_sub(busy).as_millis();
-                self.took(woke, Some(format!("window messages, {own} own, {} in {:#x}", slowest.1.as_millis(), slowest.0)));
+                self.took(woke, Some(format!("messages, {own} own, {} handling, {} of it {:#x}", handled.as_millis(), slowest.1.as_millis(), slowest.0)));
             }
             while let Some(e) = win::next() {
                 let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{e:?}")));
