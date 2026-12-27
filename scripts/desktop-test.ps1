@@ -75,12 +75,12 @@ function Shot($name) {
     $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
   } catch { Say "no picture of ${name}: $_" }
 }
-# How much of the strip where our bar stands, above the taskbar, looks different in two pictures. From 0 to 1.
+# How much of the strip where our bar stands, over the taskbar, looks different in two pictures. From 0 to 1.
 function Changed($a, $b) {
   if (-not ((Test-Path "$Out\$a.png") -and (Test-Path "$Out\$b.png"))) { return 0 }
   $p = New-Object Drawing.Bitmap "$Out\$a.png"; $q = New-Object Drawing.Bitmap "$Out\$b.png"
   $n = 0; $all = 0
-  for ($y = $p.Height - 110; $y -lt $p.Height - 50; $y += 4) {
+  for ($y = $p.Height - 48; $y -lt $p.Height - 12; $y += 4) {
     for ($x = 0; $x -lt $p.Width; $x += 4) {
       $c = $p.GetPixel($x, $y); $d = $q.GetPixel($x, $y); $all++
       if ([Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B) -gt 24) { $n++ }
@@ -120,6 +120,14 @@ if ((Taskbar) -eq "none") {
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object {
   Say "closing $($_.ProcessName)"
   Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+}
+# Explorer may build its taskbar only once that page is gone, and sometimes needs a nudge.
+if ($null -eq (Until "seen" 30)) {
+  Say "no taskbar yet ($(Taskbar)), starting Explorer again"
+  Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep 3
+  if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+  Until "seen" 40 | Out-Null
 }
 Start-Sleep 2
 Say "in front: $([Desk]::Front())"
