@@ -72,18 +72,48 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
+        part: [basics, kill, install]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: skew-x64
           path: bin
-      - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop
+      - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-${{ matrix.os }}
+          name: desktop-${{ matrix.os }}-${{ matrix.part }}
           path: desktop
+
+  # Pictures for the README and for whoever reviews a change. Only when the commit asks for it with [pictures].
+  pictures:
+    needs: [build, desktop]
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pictures]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: views
+          path: new/views
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-windows-11-arm-*
+          merge-multiple: true
+          path: new/desktop
+      - name: Make them small and commit them
+        run: |
+          rm -rf docs/images && mkdir -p docs/images
+          for f in new/*/*.png; do
+            convert "$f" -background '#26242e' -flatten -quality 82 "docs/images/$(basename "$f" .png).jpg"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images
+          git diff --cached --quiet || { git commit -qm "Update the pictures"; git push; }
