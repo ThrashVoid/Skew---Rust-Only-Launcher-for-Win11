@@ -21,6 +21,7 @@ compose  glass, text, small moving parts     ┘
 core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
 shell    state, views, input, and the loop that ties them together
+tasks    the task manager, a process of its own
 ```
 
 `compose` knows nothing about the shell, `platform` draws nothing, and `core` has no Windows in it.
@@ -200,6 +201,21 @@ corrected for the scale of the other screen, and its invisible edges do not coun
 Windows keeps it on its screen otherwise. Everything is posted, never sent, so a program that hangs cannot take the bar with it.
 
 The live picture is moved, not registered again, or it would blink with every step of the mouse.
+
+## Task manager
+
+`skew --tasks` is a process of its own, so a dock that hangs cannot take it along. It runs above normal priority, because it is needed most when
+everything else is starving. `core/procs.rs` turns two looks at the system into loads and groups, `tasks/model.rs` decides what a click does, and
+`tasks/view.rs` draws. One call to Windows brings the numbers of all processes, without opening any of them, and nothing is read while the window
+is minimised.
+
+- **Ctrl+Shift+Esc is taken by the keyboard hook of the dock and by nothing else.** A registry entry for `Taskmgr.exe` would need an administrator,
+  and would leave the computer with no task manager at all if `skew.exe` went missing. This way nothing has to be undone after a crash.
+- Ctrl+Alt+Del keeps offering the one from Windows. That one is started as well if ours shows no sign of life within 6 seconds.
+- What Windows calls critical is never ended, not even as administrator. The names of core processes count only in their own folder.
+  The number of a process can be handed on to another one, so its time of birth is compared before anything is ended.
+- Programs with windows are asked to close first, and a second click ends them. Skew itself is told to quit, so that the taskbar comes back.
+- *Data* is everything a process reads and writes, on disk, network or elsewhere. Windows tells these apart only for administrators.
 
 ## Notification-area icons
 

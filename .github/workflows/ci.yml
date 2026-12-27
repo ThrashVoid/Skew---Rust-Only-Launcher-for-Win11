@@ -115,8 +115,6 @@ jobs:
         with:
           name: tasks
           path: bin
-      - run: reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
-        shell: pwsh
       - run: .\scripts\tasks-test.ps1 -Exe bin\tasks.exe -Out desktop
         shell: pwsh
       - uses: actions/upload-artifact@v4
