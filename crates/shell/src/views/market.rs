@@ -12,6 +12,8 @@ const COLS: usize = 2;
 const CARD: f32 = 104.0;
 const GAP: f32 = 10.0;
 const FOOT: f32 = 18.0;
+/// What the tile and the edges of a card leave out of the width of its text.
+const TEXT: f32 = 14.0 + 58.0 + 12.0 + 14.0;
 
 pub fn size(ctx: Ctx) -> (f32, f32) {
     (820.0f32.min(ctx.w - 24.0), 620.0f32.min(ctx.h - 24.0))
@@ -56,8 +58,10 @@ pub fn body(ui: &mut Ui) {
     for row in ui.st.market.shown(ui.st).chunks(COLS) {
         let cells = a.cut_top(CARD).columns(COLS, GAP);
         a.cut_top(GAP);
+        // Side by side they start at the same height, also when only one of them needs two lines.
+        let h = row.iter().zip(&cells).map(|(app, r)| ui.p.shared().measure(words(ui.st, app).0, 12.0, 400, Some(r.w - TEXT)).1.ceil()).fold(0.0, f32::max);
         for (app, r) in row.iter().zip(cells) {
-            card(ui, app, r);
+            card(ui, app, r, h);
         }
     }
 }
@@ -77,13 +81,23 @@ fn instead(app: &App) -> String {
     }
 }
 
-fn card(ui: &mut Ui, app: &'static App, r: Rect) {
+/// The line under an app's name: what it does, or what went wrong with it.
+fn words<'a>(st: &'a State, app: &'static App) -> (&'a str, bool) {
+    match st.market.steps.get(app.id.as_str()) {
+        Some(Step::Failed(e)) => (e, true),
+        _ => (tr(&app.about), false),
+    }
+}
+
+/// `h` is the room for the words below the name.
+fn card(ui: &mut Ui, app: &'static App, r: Rect, h: f32) {
     let (st, c) = (ui.st, ui.c);
     ui.card(r);
     ui.spot(r, &format!("{}. {}", app.name, tr(&app.about)), 16.0, Act::Closer(Some(&app.id)));
     let mut a = r.inset(14.0, 14.0);
     tile(ui, app, a.cut_left(58.0).center(58.0, 44.0));
     a.cut_left(12.0);
+    a = a.center(a.w, (40.0 + h).min(a.h));
     let mut head = a.cut_top(36.0);
     button(ui, app, &mut head, 30.0);
     head.cut_right(8.0);
@@ -92,10 +106,8 @@ fn card(ui: &mut Ui, app: &'static App, r: Rect) {
     ui.text(&app.name, rect(head.x, y, head.w, 20.0), 14.0, 600, c.text);
     ui.text(&like, rect(head.x, head.y + 19.0, head.w, 16.0), 11.5, 400, c.accent);
     a.cut_top(4.0);
-    match st.market.steps.get(app.id.as_str()) {
-        Some(Step::Failed(e)) => ui.para(e, a, 12.0, c.bad),
-        _ => ui.para(tr(&app.about), a, 12.0, c.dim),
-    };
+    let (text, bad) = words(st, app);
+    ui.para(text, a, 12.0, if bad { c.bad } else { c.dim });
 }
 
 /// What can be done with an app now, or how far it is. It takes its place from the right of `row`.
