@@ -49,7 +49,7 @@ impl Behind {
         let (tx, rx): (_, Receiver<_>) = channel();
         self.asks.lock().unwrap_or_else(|e| e.into_inner()).push((screens, tx));
         unsafe { PostThreadMessageW(self.thread, WORK, WPARAM(0), LPARAM(0))? };
-        rx.recv_timeout(std::time::Duration::from_secs(8)).map_err(|_| Error::from(E_PENDING))?
+        rx.recv_timeout(std::time::Duration::from_secs(8)).map_err(|_| Error::from(E_FAIL))?
     }
 }
 
