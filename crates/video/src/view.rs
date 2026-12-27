@@ -596,7 +596,7 @@ impl Editor {
         // In the middle of the window, unless the words at the right need the room.
         let mut mid = rect((a.cx() - 98.0).min(right.right() - 204.0).max(left.x + 4.0), a.y, 196.0, a.h);
         let small = |r: Rect| r.center(34.0, 34.0);
-        ui.icon_button(small(mid.cut_left(36.0)), g::KEY_BACK, tr("Previous key picture"), Act::Key(false));
+        ui.icon_button(small(mid.cut_left(36.0)), g::KEY_BACK, tr("Previous keyframe"), Act::Key(false));
         ui.icon_button(small(mid.cut_left(36.0)), g::BACK, tr("One picture back"), Act::Frame(-1));
         let play = mid.cut_left(52.0).center(48.0, 36.0);
         ui.p.slant(play, EASE, 9.0, c.accent);
@@ -604,7 +604,7 @@ impl Editor {
         ui.p.icon(if on { g::PAUSE } else { g::PLAY }, play, 16.0, c.on_accent);
         ui.spot(play, tr(if on { "Pause" } else { "Play" }), Some(9.0), Act::Play);
         ui.icon_button(small(mid.cut_left(36.0)), g::ON, tr("One picture on"), Act::Frame(1));
-        ui.icon_button(small(mid.cut_left(36.0)), g::KEY_ON, tr("Next key picture"), Act::Key(true));
+        ui.icon_button(small(mid.cut_left(36.0)), g::KEY_ON, tr("Next keyframe"), Act::Key(true));
     }
     fn foot(&self, ui: &mut Ui<Act>, mut a: Rect) {
         let c = ui.c;
@@ -811,7 +811,7 @@ impl App for Editor {
             ui.text(&t, lines[1], 12.0, 400, c.accent);
         } else {
             let t = clock(p.piece.from);
-            ui.text(&format!("{} {t}", tr("from")), lines[1], 12.0, 400, c.dim);
+            ui.text(&tr("from {}").replace("{}", &t), lines[1], 12.0, 400, c.dim);
         }
     }
     fn staged(&mut self, id: Id, on: Option<&Stage>) {
