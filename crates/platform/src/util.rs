@@ -438,6 +438,27 @@ pub fn give_back() {
     }
 }
 
+/// Let Windows take back all memory that is not in use this moment, as it does when nothing happens for long.
+pub fn forget_pages() {
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+/// Answer at once, also after a long rest and next to programs that use all of the processor. Windows runs programs
+/// without a window in front on slow cores and at a low clock; what answers the pointer must not wait for that.
+/// It costs nothing while there is nothing to do. Call it on the thread of the interface.
+pub fn stay_quick() {
+    let how = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0,
+    };
+    unsafe {
+        let _ = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &how as *const _ as _, size_of_val(&how) as u32);
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    }
+}
+
 /// Like `reg_set_text`, but whatever key has to be made for it is gone when the user signs out.
 pub fn reg_set_for_now(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
     unsafe {

@@ -44,7 +44,7 @@ impl App for Gallery {
     fn row(&self, _: Id, i: usize, r: Rect, ui: &mut Ui<Act>) {
         let q = r.inset(6.0, 1.0);
         if i == self.chosen {
-            ui.p.slant(rect(q.x - 2.0, q.cy() - 8.0, 9.0, 16.0), EASE, 1.5, ui.c.accent);
+            ui.p.fill(rect(q.x, q.cy() - 8.0, 4.0, 16.0), 2.0, ui.c.accent);
         }
         ui.picture(None, &i.to_string(), rect(q.x + 14.0, q.cy() - 11.0, 22.0, 22.0));
         ui.text(&format!("Row {i}"), rect(q.x + 46.0, q.y, 200.0, q.h), 13.0, if i == self.chosen { 600 } else { 400 }, ui.c.text);

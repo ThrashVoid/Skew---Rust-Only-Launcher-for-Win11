@@ -2415,6 +2415,7 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run, measure: Option<crate::measure::Measure>) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    util::stay_quick();
     // Animations need it for as long as the thread runs.
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };

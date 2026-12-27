@@ -8,7 +8,7 @@ use skew_core::i18n::{plural, tr};
 use skew_core::{rect, Rect};
 use skew_platform::image::{self, Pixels};
 use skew_platform::{apps, util};
-use skew_window::{run, snapshot, App, Cx, How, Kind as Look, Link, Options, Ui, EASE};
+use skew_window::{run, snapshot, App, Cx, How, Kind as Look, Link, Options, Ui};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use windows::core::Result;
@@ -120,17 +120,17 @@ fn when(w: When) -> &'static str {
         When::Restart => tr("Works after a restart"),
     }
 }
-/// The switch leans like everything small in Skew. `planned`: it is not there yet.
+/// `planned`: it is not there yet.
 fn switch(ui: &Ui<Act>, r: Rect, on: bool, planned: bool) {
     let c = ui.c;
-    let t = rect(r.right() - 40.0, r.cy() - 10.0, 40.0, 20.0);
-    let knob = rect(if on { t.right() - 19.0 } else { t.x + 5.0 }, t.y + 4.0, 14.0, 12.0);
+    let t = rect(r.right() - 42.0, r.cy() - 12.0, 42.0, 24.0);
+    let knob = rect(if on { t.right() - 20.5 } else { t.x + 3.5 }, t.y + 3.5, 17.0, 17.0);
     if planned {
-        ui.p.slant_line(t, EASE, 6.0, 1.6, c.accent);
-        ui.p.slant(knob, EASE, 3.0, c.accent);
+        ui.p.stroke(t, 12.0, 1.6, c.accent);
+        ui.p.fill(knob, 8.5, c.accent);
     } else {
-        ui.p.slant(t, EASE, 6.0, if on { c.accent } else { c.track });
-        ui.p.slant(knob, EASE, 3.0, if on { c.on_accent } else { c.dim });
+        ui.p.fill(t, 12.0, if on { c.accent } else { c.track });
+        ui.p.fill(knob, 8.5, if on { c.on_accent } else { c.dim });
     }
 }
 
@@ -155,7 +155,7 @@ impl App for Debloat {
             let on = page == p || page == Page::Review && p == Page::Changes;
             let r = top.cut_left(ui.p.measure(&label, 13.0, 600) + 32.0).center(ui.p.measure(&label, 13.0, 600) + 28.0, 30.0);
             if on {
-                ui.p.slant(r, EASE, 8.0, c.raised);
+                ui.p.fill(r, r.h / 2.0, c.raised);
             }
             ui.center(&label, r, 13.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
             ui.spot(r, &label, Some(8.0), Act::Go(p));
@@ -178,7 +178,7 @@ impl App for Debloat {
             }
             Page::Apps => {
                 let mut r = a.cut_top(66.0).inset(24.0, 6.0);
-                ui.p.slant(r, EASE * 0.5, 10.0, c.warn.alpha(0.13));
+                ui.p.fill(r, 12.0, c.warn.alpha(0.13));
                 r = r.inset(22.0, 8.0);
                 ui.p.icon(g::WARN, r.cut_left(24.0), 17.0, c.warn);
                 r.cut_left(12.0);
@@ -211,7 +211,7 @@ impl App for Debloat {
         match line {
             Line::Head(s) => {
                 a.cut_top(8.0);
-                ui.p.slant(rect(a.x + 1.0, a.cy() - 6.0, 7.0, 12.0), EASE, 1.5, c.accent);
+                ui.p.fill(rect(a.x + 1.0, a.cy() - 3.0, 6.0, 6.0), 3.0, c.accent);
                 a.cut_left(16.0);
                 ui.text(tr(s), a, 12.5, 600, c.dim);
             }
@@ -221,9 +221,9 @@ impl App for Debloat {
                 match page {
                     Page::Changes => {
                         if m.looked == Some(t.id) {
-                            ui.p.fill(q, 9.0, c.raised);
+                            ui.p.fill(q, 11.0, c.raised);
                         }
-                        ui.spot(q, name, Some(9.0), Act::Look(t.id));
+                        ui.spot(q, name, Some(11.0), Act::Look(t.id));
                         let hit = a.cut_right(48.0);
                         switch(ui, hit, m.will_be_on(t), planned);
                         ui.spot(rect(hit.x, q.y, q.right() - hit.x, q.h), name, None, Act::Flip(t.id));
@@ -280,13 +280,13 @@ impl App for Debloat {
             Line::App(n) => {
                 let p = &m.apps[n];
                 let on = m.marked.contains(&p.full);
-                ui.spot(q, &p.name, Some(9.0), Act::Mark(p.full.clone()));
+                ui.spot(q, &p.name, Some(11.0), Act::Mark(p.full.clone()));
                 let b = a.cut_left(20.0).center(18.0, 18.0);
                 if on {
-                    ui.p.slant(b, EASE, 5.0, c.bad);
+                    ui.p.fill(b, 6.0, c.bad);
                     ui.p.icon(g::CHECK, b, 11.0, c.solid);
                 } else {
-                    ui.p.slant_line(b, EASE, 5.0, 1.4, c.faint);
+                    ui.p.stroke(b, 6.0, 1.4, c.faint);
                 }
                 a.cut_left(14.0);
                 ui.picture(self.icons.get(&p.id).map(|b| &**b), &p.name, a.cut_left(24.0).center(24.0, 24.0));
@@ -414,7 +414,7 @@ impl Debloat {
     fn side(&self, ui: &mut Ui<Act>, mut r: Rect) {
         let (m, c) = (&self.m, ui.c);
         let Some(t) = m.looked.and_then(find) else { return };
-        ui.p.fill(r, 14.0, c.card);
+        ui.p.fill(r, 24.0, c.card);
         r.cut_bottom(14.0);
         r = r.inset(20.0, 0.0);
         r.cut_top(18.0);
