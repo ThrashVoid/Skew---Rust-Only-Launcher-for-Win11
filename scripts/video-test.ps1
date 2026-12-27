@@ -35,12 +35,12 @@ using System; using System.Diagnostics; using System.Runtime.InteropServices; us
 public static class Asking {
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr r);
   static volatile bool on; static long worst; static Thread t;
-  public static void Begin(IntPtr h) {
+  public static void Start(IntPtr h) {
     on = true; worst = 0;
     t = new Thread(() => { while (on) { var s = Stopwatch.StartNew(); IntPtr r; SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 30000, out r); worst = Math.Max(worst, s.ElapsedMilliseconds); Thread.Sleep(3); } });
     t.IsBackground = true; t.Start();
   }
-  public static long End() { on = false; t.Join(); return worst; }
+  public static object Finish() { on = false; t.Join(); return (int)worst; }
 }
 "@
 $failed = @()
@@ -93,7 +93,7 @@ Say "Coming up"
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 # The first video since the computer was started: Windows loads all it has for them, and the window must not wait for that.
-[Asking]::Begin([Win]::Of($p.Id)); Start-Sleep 3; $ms = [Asking]::End()
+[Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3; $ms = [Asking]::Finish()
 Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow)" ($ms -le $limits.answer * $slow)
 $p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
