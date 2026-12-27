@@ -104,7 +104,7 @@ function Changed($a, $b) {
   $n / $all
 }
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
-function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps|video|debloat|desktop|wallpaper)" } | Select-Object -First 1 }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps|video|view|debloat|desktop|wallpaper)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
@@ -285,6 +285,20 @@ Shot "9-video"
 $null = $p.CloseMainWindow()
 Check "it closes" ($p.WaitForExit(5000))
 if (-not $p.HasExited) { $p.Kill() }
+
+Say "Its own viewer"
+foreach ($file in "..\crates\view\tests\held.jpg", "..\crates\video\tests\valley.mp4") {
+  $p = Start-Process $Exe "--view", "`"$(Join-Path $PSScriptRoot $file)`"" -PassThru
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+  Check "it opens $(Split-Path $file -Leaf)" ([Desk]::Windows($p.Id) -gt 0)
+  Say "      after $($t.ElapsedMilliseconds) ms"
+  Start-Sleep 3
+  Shot "9-view-$((Split-Path $file -Leaf) -replace '\..*')"
+  $null = $p.CloseMainWindow()
+  Check "it closes" ($p.WaitForExit(5000))
+  if (-not $p.HasExited) { $p.Kill() }
+}
 
 Say "Its own debloat tools"
 $p = Start-Process $Exe "--debloat" -PassThru

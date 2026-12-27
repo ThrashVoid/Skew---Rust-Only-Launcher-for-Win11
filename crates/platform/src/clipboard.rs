@@ -146,6 +146,12 @@ pub fn write_files(owner: isize, files: &[String], cut: bool) -> bool {
     // DROPEFFECT_MOVE, or DROPEFFECT_COPY and DROPEFFECT_LINK.
     put(unsafe { RegisterClipboardFormatW(EFFECT) }, &(if cut { 2u32 } else { 5 }).to_le_bytes())
 }
+/// Put a picture beside the file that was just copied, for programs that take only pictures.
+pub fn add_picture(owner: isize, path: &str) -> bool {
+    let Ok(p) = crate::image::upright(path, 0) else { return false };
+    let Some(_open) = Open::new(owner) else { return false };
+    put(CF_DIB.0 as u32, &as_dib(&p))
+}
 /// The files in the clipboard, however many, and whether they were cut.
 pub fn read_files(owner: isize) -> Option<(Vec<String>, bool)> {
     unsafe {

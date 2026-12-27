@@ -189,6 +189,8 @@ pub struct General {
     pub tasks_key: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
+    /// Our file manager opens pictures and videos in our own window.
+    pub view_media: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
@@ -450,6 +452,7 @@ impl Default for General {
             tasks_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
+            view_media: true,
             welcomed: false,
             updates: true,
         }

@@ -1,0 +1,23 @@
+[package]
+name = "skew-view"
+description = "The picture viewer and video player of Skew"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# What is decided here can be tested anywhere; only what is seen needs Windows.
+[target.'cfg(windows)'.dependencies]
+skew-compose.workspace = true
+skew-platform.workspace = true
+skew-play.workspace = true
+skew-motion.workspace = true
+skew-window.workspace = true
+windows.workspace = true
+windows-numerics.workspace = true

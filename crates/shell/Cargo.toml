@@ -19,6 +19,7 @@ skew-platform.workspace = true
 skew-files.workspace = true
 skew-tasks.workspace = true
 skew-video.workspace = true
+skew-view.workspace = true
 skew-debloat.workspace = true
 skew-desktop.workspace = true
 skew-window.workspace = true

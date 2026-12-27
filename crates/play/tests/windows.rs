@@ -76,3 +76,24 @@ fn it_opens_jumps_and_plays() {
     p.open(Path::new("nothing.mp4"));
     wait(&news, |n| n == News::Failed);
 }
+
+#[test]
+fn a_film_can_be_watched() {
+    let (tx, news) = channel();
+    let mut p = Player::film(move |n| {
+        let _ = tx.send(n);
+    })
+    .unwrap();
+    p.volume(0.0);
+    p.open(&small());
+    assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
+    assert!((p.length() - 3.0).abs() < 0.2, "{}", p.length());
+    let (tracks, chosen) = p.tracks();
+    assert!(chosen < tracks.len().max(1), "{tracks:?}");
+    p.speed(2.0);
+    p.play();
+    wait(&news, |n| n == News::Playing(true));
+    let since = std::time::Instant::now();
+    wait(&news, |n| n == News::Ended);
+    assert!(since.elapsed() < Duration::from_millis(2900), "{:?}", since.elapsed());
+}

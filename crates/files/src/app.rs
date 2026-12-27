@@ -6,8 +6,9 @@ use crate::ops::{self, Answer, How, Plan, Problem, Progress, Report};
 use crate::trail::Trail;
 use crate::undo::{History, What};
 use crate::{names, view};
+use skew_core::config::Config;
 use skew_core::i18n::tr;
-use skew_core::Rect;
+use skew_core::{media, profile, Rect};
 use skew_platform::{clipboard, disk, util};
 use skew_window::{App, Button, Cx, Drag, Id, Item, Key, Link, Mods, Phase, Ui};
 use std::path::{Path, PathBuf};
@@ -249,6 +250,12 @@ impl Files {
                 return self.go(self.path(e), cx);
             }
         }
+        // One window shows all of the pictures and videos, however many there are.
+        let (media, all): (Vec<Entry>, Vec<Entry>) = all.into_iter().partition(|e| !e.folder && media::kind(&e.name).is_some());
+        if !media.is_empty() {
+            let media = media.iter().map(|e| self.path(e)).collect();
+            disk::shell_thread("open", move || view_media(media));
+        }
         // Whoever presses Enter with everything selected did not mean that.
         for e in all.iter().take(20) {
             let p = self.path(e).to_string_lossy().into_owned();
@@ -424,6 +431,26 @@ pub fn said(p: &Problem) -> String {
         Problem::Other(s) => return s.clone(),
     }
     .into()
+}
+/// Show them in our own window for pictures and videos, or with what Windows has for them.
+fn view_media(all: Vec<PathBuf>) {
+    // Only Skew itself has that window in it.
+    let me = std::env::current_exe().ok().filter(|p| p.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("skew")));
+    let wanted = || Config::load(&profile::settings(&util::data_dir())).general.view_media;
+    if let Some(me) = me.filter(|_| wanted()) {
+        // Windows takes no longer line than this.
+        let mut room = 30_000;
+        let fit = all.iter().take_while(|p| {
+            room -= p.as_os_str().len() as i32 + 3;
+            room > 0
+        });
+        if std::process::Command::new(me).arg("--view").args(fit).spawn().is_ok() {
+            return;
+        }
+    }
+    for p in all.iter().take(20) {
+        let _ = util::open(&p.to_string_lossy());
+    }
 }
 pub fn new_window(p: &str) {
     if let Ok(me) = std::env::current_exe() {
