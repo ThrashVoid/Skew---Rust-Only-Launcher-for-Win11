@@ -608,7 +608,7 @@ fn pill(f: &mut Flow, st: &State) {
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 7.0, r.w, 18.0), Some(rect(r.x, 24.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
-                if full > r.w && st.cfg.look.marquee && st.look.animations {
+                if full > r.w && st.cfg.look.marquee && st.look.animations && !st.laptop.light {
                     ui.out.marquee = Some((title, t.title.clone(), style));
                 } else {
                     ui.p.text(&t.title, title, style);

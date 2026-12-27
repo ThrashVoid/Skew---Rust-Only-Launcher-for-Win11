@@ -2,6 +2,7 @@
 use crate::state::*;
 use crate::ui::g;
 use skew_core::i18n::tr;
+use skew_core::market::Status;
 use skew_core::removal::Remove;
 use skew_core::{calc, quickadd, search};
 
@@ -129,7 +130,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -140,6 +141,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
+        ("Store", g::STORE, Act::Open(What::Market)),
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Tasks),
         ("Weather", g::SUN, Act::Open(What::Weather)),
@@ -150,6 +152,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
             v.push(hit(tr(name), skew_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+        }
+    }
+    // An app that is not here yet, but could be.
+    for a in skew_core::market::apps() {
+        let score = skew_core::market::score(a, q).filter(|s| *s > 60 && q.chars().count() >= 3);
+        if let Some(s) = score.filter(|_| st.market.status(a) == Status::Ready) {
+            v.push(hit(&a.name, tr(&a.about), IconRef::File(format!("{}{}", crate::icons::STORE, a.id)), tr("Store"), Act::Closer(Some(&a.id)), s - 60));
         }
     }
     for (name, url, glyph) in PAGES {

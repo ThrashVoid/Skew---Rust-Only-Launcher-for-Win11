@@ -44,6 +44,7 @@ pub(crate) struct ListAt {
 pub(crate) struct Out<A> {
     pub spots: Vec<Spot<A>>,
     pub lists: Vec<ListAt>,
+    pub stages: Vec<(Id, Rect)>,
     pub edits: Vec<(Id, Rect, f32)>,
     pub caret: Option<Rect>,
     /// Where the window can be taken with the mouse.
@@ -51,7 +52,7 @@ pub(crate) struct Out<A> {
 }
 impl<A> Default for Out<A> {
     fn default() -> Self {
-        Out { spots: vec![], lists: vec![], edits: vec![], caret: None, caption: None }
+        Out { spots: vec![], lists: vec![], stages: vec![], edits: vec![], caret: None, caption: None }
     }
 }
 
@@ -133,6 +134,11 @@ impl<A: Clone + PartialEq> Ui<'_, '_, A> {
     /// Rows of the same height that scroll. [`App::row`](crate::App::row) draws them.
     pub fn list(&mut self, id: Id, area: Rect, row: f32, rows: usize) {
         self.out.lists.push(ListAt { id, area, row, rows });
+    }
+    /// A place for pictures that move by themselves, such as a film. [`App::staged`](crate::App::staged) fills it.
+    /// It covers what is drawn there, and clicks go to the spots under it.
+    pub fn stage(&mut self, id: Id, r: Rect) {
+        self.out.stages.push((id, r));
     }
     pub fn field(&mut self, r: Rect, id: Id, placeholder: &str, glyph: Option<char>) {
         const SIZE: f32 = 13.5;

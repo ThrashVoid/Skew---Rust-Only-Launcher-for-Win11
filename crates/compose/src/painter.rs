@@ -52,7 +52,7 @@ pub struct Shared {
 }
 
 /// The size of a line of text, by its text, size and weight.
-type Widths = HashMap<(String, u32, u16), (f32, f32)>;
+type Widths = HashMap<(String, u32, u16, Option<u32>), (f32, f32)>;
 
 /// Load the fonts of these texts away from the painting, because the first sign of another script can take a tenth of a
 /// second. The factory belongs to the whole process, so whoever paints them later finds them ready. Works once.
@@ -163,20 +163,18 @@ impl Shared {
     }
     /// Width and height of one line, or of a wrapped paragraph.
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
-        let key = (text.to_string(), (size * 100.0) as u32, weight);
-        if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
+        let key = (text.to_string(), (size * 100.0) as u32, weight, wrap.map(f32::to_bits));
+        if let Some(m) = self.widths.borrow().get(&key) {
             return *m;
         }
         let mut m = DWRITE_TEXT_METRICS::default();
         let Ok(()) = self.layout(text, size, weight, wrap).and_then(|l| unsafe { l.GetMetrics(&mut m) }) else { return (0.0, 0.0) };
         let out = (m.widthIncludingTrailingWhitespace, m.height);
-        if wrap.is_none() {
-            let mut w = self.widths.borrow_mut();
-            if w.len() > 2000 {
-                w.clear();
-            }
-            w.insert(key, out);
+        let mut w = self.widths.borrow_mut();
+        if w.len() > 2000 {
+            w.clear();
         }
+        w.insert(key, out);
         out
     }
     /// Which character is at `x`.

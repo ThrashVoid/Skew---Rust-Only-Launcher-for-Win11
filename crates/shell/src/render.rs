@@ -121,6 +121,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Update
         }
+        "market" | "market-app" | "market-shot" | "market-busy" => {
+            st.market.pretend(name == "market-busy");
+            if name == "market-app" || name == "market-shot" {
+                st.market.open = Some("photocraft");
+                (st.market.shot, st.market.big) = (1, name == "market-shot");
+            } else {
+                st.field = Some(Field::Market);
+            }
+            What::Market
+        }
         "clips" | "clips-pictures" | "clips-search" | "clips-empty" | "shot" | "pill-shot" => {
             copy(st);
             if name.ends_with("pictures") {
@@ -654,6 +664,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     };
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
+    st.touchpad = true;
+    st.laptop = skew_core::laptop::now(&st.cfg.laptop, Some(false));
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];

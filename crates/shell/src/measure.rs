@@ -24,7 +24,7 @@ const REST: u64 = 30_000;
 const SLOW: f64 = 16.0;
 const SLOW_SHOWN: f64 = 60.0;
 
-const PANELS: [(&str, What); 4] = [("start", What::Start), ("home", What::Home), ("quick", What::Quick(Quick::Main)), ("settings", What::Settings(Page::General))];
+const PANELS: [(&str, What); 5] = [("start", What::Start), ("home", What::Home), ("store", What::Market), ("quick", What::Quick(Quick::Main)), ("settings", What::Settings(Page::General))];
 
 const ABOUT: &str = "Times in milliseconds, memory in MB, idle in percent of one processor core.
 start: from starting the program to the first picture of the dock.

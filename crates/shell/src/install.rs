@@ -135,6 +135,7 @@ pub fn uninstall(how: &[String]) -> Done {
     // They are the same file, which could not go while they run.
     skew_window::close_all();
     std::thread::sleep(Duration::from_millis(1500));
+    skew_platform::saving::restore();
     taskbar::restore();
     if claude_undo().is_ok() {
         // Both were only there to give the status line back.
