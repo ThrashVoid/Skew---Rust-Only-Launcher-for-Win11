@@ -734,3 +734,5 @@ Short = Kısa
 Long = Uzun
 Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute. = Önceki veya sonraki parça için sola veya sağa, ses için yukarı veya aşağı kaydırın. Duraklatmak için dokunun, sesi kapatmak için iki parmakla dokunun.
 While the VoidPad app runs, it does this instead. = VoidPad uygulaması çalışırken bunu o yapar.
+Open folders with Skew = Klasörleri Skew ile aç
+Also drives and Win+E, instead of File Explorer = Dosya Gezgini yerine sürücüler ve Win+E de

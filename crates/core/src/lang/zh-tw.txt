@@ -734,3 +734,5 @@ Short = 短
 Long = 長
 Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute. = 左右滑動切換上一首或下一首，上下滑動調整音量。輕點暫停，雙指輕點靜音。
 While the VoidPad app runs, it does this instead. = VoidPad 應用程式執行時，由它來處理。
+Open folders with Skew = 用 Skew 開啟資料夾
+Also drives and Win+E, instead of File Explorer = 包括磁碟機和 Win+E，取代檔案總管

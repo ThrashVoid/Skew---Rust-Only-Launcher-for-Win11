@@ -733,3 +733,5 @@ Short = 짧게
 Long = 길게
 Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute. = 왼쪽이나 오른쪽으로 밀면 이전 곡이나 다음 곡, 위나 아래로 밀면 음량. 탭하면 일시 정지, 두 손가락으로 탭하면 음소거.
 While the VoidPad app runs, it does this instead. = VoidPad 앱이 실행 중이면 앱이 대신 처리합니다.
+Open folders with Skew = Skew로 폴더 열기
+Also drives and Win+E, instead of File Explorer = 파일 탐색기 대신 드라이브와 Win+E도 엽니다

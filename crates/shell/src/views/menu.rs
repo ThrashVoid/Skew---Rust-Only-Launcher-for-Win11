@@ -95,6 +95,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
+                i(g::FOLDER, tr("Files"), Act::Files),
                 i(g::SPEED, tr("Task Manager"), Act::Tasks),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,

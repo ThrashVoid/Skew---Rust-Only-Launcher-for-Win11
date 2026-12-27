@@ -35,9 +35,10 @@ const HELP: &str = "skew [option]
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --measure     like --try, for half a minute: writes how fast Skew is here, and what it costs, to a file
   --tasks       the task manager
+  --files       the file manager, at a folder if one is named
   --apps        what Start knows, one app a line, to a file if one is named: how it is listed, whether it has an icon
   --quit        end the running copy
-  --restore     bring the Windows taskbar back
+  --restore     bring the Windows taskbar back, and let Explorer open folders again
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy; with --quiet without questions, with --quiet --purge the settings too
   --version";
@@ -49,7 +50,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--tasks" | "--apps" | "--help" | "-h" | "/?" | "--version") {
+    if matches!(first, "--render" | "--tasks" | "--files" | "--apps" | "--help" | "-h" | "/?" | "--version") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -64,6 +65,7 @@ fn main() {
     match first {
         // Before anything that may have to wait: this is what people open when nothing else answers.
         "--tasks" => skew_tasks::run(&args[1..]),
+        "--files" => skew_files::run(&args[1..]),
         "--apps" => jobs::list_apps(args.get(1).cloned()),
         "" | "--try" => run(first == "--try", None),
         "--measure" => run(true, Some(measure::Measure::new(args.get(1).map(Into::into)))),
@@ -77,6 +79,7 @@ fn main() {
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--restore" => {
+            skew_files::takeover::give_back();
             saving::restore();
             taskbar::restore()
         }

@@ -186,6 +186,7 @@ dependencies = [
  "serde_json",
  "skew-compose",
  "skew-core",
+ "skew-files",
  "skew-motion",
  "skew-platform",
  "skew-tasks",

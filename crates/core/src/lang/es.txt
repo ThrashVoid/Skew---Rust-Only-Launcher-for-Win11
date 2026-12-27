@@ -734,3 +734,5 @@ Short = Corta
 Long = Larga
 Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute. = Desliza a la izquierda o a la derecha para la canción anterior o siguiente, arriba o abajo para el volumen. Toca para pausar, toca con dos dedos para silenciar.
 While the VoidPad app runs, it does this instead. = Mientras la aplicación VoidPad está abierta, se encarga ella.
+Open folders with Skew = Abrir carpetas con Skew
+Also drives and Win+E, instead of File Explorer = También unidades y Win+E, en lugar del Explorador

@@ -269,6 +269,11 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        st.folders = skew_files::takeover::on();
+        if st.folders && !run.trial && !run.hands_off {
+            // Windows forgets it when the person signs out.
+            util::thread("folders", skew_files::takeover::refresh);
+        }
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -1867,6 +1872,7 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
+                self.st.folders = skew_files::takeover::on();
                 self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}

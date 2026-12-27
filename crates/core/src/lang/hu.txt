@@ -732,3 +732,5 @@ Short = Rövid
 Long = Hosszú
 Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute. = Húzz balra vagy jobbra az előző vagy következő számhoz, fel vagy le a hangerőhöz. Koppints a szünethez, koppints két ujjal a némításhoz.
 While the VoidPad app runs, it does this instead. = Amíg a VoidPad alkalmazás fut, ő végzi ezt.
+Open folders with Skew = Mappák megnyitása a Skew-val
+Also drives and Win+E, instead of File Explorer = A meghajtók és a Win+E is, a Fájlkezelő helyett

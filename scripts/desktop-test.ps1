@@ -101,7 +101,7 @@ function Changed($a, $b) {
   $n / $all
 }
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
-function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|apps)" } | Select-Object -First 1 }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
@@ -217,6 +217,19 @@ Check "each has a name" (@($list | Where-Object { -not "$($_.Name)".Trim() }).Co
 $bare = @($list | Where-Object { $_.Kind -eq "app" -and $_.Icon -ne "icon" })
 Check "each app has an icon ($($bare.Name -join ', '))" ($bare.Count -eq 0)
 $made.Keys | ForEach-Object { Remove-Item "$menu\$_.lnk" -Force }
+
+Say "Its own file manager"
+$t = [Diagnostics.Stopwatch]::StartNew()
+$p = Start-Process $Exe "--files", "`"$env:SystemRoot`"" -PassThru
+while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+Check "it opens a folder" ([Desk]::Windows($p.Id) -gt 0)
+Say "      after $($t.ElapsedMilliseconds) ms"
+Start-Sleep 2
+Shot "9-files"
+$null = $p.CloseMainWindow()
+Check "it closes" ($p.WaitForExit(5000))
+if (-not $p.HasExited) { $p.Kill() }
+Check "Skew is still there" ($null -ne (Main))
 
 Say "Its own task manager"
 $tasks = { Copies | Where-Object { $_.CommandLine -match "--tasks" } | Select-Object -First 1 }
