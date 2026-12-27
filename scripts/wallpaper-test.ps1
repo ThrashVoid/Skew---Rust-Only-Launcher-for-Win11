@@ -270,9 +270,9 @@ $ms = Until { (Ask).stands } 40
 Check "it is back $ms ms after the new one has its icons, at most $($limits.again * $slow)" ($null -ne $ms -and $ms -le $limits.again * $slow)
 if ([Sys]::Bury()) {
   $was = (Ask).stands
-  $ms = Until { (Ask).stands } 20
+  $n = 0; $ms = Until { $script:n++; (Ask).stands } 20
   Check "when Explorer puts its own wallpaper in front, ours is back after $ms ms" ($null -ne $ms -and $ms -le 5000)
-  Say "      it was behind it: $(-not $was)"
+  Say "      it was behind it: $($was -eq $false), asked $n times"
 }
 foreach ($i in 1..3) { Clear-Desk }
 $a = (Ask).frames; Start-Sleep 1; Check "and moves" ((Ask).frames -gt $a)

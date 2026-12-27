@@ -6,6 +6,7 @@
 //! nothing else than answer, and no work of ours can ever hold up the desktop.
 use skew_platform::image::Pixels;
 use skew_platform::util::{hwnd, id};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use windows::core::*;
@@ -19,6 +20,8 @@ const CLASS: PCWSTR = w!("SkewBehind");
 /// Explorer makes room behind the icons when it is asked this.
 const MAKE_ROOM: u32 = 0x052C;
 const WORK: u32 = WM_APP + 1;
+/// How far putting up the windows has come. For the report: Explorer can hold it up at any of them.
+pub static STEP: AtomicU32 = AtomicU32::new(0);
 
 /// The windows of one screen, from the lowest to the highest. As plain numbers, because several threads use them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -94,12 +97,15 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
                 let now = std::mem::take(&mut *asks.lock().unwrap_or_else(|e| e.into_inner()));
                 let lost = LOST.take();
                 for (screens, tx) in now {
+                    STEP.store(1, Relaxed);
                     for s in up.drain(..) {
                         for h in [s.cover, s.live, s.base] {
                             let _ = DestroyWindow(hwnd(h));
                         }
                     }
+                    STEP.store(2, Relaxed);
                     let r = put(&screens, me.into());
+                    STEP.store(0, Relaxed);
                     if let Ok(v) = &r {
                         up.clone_from(v);
                     }
@@ -156,6 +162,7 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
         return Ok(vec![]);
     }
     let p = place()?;
+    STEP.store(3, Relaxed);
     let mut out = vec![];
     unsafe {
         for r in screens {
@@ -164,6 +171,7 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
             let make = |after: Option<HWND>| -> Result<HWND> {
                 let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY;
                 let h = CreateWindowExW(ex, CLASS, w!(""), WS_CHILD | WS_DISABLED, at[0].x, at[0].y, r.right - r.left, r.bottom - r.top, Some(p.parent), None, Some(me), None)?;
+                STEP.fetch_add(1, Relaxed);
                 let _ = SetWindowPos(h, Some(after.unwrap_or(HWND_TOP)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 Ok(h)
             };
@@ -180,16 +188,16 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
 
 impl Sheets {
     /// Windows has laid its own wallpaper over them: put them right behind the icons again, as they are.
-    /// `false` where that does not help, because they are gone.
+    /// Nobody waits for that, as Explorer may be busy. `false` where they are gone.
     pub fn mend(&self) -> bool {
         unsafe {
             if let Ok(icons) = GetParent(hwnd(self.base)).and_then(|p| FindWindowExW(Some(p), None, w!("SHELLDLL_DefView"), None)) {
                 for (h, after) in [(self.cover, icons), (self.live, hwnd(self.cover)), (self.base, hwnd(self.live))] {
-                    let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                 }
             }
+            [self.base, self.live, self.cover].iter().all(|h| IsWindow(Some(hwnd(*h))).as_bool())
         }
-        self.stand()
     }
     /// They are all there, and the icons are still in front of them.
     pub fn stand(&self) -> bool {

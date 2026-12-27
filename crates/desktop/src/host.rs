@@ -15,6 +15,7 @@ use skew_platform::{audio, media, power, stats, wins};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -183,6 +184,8 @@ struct Host {
     /// How often in vain, and why.
     tries: u32,
     trouble: String,
+    /// What took longer than it should, for the report.
+    slow: VecDeque<String>,
 }
 
 /// Another copy that runs already.
@@ -262,6 +265,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
             weather_at: None,
             looking: false,
             settling: SETTLING,
+            slow: Default::default(),
             tries: 0,
             trouble: String::new(),
         };
@@ -401,7 +405,26 @@ impl Host {
             }
         }
     }
+    fn late(&mut self, since: Instant, what: impl FnOnce() -> String) {
+        let ms = since.elapsed().as_millis();
+        if ms >= 500 {
+            let what = what();
+            self.slow.push_back(format!("{ms} ms at {} {what}", util::local_now().rem_euclid(3600)));
+            if self.slow.len() > 20 {
+                self.slow.pop_front();
+            }
+        }
+    }
     fn event(&mut self, e: Ev) {
+        let since = Instant::now();
+        let name = match &e {
+            Ev::Hub(m, w, _) => (*m, *w),
+            Ev::Mouse(_, m, ..) => (*m, 0),
+        };
+        self.handle(e);
+        self.late(since, || format!("message {:x} {:x}", name.0, name.1));
+    }
+    fn handle(&mut self, e: Ev) {
         match e {
             Ev::Mouse(h, m, x, y) => self.mouse(h, m, x, y),
             Ev::Hub(WAKE, ..) => {
@@ -598,6 +621,7 @@ impl Host {
         let whole = now != self.monitors || self.sheets.len() != now.len() || !self.sheets.iter().all(Sheets::stand);
         self.monitors = now;
         if whole {
+            let since = Instant::now();
             let rects = self.monitors.iter().map(|m| RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h }).collect();
             match self.behind.arrange(rects) {
                 Ok(s) => {
@@ -612,6 +636,8 @@ impl Host {
                     self.timer(RETRY, Some(if self.tries < 100 { 500 } else { 30_000 }));
                 }
             }
+            let trouble = self.trouble.clone();
+            self.late(since, || format!("windows, step {} {trouble}", crate::behind::STEP.load(Relaxed)));
         }
         let spec = |(m, s): (&Monitor, &Sheets)| Spec {
             name: m.name.clone(),
@@ -1233,6 +1259,10 @@ impl Host {
             let kind = self.cfg.widgets.get(i.n).map(|w| w.kind);
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);
         }
+        for t in &self.slow {
+            s += &format!("slow {t}\n");
+        }
+        s += &format!("settling {} {}\n", self.settling.0, self.settling.1);
         let to = util::data_dir().join("desktop-report.txt");
         let _ = store::write_atomic(&to, s.as_bytes());
     }
