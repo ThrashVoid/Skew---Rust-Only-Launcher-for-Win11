@@ -1010,3 +1010,5 @@ Usual shortcuts = Olağan kısayollar
 Always the same = Hep aynı
 Start, the apps on the bar and the shortcuts below = Başlat, çubuktaki uygulamalar ve aşağıdaki kısayollar
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Birine tıkla, sonra Win ve başka bir tuşa bas. Backspace tuşsuz bırakır, Esc hiçbir şeyi değiştirmez.
+Compact Start = Kompakt Başlat
+A narrow list, with the pinned apps as icons above it = Dar bir liste, üstünde sabitlenen uygulamaların simgeleri

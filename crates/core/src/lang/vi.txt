@@ -1011,3 +1011,5 @@ Usual shortcuts = Phím tắt thông thường
 Always the same = Luôn giống nhau
 Start, the apps on the bar and the shortcuts below = Bắt đầu, ứng dụng trên thanh và các phím tắt bên dưới
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Nhấp vào một mục rồi nhấn Win và một phím khác. Backspace để trống phím, Esc không thay đổi gì.
+Compact Start = Bắt đầu thu gọn
+A narrow list, with the pinned apps as icons above it = Danh sách hẹp, phía trên là biểu tượng các ứng dụng đã ghim

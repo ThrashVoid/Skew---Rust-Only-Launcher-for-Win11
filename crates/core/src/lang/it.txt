@@ -1007,3 +1007,5 @@ Usual shortcuts = Scorciatoie abituali
 Always the same = Sempre uguali
 Start, the apps on the bar and the shortcuts below = Start, le app sulla barra e le scorciatoie qui sotto
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Fai clic su una, poi premi Win e un altro tasto. Backspace la lascia senza tasti, Esc non cambia nulla.
+Compact Start = Start compatto
+A narrow list, with the pinned apps as icons above it = Un elenco stretto, con le app fissate come icone in alto

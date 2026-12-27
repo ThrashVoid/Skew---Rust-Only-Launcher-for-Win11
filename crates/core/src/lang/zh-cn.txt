@@ -1010,3 +1010,5 @@ Usual shortcuts = 常用快捷键
 Always the same = 始终不变
 Start, the apps on the bar and the shortcuts below = 开始、栏上的应用和下面的快捷键
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = 点击其中一个，然后按 Win 和另一个键。Backspace 使其没有按键，Esc 不做更改。
+Compact Start = 紧凑的开始
+A narrow list, with the pinned apps as icons above it = 窄列表，上方以图标显示固定的应用

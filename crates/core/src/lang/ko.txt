@@ -1009,3 +1009,5 @@ Usual shortcuts = 기본 단축키
 Always the same = 항상 같음
 Start, the apps on the bar and the shortcuts below = 시작, 바의 앱과 아래 단축키
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = 하나를 클릭한 다음 Win과 다른 키를 누르세요. Backspace는 키 없이 두고, Esc는 아무것도 바꾸지 않습니다.
+Compact Start = 간결한 시작
+A narrow list, with the pinned apps as icons above it = 좁은 목록 위에 고정한 앱을 아이콘으로 표시
