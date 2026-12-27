@@ -221,13 +221,13 @@ impl Files {
         self.reload();
         let (Some(l), turn, at) = (self.link.clone(), self.turn, self.here().to_path_buf()) else { return };
         if !disk::leaves(&at) {
-            self.watch = disk::Watch::new(&at, move || drop(l.send(Msg::Changed(turn)))).ok();
+            self.watch = disk::Watch::new(&at, move || _ = l.send(Msg::Changed(turn))).ok();
         }
     }
     fn reload(&mut self) {
         let Some(l) = &self.link else { return };
         let (turn, at) = (self.turn, self.here().to_path_buf());
-        l.work(move |l| drop(l.send(Msg::Read(turn, read(&at).map_err(|e| said(&e.into()))))));
+        l.work(move |l| _ = l.send(Msg::Read(turn, read(&at).map_err(|e| said(&e.into())))));
     }
     fn go(&mut self, to: PathBuf, cx: &mut Cx<Self>) {
         self.trail.go(to);
@@ -256,7 +256,7 @@ impl Files {
                 new_window(&p);
             } else {
                 // Windows may take its time to find out what opens it.
-                disk::shell_thread("open", move || drop(util::open(&p)));
+                disk::shell_thread("open", move || _ = util::open(&p));
             }
         }
     }
@@ -486,7 +486,7 @@ impl App for Files {
             },
             Act::Empty => self.list.clear(),
             Act::Place(p) => self.go(p, cx),
-            Act::Bin => drop(util::run("explorer.exe", "shell:RecycleBinFolder", false)),
+            Act::Bin => _ = util::run("explorer.exe", "shell:RecycleBinFolder", false),
             Act::Back => {
                 let from = self.here().to_path_buf();
                 if self.trail.back() {
@@ -653,15 +653,11 @@ impl App for Files {
     }
     fn key(&mut self, k: Key, cx: &mut Cx<Self>) -> bool {
         let (code, m) = (VIRTUAL_KEY(k.code), k.mods);
-        let mut act = |a: Act, cx: &mut Cx<Self>| {
-            self.act(a, Default::default(), cx);
-            true
-        };
         if self.sheet.is_some() {
             return match code {
-                VK_ESCAPE => act(Act::Cancel, cx),
+                VK_ESCAPE => self.hit(Act::Cancel, cx),
                 // Never for something that cannot be taken back.
-                VK_RETURN if !matches!(self.sheet, Some(Sheet::ForGood { .. })) => act(Act::Go, cx),
+                VK_RETURN if !matches!(self.sheet, Some(Sheet::ForGood { .. })) => self.hit(Act::Go, cx),
                 _ => false,
             };
         }
@@ -673,8 +669,8 @@ impl App for Files {
                     cx.focus(None);
                     true
                 }
-                (VK_ESCAPE, _) => act(Act::Cancel, cx),
-                (VK_RETURN, NAME) => act(Act::RenameNow, cx),
+                (VK_ESCAPE, _) => self.hit(Act::Cancel, cx),
+                (VK_RETURN, NAME) => self.hit(Act::RenameNow, cx),
                 (VK_RETURN, PATH) => {
                     let p = crate::takeover::target(cx.text(PATH).trim().trim_matches('"'));
                     if p.is_dir() && disk::is_place(&p) {
@@ -698,13 +694,13 @@ impl App for Files {
         let cols = view::columns(self.grid, cx.size.0) as isize;
         let page = view::page(self.grid, cx.size.1) as isize * cols;
         match (code, m.ctrl, m.shift, m.alt) {
-            (VK_LEFT, _, _, true) | (VK_BROWSER_BACK, ..) => act(Act::Back, cx),
-            (VK_RIGHT, _, _, true) | (VK_BROWSER_FORWARD, ..) => act(Act::Forward, cx),
-            (VK_UP, _, _, true) | (VK_BACK, false, _, false) => act(Act::Up, cx),
-            (VK_RETURN, _, _, true) => act(Act::Properties, cx),
-            (VK_D, _, _, true) | (VK_L, true, _, _) => act(Act::Path, cx),
+            (VK_LEFT, _, _, true) | (VK_BROWSER_BACK, ..) => self.hit(Act::Back, cx),
+            (VK_RIGHT, _, _, true) | (VK_BROWSER_FORWARD, ..) => self.hit(Act::Forward, cx),
+            (VK_UP, _, _, true) | (VK_BACK, false, _, false) => self.hit(Act::Up, cx),
+            (VK_RETURN, _, _, true) => self.hit(Act::Properties, cx),
+            (VK_D, _, _, true) | (VK_L, true, _, _) => self.hit(Act::Path, cx),
             (_, _, _, true) => false,
-            (VK_RETURN, ..) => act(Act::Open, cx),
+            (VK_RETURN, ..) => self.hit(Act::Open, cx),
             (VK_UP, _, s, _) => {
                 self.step(-cols, s, cx);
                 true
@@ -737,9 +733,9 @@ impl App for Files {
                 self.step(isize::MAX / 2, s, cx);
                 true
             }
-            (VK_DELETE, _, true, _) => act(Act::DeleteForGood, cx),
-            (VK_DELETE, ..) => act(Act::Delete, cx),
-            (VK_F2, ..) => act(Act::Rename, cx),
+            (VK_DELETE, _, true, _) => self.hit(Act::DeleteForGood, cx),
+            (VK_DELETE, ..) => self.hit(Act::Delete, cx),
+            (VK_F2, ..) => self.hit(Act::Rename, cx),
             (VK_F5, ..) => {
                 self.look_for_places();
                 self.reload();
@@ -757,17 +753,17 @@ impl App for Files {
                 self.list.all();
                 true
             }
-            (VK_C, true, _, _) => act(Act::Copy, cx),
-            (VK_X, true, _, _) => act(Act::Cut, cx),
-            (VK_V, true, _, _) => act(Act::Paste, cx),
-            (VK_Z, true, false, _) => act(Act::Undo, cx),
-            (VK_Y, true, _, _) | (VK_Z, true, true, _) => act(Act::Redo, cx),
-            (VK_N, true, true, _) => act(Act::NewFolder, cx),
+            (VK_C, true, _, _) => self.hit(Act::Copy, cx),
+            (VK_X, true, _, _) => self.hit(Act::Cut, cx),
+            (VK_V, true, _, _) => self.hit(Act::Paste, cx),
+            (VK_Z, true, false, _) => self.hit(Act::Undo, cx),
+            (VK_Y, true, _, _) | (VK_Z, true, true, _) => self.hit(Act::Redo, cx),
+            (VK_N, true, true, _) => self.hit(Act::NewFolder, cx),
             (VK_N, true, false, _) => {
                 new_window(&self.here().to_string_lossy());
                 true
             }
-            (VK_H, true, _, _) => act(Act::Hidden(!self.list.hidden), cx),
+            (VK_H, true, _, _) => self.hit(Act::Hidden(!self.list.hidden), cx),
             (VK_W, true, _, _) => {
                 cx.close();
                 true
@@ -905,6 +901,11 @@ impl App for Files {
     }
 }
 impl Files {
+    /// A key does what a click would do.
+    fn hit(&mut self, a: Act, cx: &mut Cx<Self>) -> bool {
+        self.act(a, Default::default(), cx);
+        true
+    }
     pub fn is_closing(&self) -> bool {
         self.closing
     }

@@ -141,6 +141,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "skew-compose",
  "skew-core",
  "skew-platform",
  "skew-window",
