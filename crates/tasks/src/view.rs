@@ -395,7 +395,7 @@ impl Tasks {
             let v = history.of(most);
             let part = a.w * v.len().saturating_sub(1) as f32 / (History::LEN - 1) as f32;
             ui.p.fill(rect(a.x, a.bottom() - 1.0, a.w, 1.0), 0.5, c.line);
-            if !skip("charts") { ui.p.chart(rect(a.right() - part, a.y + 1.0, part, a.h - 2.0), &v, 1.6, col, on); }
+            ui.p.chart(rect(a.right() - part, a.y + 1.0, part, a.h - 2.0), &v, 1.6, col, on);
             ui.spot(cell, label, Some(12.0), Act::Sort(by));
         }
     }
@@ -483,10 +483,6 @@ impl Tasks {
     }
 }
 
-fn skip(s: &str) -> bool {
-    std::env::var("SKIP").is_ok_and(|v| v.split(',').any(|x| x == s))
-}
-
 /// Which processes have windows people know about.
 fn windows(l: &wins::Lister) -> HashMap<u32, Windows> {
     let mut out: HashMap<u32, Windows> = HashMap::new();
@@ -517,15 +513,12 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     let (link, p) = (l.clone(), pace.clone());
     util::thread("windows", move || {
         let l = wins::Lister::default();
-        while link.send(Msg::Windows(if skip("windows") { Default::default() } else { windows(&l) })) {
+        while link.send(Msg::Windows(windows(&l))) {
             p.next(TURN);
         }
     });
     let (link, p) = (l.clone(), pace.clone());
     util::thread("load", move || {
-        if skip("load") {
-            return;
-        }
         let mut s = stats::Sampler::default();
         s.sample(true, true);
         std::thread::sleep(Duration::from_millis(200));
@@ -545,11 +538,8 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     let link = l.clone();
     util::thread("names", move || {
         for path in names {
-            if skip("names") {
-                continue;
-            }
-            let icon = if (skip("has") || apps::has_icon(&path)) && !skip("icons") { apps::icon(&path, 40) } else { None };
-            if !link.send(Msg::Known(path.clone(), if skip("describe") { path.clone() } else { wins::describe(&path) }, icon)) {
+            let icon = if apps::has_icon(&path) { apps::icon(&path, 40) } else { None };
+            if !link.send(Msg::Known(path.clone(), wins::describe(&path), icon)) {
                 return;
             }
         }
