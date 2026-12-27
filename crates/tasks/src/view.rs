@@ -427,7 +427,7 @@ impl Tasks {
         let texts = [Some(percent(cpu)).filter(|s| *s != zero).unwrap_or_default(), bytes(memory), speed(moved)];
         for ((cell, heat), text) in cells.into_iter().zip(heat).zip(texts) {
             if heat > 0.04 {
-                ui.p.fill(rect(cell.x + 6.0, cell.y + 4.0, cell.w + 2.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
+                ui.p.fill(rect(cell.x + 12.0, cell.y + 4.0, cell.w - 4.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
             }
             ui.right(&text, cell, 12.5, if heat > 0.25 { 600 } else { 400 }, ink);
         }
@@ -570,7 +570,7 @@ pub fn picture(args: &[String]) -> Result<()> {
     // Path, name, load, megabytes, kilobytes per second, processes, windows.
     type Made = (String, &'static str, f32, u64, f64, u32, bool);
     let made: Vec<Made> = vec![
-        (p(r"Microsoft\Edge\Application\msedge.exe"), "Microsoft Edge", 0.182, 1840, 5200.0, 14, true),
+        (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe".into(), "Microsoft Edge", 0.182, 1840, 5200.0, 14, true),
         (p(r"Studio\studio.exe"), "Film Studio", 0.314, 3120, 48000.0, 3, true),
         (w("explorer.exe"), "Windows Explorer", 0.011, 212, 90.0, 1, true),
         (w(r"System32\notepad.exe"), "Notepad", 0.0, 38, 0.0, 1, true),

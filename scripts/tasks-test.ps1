@@ -5,6 +5,7 @@ param([Parameter(Mandatory)][string]$Exe, [string]$Out = "tasks-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
 $limits = @{ open = 800; load = 3000; memory = 45; seen = 3; away = 0.3 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -59,8 +60,10 @@ function Load($p, $seconds) {
 }
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-# On a new machine Start opens by itself and keeps the keyboard, and the setup page comes back.
+# On a new machine Start opens by itself and keeps the keyboard, the setup page comes back, and Windows 11 on ARM offers
+# to install Linux in a window that takes any key for a yes.
 function Calm {
+  Get-Process wsl -ErrorAction SilentlyContinue | ForEach-Object { Say "      closing wsl"; Stop-Process $_ -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
   foreach ($i in 1..5) {
     $n = (Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName
     if ($n -notmatch "StartMenu|SearchHost|WWAHost|CloudExperience|UserOOBE") { return }
@@ -91,10 +94,14 @@ Check "a second one brings back the first and ends" ($q.WaitForExit(8000) -and [
 Say "Finding and ending with the keys"
 $ping = Start-Process ping "-n 90 127.0.0.1" -WindowStyle Hidden -PassThru
 Start-Sleep 2
-[Windows.Forms.SendKeys]::SendWait("^f"); [Windows.Forms.SendKeys]::SendWait("ping"); Start-Sleep 1
+# Whatever came up in the meantime would get the keys.
+Calm
+if ([Win]::Front() -ne $p.Id) { $null = (Start-Process $Exe -PassThru).WaitForExit(8000) }
+[Windows.Forms.SendKeys]::SendWait("^f"); [Windows.Forms.SendKeys]::SendWait("ping.exe"); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait("{DOWN}"); Start-Sleep -Milliseconds 500; Shot "8-tasks-found"
 [Windows.Forms.SendKeys]::SendWait("{DEL}")
 Check "it ends what was chosen" ($ping.WaitForExit(4000))
+if (-not $ping.HasExited) { Say "      in front: $((Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName)"; Shot "8-tasks-not-ended" }
 Clean
 
 Say "The numbers"

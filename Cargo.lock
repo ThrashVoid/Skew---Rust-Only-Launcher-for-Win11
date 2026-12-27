@@ -136,6 +136,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-cut"
+version = "0.1.0"
+
+[[package]]
+name = "skew-debloat"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-platform",
+ "skew-window",
+ "windows",
+]
+
+[[package]]
 name = "skew-desktop"
 version = "0.1.0"
 dependencies = [
@@ -186,6 +201,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-play"
+version = "0.1.0"
+dependencies = [
+ "skew-cut",
+ "skew-platform",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "skew-shapes"
 version = "0.1.0"
 dependencies = [
@@ -199,10 +224,12 @@ dependencies = [
  "serde_json",
  "skew-compose",
  "skew-core",
+ "skew-debloat",
  "skew-files",
  "skew-motion",
  "skew-platform",
  "skew-tasks",
+ "skew-video",
  "skew-window",
  "windows",
  "windows-core",
@@ -219,6 +246,20 @@ dependencies = [
  "skew-platform",
  "skew-window",
  "windows",
+]
+
+[[package]]
+name = "skew-video"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-cut",
+ "skew-platform",
+ "skew-play",
+ "skew-window",
+ "windows",
+ "windows-numerics",
 ]
 
 [[package]]

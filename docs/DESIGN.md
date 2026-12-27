@@ -49,6 +49,18 @@ reason the keyboard hook starts it and not the loop.
 They share `window`. An `App` draws everything anew when something has changed and announces its lists by the number of their rows; the window
 paints only the rows near the view and leaves scrolling to the compositor. What screen readers see is built only once one has asked.
 
+## Changing Windows, and back
+
+`core/debloat.rs` has the list and the order of things: read, write a note, flush, read the note again, change, flush. Undoing goes the other way and deletes
+the note last. So an end at any line leaves either nothing changed or a note that is enough. The tests end it at every step, in both directions.
+
+- The notes are in the registry, in the hive they are about (`Software\Skew\Undo`). Removing Skew's settings does not remove them, and the ones for
+  the whole computer can only be written by an administrator, so nobody can have the copy with more rights write something else.
+- A value that is neither what Skew wrote nor what was there before belongs to somebody else. It stays.
+- Keys Skew made go away again when they are empty: for some of them being there is already the setting.
+- A change lies in one hive only. So it is done either by the window or by the copy with more rights, never half by each.
+- An id is never reused and a value never moves to another one: somebody's note may still be named like that.
+
 ## Fast by measurement
 
 `shell/measure.rs` opens every panel eight times, moves the dock and then rests, and writes down times, memory and what was slow.
@@ -339,6 +351,23 @@ In `%LOCALAPPDATA%\Skew` (or the folder in `SKEW_HOME`):
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
+
+## Cutting videos
+
+`crates/cut` reads the table of an MP4 or MOV file, picks the packets a piece needs, and writes them into a new file with a new table. No picture is
+unpacked, so none gets worse, and it is as fast as copying. It knows nothing of Windows.
+
+- Most packets only say what has changed, so a piece can only begin at a key picture. It begins at the one before the mark, and the editor shows what
+  comes along with it. It ends at the mark, or at most a few pictures later, where no picture misses another.
+- Pieces that follow each other in the source are saved as one, without a seam.
+- Sound comes in packets of some 20 ms, which never fit exactly. Every piece takes up the sound where the clock of the new file is, so what is off never adds up.
+- What a phone hid when somebody shortened a video stays hidden at the beginning of the new file.
+- The name of the new file is taken before anything is written, and only an unused one can be. The file is written under another name first.
+
+`cargo test -p skew-cut -- --include-ignored` cuts a dozen kinds of video and has FFmpeg compare every picture with the source. Skew itself has no FFmpeg.
+
+`crates/play` shows videos with what Windows has. The pictures go from the graphics card to the compositor without passing through the program, and
+the line over the strip is moved by the compositor. It is made for the editor and for a player later. `crates/video` is the editor, a process of its own.
 
 ## The file manager
 

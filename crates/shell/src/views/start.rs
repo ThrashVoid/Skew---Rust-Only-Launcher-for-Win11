@@ -45,8 +45,19 @@ fn listed(st: &State) -> Vec<(&'static str, Vec<&App>)> {
     }
     [(tr("All apps"), apps), (tr("Games"), games), (tr("Hidden and extras"), rest)].into_iter().filter(|s| !s.1.is_empty()).collect()
 }
+/// What Skew itself brings along, in rows of its own: nobody should have to know what to search for.
+fn own() -> [(char, &'static str, Act); 6] {
+    [
+        (g::FOLDER, tr("Files"), Act::Files),
+        (g::CUT, tr("Video editor"), Act::Video),
+        (g::SPEED, tr("Task Manager"), Act::Tasks),
+        (g::BROOM, tr("Debloat"), Act::Debloat),
+        (g::STORE, tr("Store"), Act::Open(What::Market)),
+        (g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+    ]
+}
 fn listed_height(st: &State) -> f32 {
-    listed(st).iter().map(|s| 34.0 + s.1.len().div_ceil(COLS) as f32 * TILE).sum()
+    34.0 + own().len().div_ceil(COLS) as f32 * TILE + listed(st).iter().map(|s| 34.0 + s.1.len().div_ceil(COLS) as f32 * TILE).sum::<f32>()
 }
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
@@ -148,6 +159,17 @@ pub fn body(ui: &mut Ui) {
                 r.cut_left(10.0);
                 ui.text(name, r, 12.5, 400, c.text);
             }
+        }
+    }
+    ui.text(skew_core::APP, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    for row in own().chunks(COLS) {
+        for ((glyph, name, act), r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+            let q = r.inset(4.0, 3.0);
+            ui.spot(q, name, 16.0, act.clone());
+            let pic = rect(q.cx() - 21.0, q.y + 12.0, 42.0, 42.0);
+            ui.p.fill(pic, 13.0, c.accent.alpha(0.2));
+            ui.p.icon(*glyph, pic, 20.0, c.accent);
+            ui.center(name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, c.text);
         }
     }
     // The list takes a moment after the start.

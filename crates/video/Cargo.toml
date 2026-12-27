@@ -1,0 +1,21 @@
+[package]
+name = "skew-video"
+description = "The video editor of Skew: cuts and joins without making anything worse"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-core.workspace = true
+skew-cut.workspace = true
+
+# What is decided here can be tested anywhere; only what is seen needs Windows.
+[target.'cfg(windows)'.dependencies]
+skew-compose.workspace = true
+skew-platform.workspace = true
+skew-play.workspace = true
+skew-window.workspace = true
+windows.workspace = true
+windows-numerics.workspace = true

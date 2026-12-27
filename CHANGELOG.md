@@ -9,7 +9,7 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - Skew has its own name, settings folder, installer entry and updates.
 - `--uninstall --quiet` removes Skew without questions, and `--purge` takes the settings along.
 - A profile with a name and a picture. Its settings are in `profiles/main`, ready for more profiles later.
-- A look of its own: the leaning mark, leaning signs under open apps, tighter corners, and quicker movement.
+- A look of its own: round plates of glass, few cards, and quicker movement.
 - The bar starts with only what it needs. The meters are one choice away in the welcome.
 - A store with 26 popular Rust apps, each fetched from its makers and checked before it starts, with their icons and screenshots.
 - The dock is one floating plate of glass with everything on it. It can be dragged to the other edge of the screen by a group on it.
@@ -20,3 +20,6 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A file manager of its own, `skew.exe --files`. A switch in Settings lets folders, drives and Win+E open in it instead of File Explorer; it is off at first and leaves nothing behind.
 - Ctrl+Shift+Esc opens Skew's own task manager, in a process of its own. A switch gives the keys back to Windows.
 - `--measure` writes how fast Skew is on a computer and what it costs. Every build has to stay within limits.
+- Debloat tools: 30 changes to Windows with a page that shows each value first, undo for all of them, and removing preinstalled apps.
+- A video editor that cuts and joins MP4 and MOV without encoding them again. The original is never written to.
+- VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.

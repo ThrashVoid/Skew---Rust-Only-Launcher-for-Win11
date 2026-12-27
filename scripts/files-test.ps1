@@ -8,6 +8,7 @@ $limits = @{
   "idle"   = 0.3  # % of one core with nothing going on
 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -72,7 +73,14 @@ function Shot($name) {
   $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
   $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
 }
-function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds (400 * $slow) }
+# Whatever comes up in between would get the keys, so ours is brought back first, and the report says so.
+function Keys($k) {
+  if ([Desk]::InFront() -notmatch "^SkewWindow ") {
+    Say "      in the way: $([Desk]::InFront())"
+    Calm; Ours | ForEach-Object { [Desk]::Front($_.Id) }; Start-Sleep 1
+  }
+  [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds (400 * $slow)
+}
 function Wait($seconds, [scriptblock]$for) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $for) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 10 }
@@ -92,8 +100,10 @@ foreach ($i in 1..3) {
   Start-Sleep 4
 }
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 10 }
-# On a new machine Start or the search opens by itself and keeps the keyboard.
+# On a new machine Start or the search opens by itself and keeps the keyboard, and Windows 11 on ARM offers
+# to install Linux in a window that takes any key for a yes.
 function Calm {
+  Get-Process wsl -ErrorAction SilentlyContinue | ForEach-Object { Say "      closing wsl"; Stop-Process $_ -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
   foreach ($i in 1..5) {
     if ([Desk]::InFront() -notmatch '"(Search|Start)"') { return }
     Say "      closing $([Desk]::InFront())"
@@ -138,14 +148,16 @@ Start-Sleep (2 * $slow); [Desk]::Front($p.Id); Start-Sleep 1
 Say "      now in front: $([Desk]::InFront())"
 Shot "2-before"
 Keys "o"; Keys "^c"; Keys "^v"; Start-Sleep 1
-Check "copied beside itself" ($null -ne (Wait 8 { ((Get-ChildItem "$dir\work" -File).Count -eq 3) }))
+$copied = $null -ne (Wait 8 { (Get-ChildItem "$dir\work" -File).Count -eq 3 })
+Check "copied beside itself" $copied
 Shot "2-copied"
 Keys "^z"; Start-Sleep 1
-Check "and undone" ($null -ne (Wait 8 { ((Get-ChildItem "$dir\work" -File).Count -eq 2) }))
+Check "and undone" ($copied -and $null -ne (Wait 8 { ((Get-ChildItem "$dir\work" -File).Count -eq 2) }))
 Keys "o"; Keys "{DEL}"; Start-Sleep 1
-Check "deleted" ($null -ne (Wait 8 { (-not (Test-Path "$dir\work\one.txt")) }))
+$deleted = $null -ne (Wait 8 { -not (Test-Path "$dir\work\one.txt") })
+Check "deleted" $deleted
 Keys "^z"; Start-Sleep 1
-Check "and back from the Recycle Bin" ($null -ne (Wait 8 { ((Test-Path "$dir\work\one.txt") -and [IO.File]::ReadAllText("$dir\work\one.txt") -eq "first") }))
+Check "and back from the Recycle Bin" ($deleted -and $null -ne (Wait 8 { ((Test-Path "$dir\work\one.txt") -and [IO.File]::ReadAllText("$dir\work\one.txt") -eq "first") }))
 Keys "t"; Keys "{F2}"; Keys "^a"; Keys "three.txt"; Shot "3-renaming"; Keys "{ENTER}"; Start-Sleep 1
 Check "renamed" ($null -ne (Wait 8 { ((Test-Path "$dir\work\three.txt") -and -not (Test-Path "$dir\work\two.txt")) }))
 [IO.File]::WriteAllText("$dir\work\new.txt", "from outside"); Start-Sleep 1

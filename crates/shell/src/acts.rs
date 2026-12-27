@@ -5,6 +5,7 @@ use crate::overlay::{grows_from, panel_owner, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use skew_core::config::VoidPad;
 use skew_core::edit::TextBox;
 use skew_core::i18n::tr;
 use skew_core::removal::Remove;
@@ -409,6 +410,13 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::QuitVoidPad => skew_platform::util::thread("voidpad", skew_platform::pad::quit_app),
+            Act::CopyVoidPad => {
+                if let Some(v) = skew_platform::pad::from_app() {
+                    let listen = self.st.cfg.voidpad.listen;
+                    self.set(|c| c.voidpad = VoidPad { listen, ..v });
+                }
+            }
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());
@@ -447,14 +455,9 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
-            Act::Files => {
-                self.expect();
-                self.close(false);
-                wins::let_forward();
-                if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--files").spawn()) {
-                    self.say(tr("That did not work"), &e.to_string());
-                }
-            }
+            Act::Files => self.run_part("--files"),
+            Act::Video => self.run_part("--video"),
+            Act::Debloat => self.run_part("--debloat"),
             Act::TakeFolders(on) => {
                 if let Err(e) = skew_files::takeover::set(on) {
                     self.say(tr("That did not work"), &e);
@@ -482,6 +485,15 @@ impl App {
         }
     }
 
+    /// Start a bigger part of Skew, which has a window and a process of its own.
+    fn run_part(&mut self, option: &str) {
+        self.expect();
+        self.close(false);
+        wins::let_forward();
+        if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(option).spawn()) {
+            self.say(tr("That did not work"), &e.to_string());
+        }
+    }
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
