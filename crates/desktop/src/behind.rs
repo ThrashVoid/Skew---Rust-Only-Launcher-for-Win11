@@ -37,11 +37,18 @@ pub struct Behind {
     asks: Arc<Mutex<Vec<Ask>>>,
 }
 impl Behind {
-    pub fn start() -> Result<Behind> {
+    /// `lost` is called when Explorer is gone, and our windows with it.
+    pub fn start(lost: impl Fn() + Send + 'static) -> Result<Behind> {
         let asks: Arc<Mutex<Vec<Ask>>> = Default::default();
         let (tx, rx) = channel();
         let theirs = asks.clone();
-        std::thread::Builder::new().name("behind".into()).spawn(move || pump(theirs, tx)).map_err(|_| Error::from(E_FAIL))?;
+        std::thread::Builder::new()
+            .name("behind".into())
+            .spawn(move || {
+                LOST.set(Some(Box::new(lost)));
+                pump(theirs, tx)
+            })
+            .map_err(|_| Error::from(E_FAIL))?;
         Ok(Behind { thread: rx.recv().map_err(|_| Error::from(E_FAIL))?, asks })
     }
     /// Take down what is there, and put up windows for these screens. An error while Explorer has no desktop.
@@ -53,6 +60,11 @@ impl Behind {
     }
 }
 
+type Call = Box<dyn Fn()>;
+thread_local! {
+    /// Whom to tell. Empty while we take our windows down ourselves.
+    static LOST: std::cell::RefCell<Option<Call>> = const { std::cell::RefCell::new(None) };
+}
 fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
     unsafe {
         let me = GetModuleHandleW(None).unwrap_or_default();
@@ -60,6 +72,14 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
             match m {
                 WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
                 WM_ERASEBKGND => LRESULT(1),
+                WM_DESTROY => {
+                    LOST.with_borrow(|l| {
+                        if let Some(l) = l {
+                            l()
+                        }
+                    });
+                    LRESULT(0)
+                }
                 _ => unsafe { DefWindowProcW(h, m, w, l) },
             }
         }
@@ -72,6 +92,7 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             if m.hwnd.is_invalid() && m.message == WORK {
                 let now = std::mem::take(&mut *asks.lock().unwrap_or_else(|e| e.into_inner()));
+                let lost = LOST.take();
                 for (screens, tx) in now {
                     for s in up.drain(..) {
                         for h in [s.cover, s.live, s.base] {
@@ -84,6 +105,7 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
                     }
                     let _ = tx.send(r);
                 }
+                LOST.set(lost);
                 continue;
             }
             DispatchMessageW(&m);
@@ -188,37 +210,40 @@ pub fn show(h: isize, on: bool) {
         let _ = ShowWindowAsync(hwnd(h), if on { SW_SHOWNA } else { SW_HIDE });
     }
 }
-const fn blend(alpha: u8) -> BLENDFUNCTION {
-    BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 }
-}
-/// Hand a picture to Windows, which keeps it from then on.
+/// Paint a picture into a sheet, which keeps it from then on. Nobody sees it before it is whole.
 pub fn lay(h: isize, p: &Pixels, alpha: u8) -> Result<()> {
     unsafe {
-        let screen = GetDC(None);
-        let dc = CreateCompatibleDC(Some(screen));
+        let w = hwnd(h);
+        if !IsWindowVisible(w).as_bool() {
+            // What is painted into a hidden window is lost.
+            fade(h, 0);
+            let _ = ShowWindow(w, SW_SHOWNA);
+        }
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: p.w as i32, biHeight: -(p.h as i32), biPlanes: 1, biBitCount: 32, ..Default::default() },
             ..Default::default()
         };
-        let mut bits = std::ptr::null_mut();
-        let made = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0);
-        let r = made.and_then(|b| {
-            std::ptr::copy_nonoverlapping(p.bgra.as_ptr(), bits as *mut u8, p.bgra.len());
-            let old = SelectObject(dc, b.into());
-            let size = SIZE { cx: p.w as i32, cy: p.h as i32 };
-            let r = UpdateLayeredWindow(hwnd(h), Some(screen), None, Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend(alpha)), ULW_ALPHA);
-            SelectObject(dc, old);
-            let _ = DeleteObject(b.into());
-            r
-        });
-        let _ = DeleteDC(dc);
-        ReleaseDC(None, screen);
-        r
+        let dc = GetDC(Some(w));
+        let lines = SetDIBitsToDevice(dc, 0, 0, p.w, p.h, 0, 0, 0, p.h, p.bgra.as_ptr() as _, &info, DIB_RGB_COLORS);
+        ReleaseDC(Some(w), dc);
+        let _ = GdiFlush();
+        fade(h, alpha);
+        if lines == 0 {
+            Err(E_FAIL.into())
+        } else {
+            Ok(())
+        }
     }
 }
 /// Only how much of it can be seen.
 pub fn fade(h: isize, alpha: u8) {
     unsafe {
-        let _ = UpdateLayeredWindow(hwnd(h), None, None, None, None, None, COLORREF(0), Some(&blend(alpha)), ULW_ALPHA);
+        let _ = SetLayeredWindowAttributes(hwnd(h), COLORREF(0), alpha, LWA_ALPHA);
+    }
+}
+/// Wait until what was painted is on the screen, so that what lies over it can go.
+pub fn settled() {
+    unsafe {
+        let _ = windows::Win32::Graphics::Dwm::DwmFlush();
     }
 }

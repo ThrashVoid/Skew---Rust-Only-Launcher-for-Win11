@@ -52,6 +52,8 @@ const MARGIN: f32 = 20.0;
 const DOCK: f32 = 76.0;
 
 enum Msg {
+    /// Explorer ended.
+    Lost,
     Windows,
     Small(Arc<Pixels>),
     Track(Option<media::Track>),
@@ -165,11 +167,13 @@ pub fn run(with: Option<u32>) -> Result<()> {
         let l = link.clone();
         wins::watch(Arc::new(move |_| l.send(Msg::Windows)));
         let l = link.clone();
+        let behind = Behind::start(move || l.send(Msg::Lost))?;
+        let l = link.clone();
         let wall = Wall::start(move |p| l.send(Msg::Small(p)))?;
         let mut host = Host {
             hub: id(h),
             link,
-            behind: Behind::start()?,
+            behind,
             wall,
             sheets: vec![],
             cfg: Desktop::default(),
@@ -378,6 +382,11 @@ impl Host {
     fn message(&mut self, m: Msg) {
         match m {
             Msg::Windows => self.soon(),
+            Msg::Lost => {
+                self.sheets.clear();
+                self.tries = 0;
+                self.timer(RETRY, Some(500));
+            }
             Msg::Small(p) => {
                 self.small = Some(p);
                 self.repaint(&Kind::ALL);
@@ -453,7 +462,7 @@ impl Host {
                     self.sheets.clear();
                     self.trouble = format!("{:08x} {}", e.code().0, e.message());
                     self.tries += 1;
-                    self.timer(RETRY, Some(if self.tries < 30 { 2000 } else { 30_000 }));
+                    self.timer(RETRY, Some(if self.tries < 100 { 500 } else { 30_000 }));
                 }
             }
         }

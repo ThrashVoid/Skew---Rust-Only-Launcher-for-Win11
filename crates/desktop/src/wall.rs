@@ -1,6 +1,6 @@
 //! The thread that keeps the wallpapers moving, and knows how to stop: first it only stands still, and after a few
 //! seconds a picture takes the place of everything that costs memory.
-use crate::behind::{fade, lay, show, Sheets};
+use crate::behind::{fade, lay, settled, show, Sheets};
 use crate::gpu::{Chain, Gpu, Now};
 use crate::media::{photo, Gif, Video};
 use skew_core::desktop::{Desktop, Fit, Pace, Play, Source, SLEEP};
@@ -344,8 +344,9 @@ impl Painter {
                 if s.spec.main {
                     self.small(&first);
                 }
-                let _ = lay(s.spec.sheets.cover, &first, 0);
-                show(s.spec.sheets.cover, true);
+                if let Err(e) = lay(s.spec.sheets.cover, &first, 0) {
+                    s.error = format!("{:08x} {}", e.code().0, e.message());
+                }
                 s.coming = Some((Instant::now(), Some(first), live));
             }
             other => {
@@ -356,6 +357,7 @@ impl Painter {
                 if s.covered {
                     if let Some(p) = s.live.as_ref().and_then(|l| l.picture(was).ok()) {
                         let _ = lay(s.spec.sheets.base, &p, 255);
+                        settled();
                     }
                     s.live = None;
                     show(s.spec.sheets.live, false);
@@ -375,13 +377,14 @@ impl Painter {
             Some(p) => {
                 fade(h.cover, 255);
                 let _ = lay(h.base, &p, 255);
-                show(h.base, true);
+                settled();
                 show(h.live, false);
                 s.live = live;
                 if let Some(l) = &mut s.live {
                     l.resume();
                     if l.show(&s.spec).is_ok() {
                         show(h.live, true);
+                        settled();
                     }
                 }
                 show(h.cover, false);
@@ -435,6 +438,7 @@ impl Painter {
         s.position = l.position();
         if let Ok(p) = l.picture(&s.spec) {
             let _ = lay(s.spec.sheets.base, &p, 255);
+            settled();
         }
         show(s.spec.sheets.live, false);
         drop(l);

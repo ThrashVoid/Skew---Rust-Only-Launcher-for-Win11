@@ -24,6 +24,8 @@ public static class Sys {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
   // Windows Server shows no animations unless it is asked to, and then a wallpaper has to stand still.
   public static void Animations(bool on) { SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2); }
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void Close(string title) { IntPtr h = FindWindow(null, title); if (h != IntPtr.Zero) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static bool Icons() { return FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero; }
 }
 "@
@@ -96,13 +98,13 @@ function Ask {
 function Begin($with = "") { $script:p = if ($with) { Start-Process $Exe "--desktop $with" -PassThru } else { Start-Process $Exe "--desktop" -PassThru } }
 # Something that fills the whole screen, in a process of its own.
 function Cover {
-  $code = 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.WindowState = 2; $f.BackColor = 255; $f.TopMost = $true; [Windows.Forms.Application]::Run($f)'
+  $code = 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.WindowState = 2; $f.BackColor = [Drawing.Color]::Gray; $f.TopMost = $true; [Windows.Forms.Application]::Run($f)'
   Start-Process pwsh -ArgumentList "-NoProfile", "-Command", $code -NoNewWindow -PassThru
 }
 # Only the desktop itself should be in sight. New machines ask questions, open Start and say things about their disks.
 function Clear-Desk {
   Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Get-Process | Where-Object MainWindowTitle -eq "System Properties" | ForEach-Object { $null = $_.CloseMainWindow() }
+  [Sys]::Close("System Properties")
   Start-Sleep 1
   [Windows.Forms.SendKeys]::SendWait("{ESC}")
   (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -156,6 +158,17 @@ $shell.ToggleDesktop(); Start-Sleep 2
 $r = Ask; Check "back again it stands still behind the window" ($r.pace -eq "Still" -and -not $r.raised)
 $cover.Kill(); Start-Sleep 2; Clear-Desk
 
+Say "On battery"
+$p.Kill(); $p.WaitForExit()
+$env:SKEW_BATTERY = "60"
+Begin; $ms = Until { $x = Ask; $x.asleep -and $x.pace -eq "Still" } 30; Start-Sleep 1
+Check "it sleeps without anything in front of it" ($null -ne $ms)
+$d = Apart $before (Points); $e = Apart $now (Points)
+Check ("its picture stays: {0:n0} apart from Windows, {1:n0} from when it moved" -f $d, $e) ($d -gt 12 -and $e -lt $d / 2)
+Shot "9-wallpaper-battery"
+$p.Kill(); $p.WaitForExit(); $env:SKEW_BATTERY = $null
+Begin; $null = Until { (Ask).frames -gt 3 } 20
+
 Say "Files"
 foreach ($f in "clip.mp4", "clip.gif") {
   Settings "$media\$f"; Change; Start-Sleep 3
@@ -170,7 +183,7 @@ $i = Grab; $i.Dispose()
 $i = New-Object Drawing.Bitmap 400, 300; $g = [Drawing.Graphics]::FromImage($i); $g.Clear([Drawing.Color]::FromArgb(20, 160, 90)); $g.Dispose(); $i.Save("$env:SKEW_HOME\green.png"); $i.Dispose()
 Settings "$env:SKEW_HOME\green.png" ""; Change; Start-Sleep 3
 $i = Grab; $c = $i.GetPixel([int]($i.Width * 0.5), [int]($i.Height * 0.4)); $i.Dispose()
-Check "a picture has its own colours: $($c.R) $($c.G) $($c.B)" ([Math]::Abs($c.R - 20) + [Math]::Abs($c.G - 160) + [Math]::Abs($c.B - 90) -lt 12)
+Check "a picture has its own colours: $($c.R) $($c.G) $($c.B), error $((Ask).error)" ([Math]::Abs($c.R - 20) + [Math]::Abs($c.G - 160) + [Math]::Abs($c.B - 90) -lt 12)
 Settings "$env:SKEW_HOME\is-not-there.mp4" ""; Change; Start-Sleep 3
 Check "one that is gone leaves the picture of Windows: $((Ask).error)" ((Ask).error -ne "none" -and (Apart $before (Points)) -lt 4)
 
