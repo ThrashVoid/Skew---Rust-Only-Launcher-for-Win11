@@ -264,6 +264,11 @@ impl Overlay {
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
         (x as f32 / self.scale, y as f32 / self.scale)
     }
+    /// Where a menu opens that nobody pointed at: in the middle, next to the dock.
+    pub fn beside_dock(&self, st: &State) -> (f32, f32) {
+        let far = layout::STRIP + layout::MARGIN;
+        (self.ctx.w / 2.0, if st.cfg.bar.edge == Edge::Bottom { self.ctx.h - far } else { far })
+    }
     /// Pixels of the desktop as units of the interface on this screen.
     pub fn desktop_point(&self, sx: i32, sy: i32) -> (f32, f32) {
         self.point(sx - self.m.x, sy - self.m.y)
