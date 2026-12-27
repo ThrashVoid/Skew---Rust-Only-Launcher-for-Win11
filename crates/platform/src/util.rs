@@ -277,7 +277,16 @@ pub fn foreground(w: HWND) {
     }
 }
 
+/// COM takes down what threads without an apartment of their own share as soon as the last one that asked for it ends,
+/// also under those that still use it, such as the ones of the graphics driver. So one is held for good.
+pub fn hold_com() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
+    hold_com();
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         f();
