@@ -54,6 +54,8 @@ fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
     v.into_iter()
         .map(|(mut a, args)| {
             let t = a.target.to_lowercase();
+            // Judged by what it starts, before that is taken away.
+            a.extra = clutter::clutter(&a.name, &a.id, &a.target) || leads_nowhere(&a.target) || is_folder(&a.target);
             if args && (t.starts_with(&windows) || plain.contains(&t)) {
                 a.target.clear();
             }
@@ -94,7 +96,6 @@ pub fn installed() -> Vec<App> {
     v.retain(|a| !a.id.is_empty() && !clutter::nameless(&a.name));
     let mut seen = std::collections::HashSet::new();
     for a in &mut v {
-        a.extra = clutter::clutter(&a.name, &a.id, &a.target) || leads_nowhere(&a.target);
         if !a.extra && !a.target.is_empty() {
             a.extra = !seen.insert((a.name.to_lowercase(), a.target.to_lowercase()));
         }
@@ -115,14 +116,18 @@ pub fn installed() -> Vec<App> {
 }
 /// What `GetDriveTypeW` says of a disk that stays where it is.
 const FIXED: u32 = 3;
+/// "Examples", "Scripts": a folder is a place, not an app.
+fn is_folder(target: &str) -> bool {
+    fixed(target) && Path::new(target).is_dir()
+}
+/// On a disk of this computer. Asking one in the network can take half a minute.
+fn fixed(target: &str) -> bool {
+    target.get(1..3) == Some(":\\") && unsafe { GetDriveTypeW(&HSTRING::from(&target[..3])) } == FIXED
+}
 /// Whether the program of a shortcut is gone. Only disks that are always there are asked.
 fn leads_nowhere(target: &str) -> bool {
-    if target.get(1..3) != Some(":\\") {
-        return false;
-    }
-    let fixed = unsafe { GetDriveTypeW(&HSTRING::from(&target[..3])) } == FIXED;
     // Some folders do not let everybody look into them; that is no answer.
-    fixed && matches!(Path::new(target).try_exists(), Ok(false))
+    fixed(target) && matches!(Path::new(target).try_exists(), Ok(false))
 }
 fn removable(full: String) -> Remove {
     // Windows says no to these, although they come from the Store.

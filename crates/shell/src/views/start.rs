@@ -85,7 +85,7 @@ pub fn draw(ui: &mut Ui) {
         a.cut_bottom(10.0);
         (foot, field)
     };
-    ui.slanted_field(field, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    ui.field(field, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     if searching(st) {
         return results(ui, a, foot);
     }

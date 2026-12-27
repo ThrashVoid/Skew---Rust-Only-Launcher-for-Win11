@@ -1,15 +1,15 @@
 //! What the window looks like, and the threads that tell it what is going on.
 use crate::model::*;
 use crate::open::{arrived, other, quit, Signal};
-use skew_compose::Bitmap;
+use skew_compose::{Align, Bitmap, TextStyle};
 use skew_core::color::Color;
 use skew_core::i18n::{plural, tr};
 use skew_core::procs::{percent, By, Care, Group, History, Id, Kind, Proc, Row};
 use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::procs::{self, Ended, Looker};
-use skew_platform::{apps, stats, util, wins};
-use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui, EASE, LEAN};
+use skew_platform::{stats, util, wins};
+use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Sender};
@@ -172,17 +172,17 @@ impl App for Tasks {
             let on = m.kind == kind;
             let r = rect(x, bar.y + 3.0, ui.p.measure(label, 12.5, 600) + 30.0, 28.0);
             if on {
-                ui.p.slant(r, EASE, 8.0, c.raised);
+                ui.p.fill(r, r.h / 2.0, c.raised);
             }
             ui.center(label, r, 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
-            ui.spot(r, label, Some(8.0), Act::Kind(kind));
+            ui.spot(r, label, Some(r.h / 2.0), Act::Kind(kind));
             x = r.right() + 2.0;
         }
         if count > 0 {
             ui.right(&plural(count as u64, "process", "processes"), bar.cut_right(200.0), 12.0, 400, c.faint);
         }
 
-        let foot = a.cut_bottom(60.0).inset(20.0, 12.0);
+        let foot = a.cut_bottom(68.0).inset(20.0, 8.0);
         let head = a.cut_top(30.0).inset(8.0, 0.0);
         self.headings(ui, head);
         let list = rect(a.x + 8.0, a.y, a.w - 16.0, a.h);
@@ -374,7 +374,7 @@ impl Tasks {
         let cells = r.columns(4, 18.0);
         for (i, ((glyph, label, value, more, history, most, by), cell)) in all.into_iter().zip(cells).enumerate() {
             if i > 0 {
-                ui.p.slant(rect(cell.x - 13.0, r.cy() - 24.0, 9.0, 34.0), LEAN * 0.7, 0.7, c.line);
+                ui.p.fill(rect(cell.x - 9.5, r.cy() - 24.0, 1.0, 34.0), 0.5, c.line);
             }
             let on = m.by == by;
             let col = if on { c.accent } else { c.dim };
@@ -387,7 +387,9 @@ impl Tasks {
             let w = ui.p.measure(&value, 22.0, 600);
             ui.text(&value, big, 22.0, 600, c.text);
             big.cut_left(w + 8.0);
-            ui.text(&more, big.offset(0.0, 3.0), 11.5, 400, c.faint);
+            if ui.p.measure(&more, 11.5, 400) <= big.w {
+                ui.text(&more, big.offset(0.0, 3.0), 11.5, 400, c.faint);
+            }
             a.cut_top(4.0);
             // New readings come in at the right, however many there are.
             let v = history.of(most);
@@ -425,14 +427,16 @@ impl Tasks {
         let texts = [Some(percent(cpu)).filter(|s| *s != zero).unwrap_or_default(), bytes(memory), speed(moved)];
         for ((cell, heat), text) in cells.into_iter().zip(heat).zip(texts) {
             if heat > 0.04 {
-                ui.p.slant(rect(cell.x + 6.0, cell.y + 4.0, cell.w + 2.0, cell.h - 8.0), EASE, 6.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
+                ui.p.fill(rect(cell.x + 6.0, cell.y + 4.0, cell.w + 2.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
             }
             ui.right(&text, cell, 12.5, if heat > 0.25 { 600 } else { 400 }, ink);
         }
     }
-    fn foot(&self, ui: &mut Ui<Act>, mut r: Rect) {
+    fn foot(&self, ui: &mut Ui<Act>, r: Rect) {
         let (m, c) = (&self.m, ui.c);
         let Some(g) = m.group() else { return };
+        let whole = r;
+        let mut r = r.inset(0.0, 8.0);
         let care = m.care();
         if care != Care::Never {
             let (glyph, label, act) = if m.note == Some(Note::Denied) {
@@ -467,8 +471,12 @@ impl Tasks {
         };
         match m.says() {
             Some(s) => {
-                ui.text(&name, rect(r.x, r.y, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(s, rect(r.x, r.y + 18.0, r.w, 18.0), 12.0, 400, if m.armed || m.note.is_some() { c.warn } else { c.dim });
+                // One line where there is room, two where there is not.
+                let high = ui.p.height(s, 12.0, 400, r.w).min(33.0);
+                let top = whole.cy() - (18.0 + high) / 2.0;
+                ui.text(&name, rect(r.x, top, r.w, 18.0), 13.0, 600, c.text);
+                let color = if m.armed || m.note.is_some() { c.warn } else { c.dim };
+                ui.p.text(s, rect(r.x, top + 18.0, r.w, high + 1.0), TextStyle { size: 12.0, weight: 400, align: Align::Left, color, wrap: true });
             }
             None => ui.text(&name, r, 13.0, 600, c.text),
         }
@@ -530,7 +538,7 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     let link = l.clone();
     util::thread("names", move || {
         for path in names {
-            let icon = if apps::has_icon(&path) { apps::icon(&path, 40) } else { None };
+            let icon = procs::icon(&path, 40);
             if !link.send(Msg::Known(path.clone(), wins::describe(&path), icon)) {
                 return;
             }
@@ -611,7 +619,7 @@ pub fn picture(args: &[String]) -> Result<()> {
     t.m.seen(wins);
     t.m.looked(all, false);
     for g in made {
-        let icon = apps::icon(&g.0, 64).map(|p| Bitmap::new(p.w, p.h, p.bgra));
+        let icon = procs::icon(&g.0, 64).map(|p| Bitmap::new(p.w, p.h, p.bgra));
         t.icons.insert(g.0.clone(), icon);
         t.m.named(g.0, g.1.into());
     }

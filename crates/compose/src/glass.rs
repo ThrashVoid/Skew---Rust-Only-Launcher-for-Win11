@@ -84,16 +84,10 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
 pub struct Shape {
     pub rect: Rect,
     pub radius: f32,
-    /// How far it leans to the right, as a share of its height. It leans around its middle.
-    pub lean: f32,
 }
 
-/// What lies in the shape reaches as far to the sides as the shape leans. `l` counts in thousandths,
-/// so that a spring sees it move like the numbers that are pixels.
-const PLACE: &str = "Vector3(g.px - g.w * g.ax - g.l * g.h * 0.0005, g.py - g.h * g.ay, 0)";
-const EXTENT: &str = "Vector2(g.w + g.l * g.h * 0.001, g.h)";
-/// Sideways by the height above the middle.
-const SHEAR: &str = "Matrix3x2(1, 0, -g.l * 0.001, 1, g.l * 0.001 * (g.py - g.h * g.ay + g.h * 0.5), 0)";
+const PLACE: &str = "Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)";
+const EXTENT: &str = "Vector2(g.w, g.h)";
 
 pub struct Glass {
     gfx: Rc<Gfx>,
@@ -108,7 +102,7 @@ pub struct Glass {
     /// Not clipped; its origin is the overlay's origin too.
     pub above: ContainerVisual,
     anchor: Cell<(f32, f32)>,
-    values: RefCell<[Animated; 6]>,
+    values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
     bare: Cell<bool>,
@@ -118,7 +112,7 @@ pub struct Glass {
     frost: RefCell<Option<SpriteVisual>>,
 }
 
-const NAMES: [&HSTRING; 6] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r"), h!("l")];
+const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
 impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
@@ -134,22 +128,19 @@ impl Glass {
         };
         const POS: &str = "Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)";
         let pos2 = expr(&HSTRING::from(POS))?;
-        let (place, extent, shear) = (expr(&HSTRING::from(PLACE))?, expr(&HSTRING::from(EXTENT))?, expr(&HSTRING::from(SHEAR))?);
-        let size = expr(h!("Vector2(g.w, g.h)"))?;
+        let (place, extent) = (expr(&HSTRING::from(PLACE))?, expr(&HSTRING::from(EXTENT))?);
         let radius = expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?;
 
         let geo = c.CreateRoundedRectangleGeometry()?;
         geo.StartAnimation(h!("Offset"), &pos2)?;
-        geo.StartAnimation(h!("Size"), &size)?;
+        geo.StartAnimation(h!("Size"), &extent)?;
         geo.StartAnimation(h!("CornerRadius"), &radius)?;
 
         let root = c.CreateContainerVisual()?;
         let shadow = c.CreateSpriteVisual()?;
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
-        let clip = c.CreateGeometricClipWithGeometry(&geo)?;
-        clip.StartAnimation(h!("TransformMatrix"), &shear)?;
-        body.SetClip(&clip)?;
+        body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
             v.StartAnimation(h!("Offset"), &place)?;
@@ -168,7 +159,6 @@ impl Glass {
         line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Min(g.r, g.h / 2) - 0.5, Min(g.r, g.h / 2) - 0.5)"))?)?;
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
-        shape.StartAnimation(h!("TransformMatrix"), &shear)?;
         rim.Shapes()?.Append(&shape)?;
 
         let kids = root.Children()?;
@@ -188,7 +178,7 @@ impl Glass {
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
-            values: RefCell::new([Animated::new(0.0); 6]),
+            values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
             bare: Cell::new(false),
@@ -270,7 +260,6 @@ impl Glass {
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("TransformMatrix"), &expr(&HSTRING::from(format!("Matrix4x4(1, 0, 0, 0, -g.l * 0.001, 1, 0, 0, 0, 0, 1, 0, g.l * 0.001 * (g.h * 0.5 + {r}), 0, 0, 1)")))?)?;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
@@ -290,9 +279,9 @@ impl Glass {
         v.StartAnimation(h!("Offset"), &x)
     }
 
-    fn numbers(&self, s: Shape) -> [f32; 6] {
+    fn numbers(&self, s: Shape) -> [f32; 5] {
         let (ax, ay) = self.anchor.get();
-        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius, s.lean * 1000.0]
+        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
     }
 
     /// Change the resting point without moving anything.
@@ -324,15 +313,15 @@ impl Glass {
     /// Where it is on screen right now.
     pub fn shape(&self, now: Instant) -> Shape {
         let v = self.values.borrow();
-        let [px, py, w, h, r, l] = [0, 1, 2, 3, 4, 5].map(|i| v[i].value(now));
+        let [px, py, w, h, r] = [0, 1, 2, 3, 4].map(|i| v[i].value(now));
         let (ax, ay) = self.anchor.get();
-        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r, lean: l / 1000.0 }
+        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
     }
     pub fn target(&self) -> Shape {
         let v = self.values.borrow();
-        let [px, py, w, h, r, l] = [0, 1, 2, 3, 4, 5].map(|i| v[i].target());
+        let [px, py, w, h, r] = [0, 1, 2, 3, 4].map(|i| v[i].target());
         let (ax, ay) = self.anchor.get();
-        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r, lean: l / 1000.0 }
+        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
     }
     /// How long until nothing of it is more than a pixel from where it belongs.
     pub fn left(&self, now: Instant) -> Duration {

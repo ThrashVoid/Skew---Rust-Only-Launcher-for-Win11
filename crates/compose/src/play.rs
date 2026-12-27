@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::UI::Composition::*;
-use windows_numerics::{Matrix3x2, Vector2, Vector3};
+use windows_numerics::{Vector2, Vector3};
 
 /// How far something is from its place, and how large.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,9 +194,8 @@ pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32,
     Ok(v)
 }
 
-/// Light that spreads from the point of a click inside a rounded place that may lean. Stays for `time`.
-#[allow(clippy::too_many_arguments)]
-pub fn bloom(gfx: &Gfx, r: Rect, radius: f32, lean: f32, at: (f32, f32), col: Color, time: Duration) -> Result<ContainerVisual> {
+/// Light that spreads from the point of a click inside a rounded place. Stays for `time`.
+pub fn bloom(gfx: &Gfx, r: Rect, radius: f32, at: (f32, f32), col: Color, time: Duration) -> Result<ContainerVisual> {
     let c = &gfx.compositor;
     let spot = c.CreateContainerVisual()?;
     spot.SetOffset(Vector3 { X: r.x, Y: r.y, Z: 0.0 })?;
@@ -205,9 +204,7 @@ pub fn bloom(gfx: &Gfx, r: Rect, radius: f32, lean: f32, at: (f32, f32), col: Co
     geo.SetSize(Vector2 { X: r.w, Y: r.h })?;
     let q = radius.min(r.w / 2.0).min(r.h / 2.0);
     geo.SetCornerRadius(Vector2 { X: q, Y: q })?;
-    let clip = c.CreateGeometricClipWithGeometry(&geo)?;
-    clip.SetTransformMatrix(Matrix3x2 { M11: 1.0, M12: 0.0, M21: -lean, M22: 1.0, M31: lean * r.h / 2.0, M32: 0.0 })?;
-    spot.SetClip(&clip)?;
+    spot.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
     let (x, y) = (at.0 - r.x, at.1 - r.y);
     // As far as the furthest corner.
     let reach = x.max(r.w - x).hypot(y.max(r.h - y)) * 1.35;

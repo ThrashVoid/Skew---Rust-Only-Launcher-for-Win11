@@ -59,8 +59,20 @@ function Load($p, $seconds) {
 }
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
+# On a new machine Start opens by itself and keeps the keyboard, and the setup page comes back.
+function Calm {
+  foreach ($i in 1..5) {
+    $n = (Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName
+    if ($n -notmatch "StartMenu|SearchHost|WWAHost|CloudExperience|UserOOBE") { return }
+    Say "      closing $n"
+    if ($n -match "WWA|Cloud|OOBE") { Stop-Process -Name $n -Force -ErrorAction SilentlyContinue } else { [Windows.Forms.SendKeys]::SendWait("{ESC}") }
+    Start-Sleep 2
+  }
+}
+
 Say "Coming up"
-$null = Open; Start-Sleep 2; Clean
+Calm
+$null = Open; Start-Sleep 2; Clean; Calm
 $ms = Open
 Check "open after $ms ms, at most $($limits.open * $slow)" ($null -ne $ms -and $ms -le $limits.open * $slow)
 Start-Sleep 4

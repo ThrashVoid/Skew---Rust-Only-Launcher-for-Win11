@@ -12,9 +12,6 @@ use skew_platform::power::Battery;
 use skew_platform::stats::Stats;
 use std::rc::Rc;
 
-/// How far a plate leans, as a share of its height; the dock leans as well.
-const LEAN: f32 = 0.05;
-
 /// All that a widget can know.
 #[derive(Default)]
 pub struct Facts {
@@ -64,15 +61,15 @@ impl Pen<'_, '_> {
     fn right(&self, s: &str, r: Rect, size: f32, weight: u16, color: Color) {
         self.put(s, r, size, weight, color, Align::Right);
     }
-    /// A leaning mark in the accent colour.
+    /// A small mark in the accent colour.
     fn mark(&self, x: f32, cy: f32, h: f32) {
-        self.p.slant(rect(x, cy - h / 2.0, h * 0.34 + 4.0, h), 0.34, 1.5, self.c.accent);
+        self.p.fill(rect(x + 2.0, cy - h / 2.0, 4.0, h), 2.0, self.c.accent);
     }
-    /// A leaning bar that is filled up to a share.
+    /// A bar that is filled up to a share.
     fn bar(&self, r: Rect, share: f32, col: Color) {
-        self.p.slant(r, 0.5, 2.0, self.c.track);
+        self.p.fill(r, r.h / 2.0, self.c.track);
         let w = (r.w * share.clamp(0.0, 1.0)).max(r.h);
-        self.p.slant(rect(r.x, r.y, w, r.h), 0.5, 2.0, col);
+        self.p.fill(rect(r.x, r.y, w, r.h), r.h / 2.0, col);
     }
 }
 
@@ -80,10 +77,10 @@ impl Pen<'_, '_> {
 pub fn draw(p: &mut Painter, kind: Kind, plate: bool, c: Palette, f: &Facts) -> Vec<(Rect, Tap)> {
     let whole = p.area();
     if plate {
-        p.slant(whole.inset(0.5, 0.5), LEAN, 20.0, c.tint.0);
-        p.slant_line(whole.inset(0.5, 0.5), LEAN, 20.0, 1.0, c.rim.alpha(c.rim.a * 0.6));
+        p.fill(whole.inset(0.5, 0.5), 26.0, c.tint.0);
+        p.stroke(whole.inset(0.5, 0.5), 26.0, 1.0, c.rim.alpha(c.rim.a * 0.6));
     }
-    let a = if plate { whole.inset(20.0 + whole.h * LEAN, 18.0) } else { whole.inset(8.0, 6.0) };
+    let a = if plate { whole.inset(22.0, 18.0) } else { whole.inset(8.0, 6.0) };
     let pen = Pen { p, c, bare: !plate };
     match kind {
         Kind::Clock => time(&pen, a, f),
@@ -198,7 +195,7 @@ fn calendar(p: &Pen, mut a: Rect, f: &Facts) {
             }
             let on = d == today;
             if on {
-                p.p.slant(r.center(32.0, 24.0), 0.24, 6.0, p.c.accent);
+                p.p.fill(r.center(30.0, 24.0), 12.0, p.c.accent);
             }
             let ink = if on {
                 p.c.on_accent
@@ -293,12 +290,12 @@ fn todo(p: &Pen, mut a: Rect, f: &Facts) {
     // What is still to be done comes first.
     for t in list.iter().filter(|t| !t.done).chain(list.iter().filter(|t| t.done)).take((a.h / 27.0) as usize) {
         let mut r = a.cut_top(27.0);
-        let b = r.cut_left(18.0).center(15.0, 13.0);
+        let b = r.cut_left(18.0).center(15.0, 15.0);
         if t.done {
-            p.p.slant(b, 0.24, 3.0, p.c.accent.alpha(0.55));
+            p.p.fill(b, 7.5, p.c.accent.alpha(0.55));
             p.p.icon('\u{E73E}', b, 9.0, p.c.on_accent);
         } else {
-            p.p.slant_line(b, 0.24, 3.0, 1.4, p.c.dim);
+            p.p.stroke(b, 7.5, 1.4, p.c.dim);
         }
         r.cut_left(10.0);
         p.left(&t.text, r, 13.5, 500, if t.done { p.c.faint } else { p.c.text });

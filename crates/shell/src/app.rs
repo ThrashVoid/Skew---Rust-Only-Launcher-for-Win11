@@ -1,5 +1,6 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
+use crate::disk::Disk;
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
@@ -112,6 +113,15 @@ pub struct Unsaved {
     pub stash: bool,
     pub screen: bool,
 }
+impl Unsaved {
+    fn add(&mut self, u: Unsaved) {
+        self.config |= u.config;
+        self.todos |= u.todos;
+        self.own |= u.own;
+        self.stash |= u.stash;
+        self.screen |= u.screen;
+    }
+}
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
 /// with us. Windows lets the new window have it only sometimes: not after the next key, and that is
@@ -135,6 +145,7 @@ pub struct Services {
     pub stats: Sender<StatsAsk>,
     pub clips: Sender<()>,
     pub loader: Loader,
+    pub disk: Disk,
 }
 impl Services {
     pub fn notes(&self, c: notify::Cmd) {
@@ -269,6 +280,11 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        st.folders = skew_files::takeover::on();
+        if st.folders && !run.trial && !run.hands_off {
+            // Windows forgets it when the person signs out.
+            util::thread("folders", skew_files::takeover::refresh);
+        }
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -279,6 +295,10 @@ impl App {
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
+            disk: {
+                let link = link.clone();
+                Disk::new(move |u| link.send(Msg::Unsaved(u)))
+            },
         };
         let mut a = App {
             gfx,
@@ -851,7 +871,7 @@ impl App {
             }
             Ev::Ending => {
                 self.screen_time();
-                self.save();
+                self.save_now();
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
@@ -1170,6 +1190,11 @@ impl App {
                 self.limits();
             }
             Msg::Release(a) => self.newest(a),
+            Msg::Unsaved(u) => {
+                // The disk may be full or busy; what is not written yet is not forgotten.
+                self.unsaved.add(u);
+                self.later(Tick::Save, 30_000);
+            }
             Msg::Fetched(v) => {
                 if st.update.busy() {
                     st.update.stage = Stage::Fetching(v);
@@ -1867,6 +1892,7 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
+                self.st.folders = skew_files::takeover::on();
                 self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}
@@ -2323,27 +2349,31 @@ impl App {
     pub fn save(&mut self) {
         let u = std::mem::take(&mut self.unsaved);
         let st = &self.st;
-        let mut ok = true;
+        let mut files = vec![];
+        let mut add = |path: PathBuf, text: Option<String>| files.extend(text.map(|t| (path, t)));
         if u.config {
-            ok &= st.cfg.save(&st.profile.join("config.toml")).is_ok();
+            add(st.profile.join("config.toml"), st.cfg.text().ok());
         }
         if u.todos {
-            ok &= store::save(&file("todos.json"), &st.todos).is_ok();
+            add(file("todos.json"), store::text(&st.todos).ok());
         }
         if u.own {
-            ok &= store::save(&file("events.json"), &st.own).is_ok();
+            add(file("events.json"), store::text(&st.own).ok());
         }
         if u.stash {
-            ok &= store::save(&file("stash.json"), &st.stash).is_ok();
+            add(file("stash.json"), store::text(&st.stash).ok());
         }
         if u.screen {
-            ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+            add(file("screen.json"), store::text(&st.screen).ok());
         }
-        if !ok {
-            // The disk may be full or busy; what is not written yet is not forgotten.
-            self.unsaved = u;
-            self.later(Tick::Save, 30_000);
+        if !files.is_empty() {
+            self.to.disk.write(files, u);
         }
+    }
+    /// The same, and wait until it is on the disk.
+    pub fn save_now(&mut self) {
+        self.save();
+        self.to.disk.finish();
     }
 
     pub fn quit(&mut self) {
@@ -2351,7 +2381,7 @@ impl App {
     }
     fn leave(&mut self) {
         self.screen_time();
-        self.save();
+        self.save_now();
         audio::stop_listening();
         os::pad::stop();
         os::saving::finish();
@@ -2385,6 +2415,7 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run, measure: Option<crate::measure::Measure>) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    util::stay_quick();
     // Animations need it for as long as the thread runs.
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
