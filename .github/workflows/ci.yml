@@ -58,6 +58,14 @@ jobs:
         with:
           name: tasks
           path: target/fast/examples/tasks.exe
+      - run: cargo build --profile fast --locked -p skew-video --example video
+      - run: cargo build --profile fast --locked -p skew-cut --example cut
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: |
+            target/fast/examples/video.exe
+            target/fast/examples/cut.exe
       - name: Draw every view
         run: |
           mkdir views | Out-Null
@@ -68,6 +76,9 @@ jobs:
           .\target\fast\examples\gallery.exe "views\gallery-asks.png" dark ask 2>&1 | Write-Host
           foreach ($t in "dark","light") { foreach ($v in "main","open","warn") { .\target\fast\examples\tasks.exe --picture "views\tasks-$v-$t.png" $t $v 2>&1 | Write-Host } }
           foreach ($l in "de","ru") { .\target\fast\examples\tasks.exe --picture "views\tasks-warn-$l.png" $l warn small 2>&1 | Write-Host }
+          foreach ($t in "dark","light") { .\target\fast\examples\video.exe --picture "views\video-$t.png" crates\video\tests\valley.mp4 $t saved 2>&1 | Write-Host }
+          .\target\fast\examples\video.exe --picture "views\video-empty-dark.png" none empty 2>&1 | Write-Host
+          foreach ($l in "de","ru") { .\target\fast\examples\video.exe --picture "views\video-small-$l.png" crates\video\tests\valley.mp4 $l small 2>&1 | Write-Host }
           exit 0
       - uses: actions/upload-artifact@v4
         with:
@@ -126,9 +137,44 @@ jobs:
           name: desktop-${{ matrix.os }}-tasks
           path: desktop
 
+  # The video editor: opens, plays, cuts and saves a real video with the keyboard.
+  video:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: video
+          path: bin
+      - run: .\scripts\video-test.ps1 -Exe bin\video.exe -Cut bin\cut.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-video
+          path: desktop
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # Videos of many kinds, cut by us and unpacked by FFmpeg, picture by picture.
+  cut:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
+      - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
+      - run: cargo test -p skew-cut --locked -- --include-ignored
+
   # Pictures for the README and for whoever reviews a change. Only when the commit asks for it with [pictures].
   pictures:
-    needs: [build, desktop, tasks]
+    needs: [build, desktop, tasks, video]
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: ubuntu-latest
     permissions:
