@@ -292,7 +292,7 @@ impl App {
 
             Act::Session(s) => {
                 self.close(false);
-                self.save();
+                self.save_now();
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),
@@ -447,6 +447,21 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::Files => {
+                self.expect();
+                self.close(false);
+                wins::let_forward();
+                if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--files").spawn()) {
+                    self.say(tr("That did not work"), &e.to_string());
+                }
+            }
+            Act::TakeFolders(on) => {
+                if let Err(e) = skew_files::takeover::set(on) {
+                    self.say(tr("That did not work"), &e);
+                }
+                self.st.folders = skew_files::takeover::on();
+                self.dirty |= topic::VIEW;
+            }
             Act::Tasks => {
                 self.expect();
                 self.close(false);

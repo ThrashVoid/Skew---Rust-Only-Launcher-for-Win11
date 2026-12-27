@@ -341,6 +341,25 @@ In `%LOCALAPPDATA%\Skew` (or the folder in `SKEW_HOME`):
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
 
+## The file manager
+
+`skew.exe --files [path]` is a program of its own: a slow disk or a crash there never touches the dock, and it costs nothing while it is closed.
+Its decisions are in plain code that knows no Windows (`list`, `names`, `trail`, `ops`, `undo`); `disk` and `takeover` carry them out.
+
+People's files come first, so these hold for every copy, move, rename and delete, and `tests/safety.rs` stops the work at every single step to prove it:
+
+- Nothing is ever written over. A taken name is asked about before anything starts, and “keep both” is chosen until somebody says otherwise.
+- A copy grows under a name of its own (`~skew….part`) and gets its real name once it is whole. A move to another drive removes the original only after that.
+- What is replaced or deleted goes to the Recycle Bin. Where there is none, Skew asks before it deletes for good, and it never replaces there.
+- Links are treated as links. What they lead to is neither copied nor deleted.
+- Undo takes back what really happened, not what was planned, and leaves alone what has changed since.
+
+Folders open in Skew through keys for this user only, which Windows forgets by itself at sign-out (they are volatile), so Explorer is back even if Skew is
+never started again. What was there before is written down in `explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back.
+
+Windows gives these to nobody, so they stay Explorer's: the Open and Save windows of other programs, “Show in folder” from programs that ask Explorer
+directly, the Control Panel, the Recycle Bin and other places that are not on a disk, and the inside of ZIP files.
+
 ## Trying things
 
 - `skew --try` starts beside the taskbar and takes no keys.
