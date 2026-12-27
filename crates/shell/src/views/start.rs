@@ -46,14 +46,14 @@ fn listed(st: &State) -> Vec<(&'static str, Vec<&App>)> {
     [(tr("All apps"), apps), (tr("Games"), games), (tr("Hidden and extras"), rest)].into_iter().filter(|s| !s.1.is_empty()).collect()
 }
 /// What Skew itself brings along, in rows of its own: nobody should have to know what to search for.
-fn own() -> [(char, &'static str, Act); 6] {
+/// Settings has its place at the bottom already.
+fn own() -> [(char, &'static str, Act); 5] {
     [
         (g::FOLDER, tr("Files"), Act::Files),
         (g::CUT, tr("Video editor"), Act::Video),
         (g::SPEED, tr("Task Manager"), Act::Tasks),
         (g::BROOM, tr("Debloat"), Act::Debloat),
         (g::STORE, tr("Store"), Act::Open(What::Market)),
-        (g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
     ]
 }
 fn listed_height(st: &State) -> f32 {
