@@ -49,6 +49,8 @@ pub enum What {
     Tip(String),
     Settings(Page),
     Welcome(u8),
+    /// Choosing the part of a picture for the profile.
+    Crop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +134,8 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    /// How close the picture of the profile is.
+    Zoom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,6 +145,16 @@ pub enum Session {
     SignOut,
     Restart,
     ShutDown,
+}
+
+/// A picture for the profile while its part is being chosen.
+pub struct Crop {
+    pub whole: Rc<Bitmap>,
+    /// Its file in the folder of the profile.
+    pub name: String,
+    pub view: skew_core::profile::View,
+    /// Where to go when it is done.
+    pub back: What,
 }
 
 /// A change to the settings.
@@ -161,6 +175,8 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
+    /// Our task manager.
+    Tasks,
     App(String),
     Windows(String),
     Launch(String),
@@ -171,6 +187,15 @@ pub enum Act {
     StartPin(String, bool),
     Uninstall(String),
     HideApp(String),
+    /// Whether to leave an app out of Start.
+    HideInStart(String, bool),
+    /// The picture under the pointer moves with it.
+    PushPicture,
+    /// Take the part that is shown.
+    CropDone,
+    CropCancel,
+    /// Cut the picture of the profile anew, or choose one if there is none.
+    AdjustPicture,
     ChooseIcon(String),
     /// Choose a picture for the profile, or go back to a letter.
     ChoosePicture,
@@ -387,6 +412,7 @@ pub struct State {
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     /// The folder of the profile in use.
     pub profile: std::path::PathBuf,
+    pub crop: Option<Crop>,
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
@@ -480,6 +506,7 @@ impl State {
             shortcuts: vec![],
             icons: Default::default(),
             profile: Default::default(),
+            crop: None,
             wanted: Default::default(),
             track: None,
             players: vec![],
@@ -598,6 +625,10 @@ impl State {
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
+    }
+    /// Whether a pin is one that can be started. The others are not shown.
+    pub fn startable(&self, pin: &str) -> bool {
+        skew_core::tasks::startable(pin, self.apps.iter().map(|a| &a.id))
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)

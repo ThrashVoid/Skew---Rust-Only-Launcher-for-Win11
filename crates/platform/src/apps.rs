@@ -2,6 +2,7 @@
 use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
 use crate::Post;
+use skew_core::clutter;
 use skew_core::removal::{self, Entries, Entry, Remove};
 use skew_core::tasks::Shortcut;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,9 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::DeleteObject;
 use windows::Win32::Storage::EnhancedStorage::*;
-use windows::Win32::Storage::FileSystem::{FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification, FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME};
+use windows::Win32::Storage::FileSystem::{
+    FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification, GetDriveTypeW, FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
+};
 use windows::Win32::Storage::Packaging::Appx::{GetStagedPackageOrigin, PackageOrigin, PackageOrigin_Inbox};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
@@ -28,6 +31,8 @@ pub struct App {
     /// The folder of a package or a game.
     pub place: String,
     pub remove: Remove,
+    /// Nothing people look for: uninstallers, manuals, links, tools of Windows, shortcuts to nowhere, doubles.
+    pub extra: bool,
 }
 
 fn prop(i: &IShellItem2, k: &PROPERTYKEY) -> String {
@@ -86,11 +91,14 @@ pub fn installed() -> Vec<App> {
         }
     };
     let mut v = own_targets(read().unwrap_or_default());
-    // Manuals and web links next to programs only get in the way.
-    v.retain(|a| {
-        let t = a.target.to_lowercase();
-        !(t.starts_with("http") || a.id.starts_with("http") || [".url", ".chm", ".txt", ".pdf", ".html", ".htm", ".rtf"].iter().any(|e| t.ends_with(e)))
-    });
+    v.retain(|a| !a.id.is_empty() && !clutter::nameless(&a.name));
+    let mut seen = std::collections::HashSet::new();
+    for a in &mut v {
+        a.extra = clutter::clutter(&a.name, &a.id, &a.target) || leads_nowhere(&a.target);
+        if !a.extra && !a.target.is_empty() {
+            a.extra = !seen.insert((a.name.to_lowercase(), a.target.to_lowercase()));
+        }
+    }
     let entries = Entries::new(entries());
     let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase() + "\\";
     for a in v.iter_mut().filter(|a| !a.id.contains('!')) {
@@ -104,6 +112,17 @@ pub fn installed() -> Vec<App> {
         };
     }
     v
+}
+/// What `GetDriveTypeW` says of a disk that stays where it is.
+const FIXED: u32 = 3;
+/// Whether the program of a shortcut is gone. Only disks that are always there are asked.
+fn leads_nowhere(target: &str) -> bool {
+    if target.get(1..3) != Some(":\\") {
+        return false;
+    }
+    let fixed = unsafe { GetDriveTypeW(&HSTRING::from(&target[..3])) } == FIXED;
+    // Some folders do not let everybody look into them; that is no answer.
+    fixed && matches!(Path::new(target).try_exists(), Ok(false))
 }
 fn removable(full: String) -> Remove {
     // Windows says no to these, although they come from the Store.
@@ -239,16 +258,33 @@ pub fn icon(id: &str, px: i32) -> Option<Pixels> {
     if let Some(app) = id.strip_prefix(STEAM) {
         return steam_icon(app, px);
     }
+    // Right after signing in, and while an app is being updated, the shell can have nothing to give for a moment.
+    icon_now(id, px).or_else(|| {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        icon_now(id, px)
+    })
+}
+fn icon_now(id: &str, px: i32) -> Option<Pixels> {
     unsafe {
         let it = item(id).ok()?;
-        if let Some(p) = drawn(&it, px) {
+        let good = |p: Option<Pixels>| p.filter(|p| !p.blank());
+        if let Some(p) = good(drawn(&it, px)) {
             return Some(image::trim(p));
+        }
+        // The picture of a shortcut can be lost, for example with an update, while its program still has one.
+        if !id.contains('!') {
+            let (program, _) = behind(id);
+            if program != id && has_icon(&program) {
+                if let Some(p) = item(&program).ok().and_then(|it| good(drawn(&it, px))) {
+                    return Some(image::trim(p));
+                }
+            }
         }
         let f: IShellItemImageFactory = it.cast().ok()?;
         let b = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY).ok()?;
         let p = image::from_hbitmap(b);
         let _ = DeleteObject(b.into());
-        p.map(image::trim)
+        good(p).map(image::trim)
     }
 }
 /// Is there an icon in this program? Some only give one to their windows.

@@ -5,7 +5,7 @@ A desktop shell for Windows 11, written entirely in Rust. No Electron, no Chromi
 > **State: in the works.** There is no release yet. This is the first of several builds: the bar, Start and the guard that
 > always gives the Windows taskbar back.
 
-![The bar with every meter switched on](docs/images/bar-dark.jpg)
+![The dock on a desktop](docs/images/scene-dark.jpg)
 
 | Start | Home | Quick settings |
 |---|---|---|
@@ -32,6 +32,8 @@ apart from it.
 ## Trying it
 
 ```
+skew.exe --measure    tries it for half a minute and writes down how fast it is on your computer
+skew.exe --tasks      the task manager on its own; Ctrl+Shift+Esc while Skew runs
 skew.exe --try        beside the Windows taskbar, no keys taken, nothing hidden
 skew.exe              in place of the taskbar
 skew.exe --restore    brings the Windows taskbar back, whatever happened
@@ -49,6 +51,20 @@ Settings live in `%LOCALAPPDATA%\Skew`.
 
 [`scripts/desktop-test.ps1`](scripts/desktop-test.ps1) kills Skew at many moments on a real desktop and checks this for every change.
 
+## Fast, or it does not get in
+
+Every change is measured on a real desktop, and fails when it goes past one of these limits.
+
+| | At most |
+|---|---|
+| From starting the program to the dock on the screen | 1500 ms |
+| From a click to a painted panel, 95 of 100 times | 50 ms |
+| The longest a click ever has to wait | 150 ms |
+| Processor at rest | 0.3 % of one core |
+| Memory after starting, and after opening every panel many times | 30 MB, 45 MB |
+
+These machines have no graphics card, so a normal computer is faster. `skew.exe --measure` tells you about yours.
+
 ## Building
 
 [Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed: `cargo build --release`. You do not need either to get
@@ -61,6 +77,8 @@ a build: every run of the [ci workflow](../../actions/workflows/ci.yml) has a `s
 | [`crates/compose`](crates/compose) | glass, shadows, text and springs on the Windows compositor |
 | [`crates/core`](crates/core) | everything decided without asking Windows; unit-tested |
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
+| [`crates/window`](crates/window) | the window of the bigger parts: glass, lists of any length, fields, menus |
+| [`crates/tasks`](crates/tasks) | the task manager |
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why.

@@ -75,6 +75,14 @@ fn times() -> (f64, f64) {
         ((ticks(GetSystemTimePreciseAsFileTime()).saturating_sub(ticks(born))) as f64 / 1e4, (ticks(kernel) + ticks(user)) as f64 / 1e4)
     }
 }
+/// The processor time the calling thread has used.
+pub fn own_time() -> std::time::Duration {
+    let (mut born, mut end, mut kernel, mut user) = Default::default();
+    unsafe {
+        let _ = GetThreadTimes(GetCurrentThread(), &mut born, &mut end, &mut kernel, &mut user);
+    }
+    std::time::Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)
+}
 /// Memory that belongs to this process alone, in bytes.
 fn private() -> usize {
     let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };

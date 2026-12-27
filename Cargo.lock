@@ -174,10 +174,23 @@ dependencies = [
  "skew-core",
  "skew-motion",
  "skew-platform",
+ "skew-tasks",
+ "skew-window",
  "windows",
  "windows-core",
  "windows-numerics",
  "winresource",
+]
+
+[[package]]
+name = "skew-tasks"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-platform",
+ "skew-window",
+ "windows",
 ]
 
 [[package]]
@@ -189,6 +202,7 @@ dependencies = [
  "skew-motion",
  "skew-platform",
  "windows",
+ "windows-core",
  "windows-numerics",
 ]
 

@@ -2,6 +2,7 @@
 pub mod agents;
 pub mod bubble;
 pub mod calc;
+pub mod clutter;
 pub mod codes;
 pub mod config;
 pub mod date;
@@ -12,6 +13,7 @@ pub mod ics;
 pub mod layout;
 pub mod looks;
 pub mod market;
+pub mod procs;
 pub mod profile;
 pub mod quickadd;
 pub mod release;
