@@ -1120,7 +1120,15 @@ impl App {
                 if self.panel() == Some(&What::Market) {
                     crate::market::installed(&self.link);
                 }
-                self.apps_changed(1200);
+                if matches!(self.panel(), Some(What::Start | What::Market)) {
+                    self.apps_changed(1200);
+                } else {
+                    // Nobody looks. Updates change the list many times, so it is read once, when they have settled. Start
+                    // reads it by itself when it opens.
+                    self.apps_at = None;
+                    self.apps_again.clear();
+                    self.later(Tick::Apps, 15_000);
+                }
             }
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
