@@ -72,7 +72,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a.inset(2.0, 4.0), &whole.0, 11.0, whole.1);
+        let s = ui.spot(a.inset(2.0, 5.0), &whole.0, (a.h - 10.0) / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
@@ -279,7 +279,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(9.0);
                 let r = rect(from, 5.0, f.x - from, f.h - 10.0);
                 if let Some(ui) = &mut f.ui {
-                    let s = ui.spot(r, label, 11.0, act);
+                    let s = ui.spot(r, label, r.h / 2.0, act);
                     s.alt = Act::Open(What::Menu(Menu::Bar));
                     s.detail = detail;
                 }
@@ -434,8 +434,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.add(74.0, |ui, r| {
                 let r = r.inset(0.0, 5.0);
                 match &st.wallpaper {
-                    Some(b) => ui.p.image(b, r, 10.0, 1.0),
-                    None => ui.p.fill(r, 10.0, c.track),
+                    Some(b) => ui.p.image(b, r, r.h / 2.0, 1.0),
+                    None => ui.p.fill(r, r.h / 2.0, c.track),
                 }
             });
             f.gap(5.0);
@@ -476,7 +476,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let s = ui.spot(r.center(42.0, 38.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
+            let s = ui.spot(r.center(42.0, 38.0), &format!("{name}{open}"), 14.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.tip = Some(name.clone());
             s.drag = Some(t.id.clone());
@@ -511,7 +511,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SLOT, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
-            ui.spot(r.center(42.0, 38.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+            ui.spot(r.center(42.0, 38.0), tr("More apps"), 14.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
     f.gap(5.0);

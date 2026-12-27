@@ -67,7 +67,7 @@ pub fn draw(ui: &mut Ui) {
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     if let Some(r) = st.update.newer() {
         let b = keys.cut_right(36.0).center(30.0, 30.0);
-        ui.p.slant(b, EASE, 8.0, c.accent.alpha(0.18));
+        ui.p.fill(b, 15.0, c.accent.alpha(0.18));
         ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
         ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
     }
@@ -211,7 +211,7 @@ pub(super) fn transport_keys(ui: &mut Ui, keys: Rect, playing: bool, prev: Optio
         ui.icon_button(p, g::PREV, tr("Previous"), Act::Media(cmd));
     }
     if let Some(cmd) = toggle {
-        ui.p.slant(k.center(44.0, 32.0), EASE, 9.0, c.text);
+        ui.p.fill(k.center(44.0, 32.0), 16.0, c.text);
         let ink = if c.dark { skew_core::color::rgb(0x111114) } else { skew_core::color::Color::WHITE };
         ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, k, 14.0, ink);
         ui.spot(k.center(40.0, 32.0), if playing { tr("Pause") } else { tr("Play") }, 16.0, Act::Media(cmd));
@@ -378,9 +378,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
             if on {
-                ui.p.slant(q.inset(-3.0, 0.0), EASE, 9.0, c.accent);
+                ui.p.fill(q, 18.0, c.accent);
             } else if d == today {
-                ui.p.slant_line(q.inset(-3.0, 0.0), EASE, 9.0, 1.5, c.accent);
+                ui.p.stroke(q, 18.0, 1.5, c.accent);
             }
             let col = if on {
                 c.on_accent
@@ -394,7 +394,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
                 let n = st.agenda(d).len().min(3) as f32;
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
             }
-            ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
+            ui.spot(q, &long_date(d), 18.0, Act::Day(d)).role = Role::Radio(on);
         }
     }
     a.cut_top(6.0);
@@ -406,7 +406,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
-        ui.p.slant(rect(r.x, r.y + 9.0, 9.0, r.h - 18.0), EASE, 1.5, if past { c.faint } else { c.accent });
+        ui.p.fill(rect(r.x + 2.0, r.y + 9.0, 4.0, r.h - 18.0), 2.0, if past { c.faint } else { c.accent });
         r.cut_left(20.0);
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);

@@ -59,7 +59,7 @@ needs many scripts is loaded beside the painting (`painter::foresee`).
 
 ## Glass
 
-All islands stand on one plate (`overlay::Dock`), which leans a little, and have no glass of their own. A panel is a glass by itself.
+All islands stand on one plate (`overlay::Dock`), round at both ends, and have no glass of their own. A panel is a glass by itself.
 
 A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
 set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
