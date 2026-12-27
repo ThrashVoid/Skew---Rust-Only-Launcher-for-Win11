@@ -934,3 +934,6 @@ Rarely missed = Редко кому нужны
 Some people use these = Некоторые ими пользуются
 Removed apps = Удалённые приложения
 Choose none = Снять выбор
+Skew has changed settings of Windows for you. Put them back as they were? = Skew изменил для вас настройки Windows. Вернуть их как было?
+Not everything could be put back. Remove Skew anyway? = Не всё удалось вернуть. Всё равно удалить Skew?
+Turn off ads and clutter in Windows, and take it back at any time = Отключите рекламу и лишнее в Windows, всё можно вернуть в любой момент

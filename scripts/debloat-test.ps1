@@ -5,6 +5,7 @@ param([Parameter(Mandatory)][string]$Exe, [string]$Out = "debloat-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
 $limits = @{ open = 800; memory = 45; idle = 0.3 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path

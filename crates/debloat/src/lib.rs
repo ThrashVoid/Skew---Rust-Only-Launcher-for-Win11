@@ -9,4 +9,4 @@ mod view;
 mod work;
 
 #[cfg(windows)]
-pub use work::run;
+pub use work::{changed, run};

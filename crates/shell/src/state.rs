@@ -274,6 +274,8 @@ pub enum Act {
     Files,
     /// The video editor.
     Video,
+    /// The debloat tools.
+    Debloat,
     /// Whether folders open in it.
     TakeFolders(bool),
     Claude(Claude),

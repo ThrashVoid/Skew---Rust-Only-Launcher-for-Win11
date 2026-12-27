@@ -24,6 +24,11 @@ pub fn states() -> HashMap<&'static str, State> {
     TWEAKS.iter().filter(|t| debloat::offered(&r, t)).filter_map(|t| Some((t.id, debloat::state(&r, t).ok()?))).collect()
 }
 
+/// Whether something is still the way Skew made it.
+pub fn changed() -> bool {
+    states().values().any(|s| s.ours.is_some())
+}
+
 /// `false`: something did not work. What came before it stays done; its earlier values are written down.
 fn carry_out(r: &mut Windows, jobs: &[(&'static str, Job)], admin: bool) -> bool {
     let mut fine = true;

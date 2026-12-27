@@ -935,3 +935,6 @@ Rarely missed = Ritkán hiányzik
 Some people use these = Néhányan használják
 Removed apps = Eltávolított alkalmazások
 Choose none = Kijelölés törlése
+Skew has changed settings of Windows for you. Put them back as they were? = A Skew módosította a Windows néhány beállítását. Visszaállítod az eredetit?
+Not everything could be put back. Remove Skew anyway? = Nem sikerült mindent visszaállítani. Így is eltávolítod a Skew-t?
+Turn off ads and clutter in Windows, and take it back at any time = Kapcsold ki a hirdetéseket és a felesleget a Windowsban, bármikor visszavonható

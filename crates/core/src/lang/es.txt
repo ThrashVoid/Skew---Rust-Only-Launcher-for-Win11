@@ -937,3 +937,6 @@ Rarely missed = Casi nadie las echa de menos
 Some people use these = Algunas personas las usan
 Removed apps = Aplicaciones quitadas
 Choose none = No elegir nada
+Skew has changed settings of Windows for you. Put them back as they were? = Skew ha cambiado ajustes de Windows por ti. ¿Dejarlos como estaban?
+Not everything could be put back. Remove Skew anyway? = No se pudo restaurar todo. ¿Quitar Skew de todos modos?
+Turn off ads and clutter in Windows, and take it back at any time = Desactiva anuncios y cosas innecesarias de Windows, y deshazlo cuando quieras

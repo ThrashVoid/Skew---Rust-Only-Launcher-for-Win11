@@ -42,6 +42,7 @@ pub mod g {
     pub const BACK: char = '\u{E72B}';
     pub const FOLDER: char = '\u{E8B7}';
     pub const CUT: char = '\u{E8C6}';
+    pub const BROOM: char = '\u{EA99}';
     pub const FILE: char = '\u{E8A5}';
     pub const GLOBE: char = '\u{E774}';
     pub const CALC: char = '\u{E8EF}';

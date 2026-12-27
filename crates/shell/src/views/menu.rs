@@ -100,6 +100,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(g::FOLDER, tr("Files"), Act::Files),
                 i(g::CUT, tr("Video editor"), Act::Video),
                 i(g::SPEED, tr("Task Manager"), Act::Tasks),
+                i(g::BROOM, tr("Debloat"), Act::Debloat),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),

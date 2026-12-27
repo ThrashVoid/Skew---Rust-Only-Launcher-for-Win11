@@ -937,3 +937,6 @@ Rarely missed = Nadiren aranır
 Some people use these = Bazıları bunları kullanıyor
 Removed apps = Kaldırılan uygulamalar
 Choose none = Hiçbirini seçme
+Skew has changed settings of Windows for you. Put them back as they were? = Skew sizin için Windows ayarlarını değiştirdi. Eski hâline döndürülsün mü?
+Not everything could be put back. Remove Skew anyway? = Her şey geri alınamadı. Skew yine de kaldırılsın mı?
+Turn off ads and clutter in Windows, and take it back at any time = Windows’taki reklamları ve gereksizleri kapatın, istediğiniz zaman geri alın

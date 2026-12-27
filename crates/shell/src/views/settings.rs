@@ -230,6 +230,7 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.switch(tr("Open folders with Skew"), tr("Also drives and Win+E, instead of File Explorer"), st.folders, Act::TakeFolders(!st.folders));
+            l.button(tr("Debloat"), tr("Turn off ads and clutter in Windows, and take it back at any time"), tr("Open"), Act::Debloat);
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }

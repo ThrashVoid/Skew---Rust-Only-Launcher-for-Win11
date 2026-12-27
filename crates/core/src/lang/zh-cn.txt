@@ -937,3 +937,6 @@ Rarely missed = 很少有人需要
 Some people use these = 有些人会用
 Removed apps = 已移除的应用
 Choose none = 取消选择
+Skew has changed settings of Windows for you. Put them back as they were? = Skew 为你更改过 Windows 设置。要恢复原样吗？
+Not everything could be put back. Remove Skew anyway? = 有些设置未能恢复。仍要卸载 Skew 吗？
+Turn off ads and clutter in Windows, and take it back at any time = 关闭 Windows 中的广告和多余内容，随时可以恢复

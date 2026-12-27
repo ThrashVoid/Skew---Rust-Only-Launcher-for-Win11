@@ -937,3 +937,6 @@ Rarely missed = ほとんど使われないもの
 Some people use these = 使う人もいるもの
 Removed apps = 削除したアプリ
 Choose none = 選択を解除
+Skew has changed settings of Windows for you. Put them back as they were? = SkewはWindowsの設定を変更しました。元に戻しますか？
+Not everything could be put back. Remove Skew anyway? = 一部を元に戻せませんでした。それでもSkewを削除しますか？
+Turn off ads and clutter in Windows, and take it back at any time = Windowsの広告や不要なものをオフにします。いつでも元に戻せます

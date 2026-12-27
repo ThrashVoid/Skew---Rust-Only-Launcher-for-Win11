@@ -130,6 +130,14 @@ pub fn uninstall(how: &[String]) -> Done {
     if ask(tr("Remove Skew from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
+    // Before anything is gone. Without questions it is left alone: Windows would ask for an administrator.
+    // What was there before stays written down, so that a Skew installed later can still put it back.
+    if !quiet && skew_debloat::changed() && ask(tr("Skew has changed settings of Windows for you. Put them back as they were?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
+        let fine = Command::new(exe()).args(["--debloat", "--undo", "all"]).status().is_ok_and(|s| s.success());
+        if !fine && ask(tr("Not everything could be put back. Remove Skew anyway?"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES {
+            return Ok(());
+        }
+    }
     let to = home().join("skew.exe");
     call(Call::Quit);
     // They are the same file, which could not go while they run.
