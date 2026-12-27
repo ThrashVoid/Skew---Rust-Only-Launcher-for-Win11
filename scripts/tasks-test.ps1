@@ -59,8 +59,10 @@ function Load($p, $seconds) {
 }
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-# On a new machine Start opens by itself and keeps the keyboard, and the setup page comes back.
+# On a new machine Start opens by itself and keeps the keyboard, the setup page comes back, and Windows 11 on ARM offers
+# to install Linux in a window that takes any key for a yes.
 function Calm {
+  Get-Process wsl -ErrorAction SilentlyContinue | ForEach-Object { Say "      closing wsl"; Stop-Process $_ -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
   foreach ($i in 1..5) {
     $n = (Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName
     if ($n -notmatch "StartMenu|SearchHost|WWAHost|CloudExperience|UserOOBE") { return }

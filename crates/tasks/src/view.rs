@@ -570,7 +570,7 @@ pub fn picture(args: &[String]) -> Result<()> {
     // Path, name, load, megabytes, kilobytes per second, processes, windows.
     type Made = (String, &'static str, f32, u64, f64, u32, bool);
     let made: Vec<Made> = vec![
-        (p(r"Microsoft\Edge\Application\msedge.exe"), "Microsoft Edge", 0.182, 1840, 5200.0, 14, true),
+        (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe".into(), "Microsoft Edge", 0.182, 1840, 5200.0, 14, true),
         (p(r"Studio\studio.exe"), "Film Studio", 0.314, 3120, 48000.0, 3, true),
         (w("explorer.exe"), "Windows Explorer", 0.011, 212, 90.0, 1, true),
         (w(r"System32\notepad.exe"), "Notepad", 0.0, 38, 0.0, 1, true),
