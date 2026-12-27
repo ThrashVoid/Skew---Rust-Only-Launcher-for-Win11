@@ -264,6 +264,11 @@ impl Overlay {
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
         (x as f32 / self.scale, y as f32 / self.scale)
     }
+    /// Where a menu opens that nobody pointed at: in the middle, next to the dock.
+    pub fn beside_dock(&self, st: &State) -> (f32, f32) {
+        let far = layout::STRIP + layout::MARGIN;
+        (self.ctx.w / 2.0, if st.cfg.bar.edge == Edge::Bottom { self.ctx.h - far } else { far })
+    }
     /// Pixels of the desktop as units of the interface on this screen.
     pub fn desktop_point(&self, sx: i32, sy: i32) -> (f32, f32) {
         self.point(sx - self.m.x, sy - self.m.y)
@@ -610,6 +615,18 @@ impl Overlay {
         let r = self.pop.as_ref()?.rect;
         let r = if st.cfg.bar.edge == Edge::Bottom { rect(r.x, r.y, r.w, self.ctx.h - r.y) } else { rect(r.x, 0.0, r.w, r.bottom()) };
         Some(px(r, self.scale).offset(self.m.x as f32, self.m.y as f32))
+    }
+    /// Paint Start as if it were opened, but let nobody see it.
+    pub fn warm(&mut self, st: &State, motion: Motion) -> Result<()> {
+        let (w, h) = views::size(st, &self.gfx.shared, self.ctx, &What::Start);
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &What::Start, rect(0.0, 0.0, w, h), (0.5, 0.5))?;
+        s.glass.show()?;
+        skew_compose::glass::fade(&s.glass.root, None, 0.0, Duration::ZERO, Duration::ZERO)?;
+        self.panels.Children()?.InsertAtBottom(&s.glass.root)?;
+        s.glass.pop_out(Duration::from_millis(200))?;
+        self.leaving.push((s, None));
+        Ok(())
     }
     /// Drop the thumbnail composition device after a display or graphics reset and refresh any open preview.
     pub fn recover_thumbs(&mut self) {

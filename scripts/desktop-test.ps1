@@ -2,7 +2,7 @@
 # the Windows taskbar always comes back, and uninstalling leaves nothing behind.
 # It hides the taskbar of whoever runs it, so it is meant for a build machine.
 #   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
-# -Part runs only that part: basics, blocks, kill, laptop or install.
+# -Part runs only that part: basics, blocks, shortcuts, kill, laptop or install.
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test", [string]$Part = "")
 # What Skew may take. Lower a number when Skew got better, and raise one only for a reason that is worth its price.
 # These machines paint everything on the processor, so a normal computer is faster than this.
@@ -48,6 +48,13 @@ public static class Desk {
     var h = GetForegroundWindow(); var c = new StringBuilder(128); var t = new StringBuilder(128);
     GetClassName(h, c, 128); GetWindowText(h, t, 128);
     return c + " \"" + t + "\"";
+  }
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // Down in this order, and up the other way round.
+  public static void Press(params byte[] keys) {
+    foreach (var k in keys) { keybd_event(k, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
+    Array.Reverse(keys);
+    foreach (var k in keys) { keybd_event(k, 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   }
   public static int Windows(uint of) {
     int n = 0;
@@ -191,11 +198,71 @@ function Measured {
   Clean
 }
 
+if ($Part -in "", "shortcuts") {
+Say "Shortcuts that can be changed"
+$settings = "$env:SKEW_HOME\profiles\main\config.toml"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$ui = [Windows.Automation.AutomationElement]
+# Something Skew shows, found by its name as a screen reader does it.
+function Named($name, $seconds = 5) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  $id = [int](Main).ProcessId
+  $ours = New-Object Windows.Automation.PropertyCondition ($ui::ProcessIdProperty), $id
+  $so = New-Object Windows.Automation.PropertyCondition ($ui::NameProperty), $name
+  do {
+    foreach ($w in $ui::RootElement.FindAll("Children", $ours)) {
+      try { $e = $w.FindFirst("Descendants", $so); if ($e) { return $e } } catch { }
+    }
+    Start-Sleep -Milliseconds 100
+  } while ($t.Elapsed.TotalSeconds -lt $seconds)
+  $null
+}
+function Click($name) {
+  $e = Named $name
+  if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } else { Say "      nothing here is called $name" }
+  Start-Sleep -Milliseconds 600
+}
+$win = 0x5B; $esc = 0x1B
+Add-Content $settings "[shortcuts]`ntodo = `"win+t`"`nsettings = `"win+comma`""
+Start-Process $Exe
+Check "it comes up" ($null -ne (Until "hidden" 30))
+Start-Sleep 4
+[Desk]::Press($win, 0x54); Start-Sleep 1
+Check "Win+T opens the to-do list" ($null -ne (Named "Add a to-do"))
+Shot "s-todo"
+[Desk]::Press($esc); Start-Sleep 1
+[Desk]::Press($win, 0xBC); Start-Sleep 1
+Check "Win+comma opens Settings" ($null -ne (Named "Appearance"))
+Click "Shortcuts"
+Shot "s-page"
+Click "Win + S, Search"
+Check "it waits for the new keys" ($null -ne (Named "Press the new keys, Search"))
+Shot "s-waits"
+Start-Sleep 11
+Check "it does not wait for ever" ($null -ne (Named "Win + S, Search"))
+Click "Win + S, Search"
+[Desk]::Press($win, 0x4A); Start-Sleep 1
+Check "Win+J is taken" ($null -ne (Named "Win + J, Search"))
+Shot "s-taken"
+Start-Sleep 2
+Check "it is kept in the settings" ((Get-Content $settings -Raw) -match 'search = "win\+j"')
+[Desk]::Press($esc); Start-Sleep 1
+Check "Settings close" ($null -eq (Named "Appearance" 1))
+[Desk]::Press($win, 0x4A); Start-Sleep 1
+Check "Win+J opens the search" ($null -ne (Named "Search apps, files and the web"))
+Shot "s-search"
+[Desk]::Press($esc); Start-Sleep 1
+Clean
+}
+
 if ($Part -in "", "blocks") {
 $settings = "$env:SKEW_HOME\profiles\main\config.toml"
 $before = Get-Content $settings -Raw
 Set-Content $settings "$before`n[look]`nskin = `"pixel`""
 Say "The blocky look"
+# First of all, while Windows has nothing of it in memory yet: as after turning the computer on. It has to keep to the
+# same limits as glass.
+Measured
 Start-Process $Exe
 Check "it comes up" ($null -ne (Until "hidden" 20))
 Start-Sleep 5
@@ -212,8 +279,6 @@ foreach ($w in "tasks", "files", "debloat") {
   if (-not $p.HasExited) { $p.Kill() }
 }
 Clean
-# It has to keep to the same limits as glass.
-Measured
 Set-Content $settings $before
 }
 
