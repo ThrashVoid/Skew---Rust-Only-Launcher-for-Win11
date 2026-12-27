@@ -334,7 +334,7 @@ impl Host {
                 SAMPLE => self.sample(),
                 RETRY => {
                     self.timer(RETRY, None);
-                    self.arrange();
+                    self.arrange(true);
                 }
                 TRIM => {
                     self.timer(TRIM, None);
@@ -386,8 +386,13 @@ impl Host {
                         Bitmap::new(c.w, c.h, c.bgra)
                     });
                 }
+                // It also tells where in the song it is, which is not shown here.
+                let shown = |t: &Option<media::Track>| t.as_ref().map(|t| (t.title.clone(), t.artist.clone(), t.playing, t.can_prev, t.can_next, t.cover.as_ref().map(Arc::as_ptr)));
+                let other = shown(&t) != shown(&self.facts.track);
                 self.facts.track = t;
-                self.repaint(&[Kind::Music]);
+                if other {
+                    self.repaint(&[Kind::Music]);
+                }
             }
             Msg::Weather(w) => {
                 if w.is_some() {
@@ -401,8 +406,11 @@ impl Host {
     /// Read the settings again and follow them.
     fn load(&mut self) {
         let data = util::data_dir();
-        self.cfg = Desktop::load(&Desktop::path(&data));
-        self.shell = Config::load(&profile::settings(&data));
+        let cfg = Desktop::load(&Desktop::path(&data));
+        let shell = Config::load(&profile::settings(&data));
+        // Those that stay as they are should not blink.
+        let same = cfg.widgets == self.cfg.widgets && shell == self.shell && !self.items.is_empty();
+        (self.cfg, self.shell) = (cfg, shell);
         let sys = util::system_look();
         i18n::set_language(i18n::resolve(&self.shell.general.language, sys.language));
         let f = &mut self.facts;
@@ -423,10 +431,10 @@ impl Host {
             unsafe { PostQuitMessage(0) };
             return;
         }
-        self.arrange();
+        self.arrange(!same);
     }
     /// Windows for every screen, and what belongs into them.
-    fn arrange(&mut self) {
+    fn arrange(&mut self, widgets: bool) {
         let now = util::monitors();
         let whole = now != self.monitors || self.sheets.len() != now.len() || !self.sheets.iter().all(Sheets::stand);
         self.monitors = now;
@@ -441,10 +449,21 @@ impl Host {
                 }
             }
         }
-        let spec = |(m, s): (&Monitor, &Sheets)| Spec { name: m.name.clone(), size: (m.w as u32, m.h as u32), sheets: *s, source: self.cfg.source(&m.name), fit: self.cfg.fit, play: self.cfg.play, main: m.primary };
+        let spec = |(m, s): (&Monitor, &Sheets)| Spec {
+            name: m.name.clone(),
+            size: (m.w as u32, m.h as u32),
+            sheets: *s,
+            source: self.cfg.source(&m.name),
+            fit: self.cfg.fit,
+            play: self.cfg.play,
+            main: m.primary,
+        };
         self.wall.ask(Ask::Show(self.monitors.iter().zip(&self.sheets).map(spec).collect()));
         self.paces.clear();
         self.look();
+        if !widgets && !whole {
+            return;
+        }
         if let Err(e) = self.place() {
             eprintln!("widgets: {e}");
         }
@@ -707,7 +726,7 @@ impl Host {
                     self.go(n, d.start);
                 }
             }
-            WM_RBUTTONUP => crate::studio(&["widgets"]),
+            WM_RBUTTONUP => crate::open_studio(&["widgets"]),
             _ => {}
         }
     }
@@ -760,7 +779,7 @@ impl Host {
         self.read_todos();
         self.repaint(&[Kind::Clock, Kind::Dial, Kind::Dots, Kind::Calendar, Kind::Year, Kind::Todo, Kind::Battery]);
         if !self.sheets.is_empty() && !self.sheets.iter().all(Sheets::stand) {
-            self.arrange();
+            self.arrange(true);
         }
         self.fetch();
     }
@@ -800,7 +819,7 @@ impl Host {
         util::thread("weather", move || l.send(Msg::Weather(skew_platform::web::get(&url).ok().and_then(|j| skew_core::feeds::weather(&j)))));
     }
     fn report(&self) {
-        let mut s = format!("pid {}\nraised {}\n", std::process::id(), RAISED.get());
+        let mut s = format!("pid {}\nraised {}\nstands {}\n", std::process::id(), RAISED.get(), !self.sheets.is_empty() && self.sheets.iter().all(Sheets::stand));
         for (i, m) in self.monitors.iter().enumerate() {
             s += &format!("screen {} {}x{} at {},{} scale {} seen {:.2}\n", m.name, m.w, m.h, m.x, m.y, m.scale, self.seen.get(i).unwrap_or(&-1.0));
         }

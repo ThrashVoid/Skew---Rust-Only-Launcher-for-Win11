@@ -22,16 +22,17 @@ struct Mf {
 }
 fn mf() -> Result<&'static Mf> {
     static MF: OnceLock<Option<Mf>> = OnceLock::new();
+    #[allow(clippy::missing_transmute_annotations)]
     let load = || -> Result<Mf> {
         let (plat, read) = (w!("mfplat.dll"), w!("mfreadwrite.dll"));
         unsafe {
             let start: unsafe extern "system" fn(u32, u32) -> HRESULT = std::mem::transmute(late(plat, s!("MFStartup"))?);
             start(MF_VERSION, MFSTARTUP_LITE).ok()?;
             Ok(Mf {
-                attributes: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(late(plat, s!("MFCreateAttributes"))?),
-                kind: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(late(plat, s!("MFCreateMediaType"))?),
-                manager: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(late(plat, s!("MFCreateDXGIDeviceManager"))?),
-                open: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(late(read, s!("MFCreateSourceReaderFromURL"))?),
+                attributes: std::mem::transmute(late(plat, s!("MFCreateAttributes"))?),
+                kind: std::mem::transmute(late(plat, s!("MFCreateMediaType"))?),
+                manager: std::mem::transmute(late(plat, s!("MFCreateDXGIDeviceManager"))?),
+                open: std::mem::transmute(late(read, s!("MFCreateSourceReaderFromURL"))?),
             })
         }
     };

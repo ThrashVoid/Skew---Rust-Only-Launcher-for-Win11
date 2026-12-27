@@ -1,0 +1,192 @@
+# Runs the wallpaper and the widgets on a real desktop: that they lie behind the icons, stop when nobody can see them,
+# cost little, and leave the wallpaper of Windows as it was, however they end.
+# It restarts Explorer and covers the screen, so it is meant for a build machine.
+#   pwsh scripts/wallpaper-test.ps1 -Exe target\fast\examples\desktop.exe -Out shots
+param([Parameter(Mandatory)][string]$Exe, [string]$Out = "wallpaper-test")
+# Lower a number when it got better, and raise one only for a reason that is worth its price.
+# awake and asleep: MB that belong to it alone. away: % of one core while it cannot be seen. back: ms until it moves again.
+$limits = @{ asleep = 45; away = 0.3; back = 1500; end = 3000 }
+$ErrorActionPreference = "Stop"
+$Exe = (Resolve-Path $Exe).Path
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+# Windows 11 is only there on ARM, where every instruction is translated first.
+$slow = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { 2 } else { 1 }
+$media = (Resolve-Path "$PSScriptRoot\..\crates\desktop\examples\media").Path
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$failed = @()
+function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
+function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name } }
+function Grab {
+  $b = [Windows.Forms.SystemInformation]::VirtualScreen
+  $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+  $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose()
+  $i
+}
+function Shot($name) { try { $i = Grab; $i.Save("$Out\$name.png"); $i.Dispose() } catch { Say "no picture of ${name}: $_" } }
+# Colours all over the upper part of the screen, where no taskbar is.
+function Points {
+  $i = Grab
+  $v = foreach ($y in 1..12) { foreach ($x in 1..20) { $c = $i.GetPixel([int]($x * $i.Width / 21), [int]($y * $i.Height * 0.85 / 13)); $c.R; $c.G; $c.B } }
+  $i.Dispose(); $v
+}
+function Apart($a, $b) { $s = 0; for ($i = 0; $i -lt $a.Count; $i++) { $s += [Math]::Abs($a[$i] - $b[$i]) }; $s / $a.Count }
+function Until($what, $seconds) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 30 }
+  $null
+}
+function Load($seconds) {
+  $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
+  ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
+}
+function Memory { $p.Refresh(); $p.PrivateMemorySize64 / 1MB }
+
+$env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-wallpaper-test"
+$env:SKEW_SOFT = "1"
+Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
+$folder = "$env:SKEW_HOME\profiles\main"
+New-Item -ItemType Directory -Force $folder | Out-Null
+$few = '[[widgets]]
+kind = "clock"
+x = 0.5
+y = 0.1
+'
+$many = $few + '[[widgets]]
+kind = "calendar"
+x = 1.0
+y = 0.6
+plate = true
+[[widgets]]
+kind = "music"
+x = 0.5
+y = 0.6
+plate = true
+[[widgets]]
+kind = "system"
+x = 0.5
+y = 1.0
+plate = true
+'
+function Settings($wallpaper, $widgets = $few, $on = "true") { Set-Content "$folder\desktop.toml" "on = $on`nwallpaper = '$wallpaper'`n$widgets" }
+function Change { Start-Process $Exe "--reload" -Wait }
+# What it says about itself.
+function Ask {
+  Remove-Item "$env:SKEW_HOME\desktop-report.txt" -ErrorAction SilentlyContinue
+  Start-Process $Exe "--report" -Wait
+  if ($null -eq (Until { Test-Path "$env:SKEW_HOME\desktop-report.txt" } 5)) { return @{ text = "no answer"; frames = -1 } }
+  Start-Sleep -Milliseconds 30
+  $t = Get-Content "$env:SKEW_HOME\desktop-report.txt" -Raw
+  $r = @{ text = $t; frames = -1; pace = ""; asleep = $false; error = ""; raised = $t -match "raised true"; stands = $t -match "stands true" }
+  if ($t -match "pace (\w+) frames (\d+) asleep (\w+) what .* error (.*)") { $r.pace = $Matches[1]; $r.frames = [int]$Matches[2]; $r.asleep = $Matches[3] -eq "true"; $r.error = $Matches[4].Trim() }
+  $r
+}
+function Begin($with = "") { $script:p = if ($with) { Start-Process $Exe "--desktop $with" -PassThru } else { Start-Process $Exe "--desktop" -PassThru } }
+# Something that fills the whole screen, in a process of its own.
+function Cover {
+  $code = 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.WindowState = "Maximized"; $f.BackColor = "White"; [Windows.Forms.Application]::Run($f)'
+  Start-Process powershell "-NoProfile -WindowStyle Hidden -Command `"$($code.Replace('"', "'"))`"" -PassThru
+}
+function Pages { Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+foreach ($i in 1..3) { Pages; Start-Sleep 2 }
+# Only the desktop itself should be in sight.
+$shell = New-Object -ComObject Shell.Application
+$shell.MinimizeAll(); Start-Sleep 2
+$before = Points; Shot "0-before"
+
+Say "Behind the icons"
+Settings "scene:ridges" $many
+Begin
+$ms = Until { (Ask).frames -gt 3 } 20
+Check "it moves after $ms ms" ($null -ne $ms)
+Start-Sleep 2; $r = Ask; Say $r.text
+Check "it lies where it should, behind the icons" $r.stands
+Check "without an error" ($r.error -eq "none")
+Shot "9-wallpaper-ridges"
+$now = Points; Check ("the screen shows it, {0:n0} apart from before" -f (Apart $before $now)) ((Apart $before $now) -gt 12)
+Check "there is a small picture for the dock" (Test-Path "$folder\desktop-still.png")
+$a = (Ask).frames; $l = Load 5; $n = (Ask).frames - $a
+Say ("      awake: {0:n1} MB, {1:n1} % of one core, about {2:n0} frames a second, all drawn by the processor here" -f (Memory), $l, ($n / 5))
+$q = Start-Process $Exe "--desktop" -PassThru
+Check "a second one ends at once" ($q.WaitForExit(5000) -and -not $p.HasExited)
+
+Say "When a window covers it"
+$cover = Cover
+$ms = Until { (Ask).pace -eq "Still" } 20
+Check "it stands still, $ms ms after the window was asked for" ($null -ne $ms)
+$a = (Ask).frames; Start-Sleep 2
+Check "not a single frame is drawn" ((Ask).frames -eq $a)
+$ms = Until { (Ask).asleep } 15
+Check "after a while it sleeps" ($null -ne $ms)
+Start-Sleep 6
+$l = Load 10; $mb = Memory
+Check ("asleep it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.away * $slow)) ($l -le $limits.away * $slow)
+Check ("asleep it takes {0:n1} MB, at most {1}" -f $mb, ($limits.asleep * $slow)) ($mb -le $limits.asleep * $slow)
+$a = (Ask).frames; $cover.Kill()
+$ms = Until { (Ask).frames -gt $a } 15
+Check "it moves again after $ms ms, at most $($limits.back * $slow)" ($null -ne $ms -and $ms -le $limits.back * $slow)
+Check "nothing went wrong meanwhile" ((Ask).error -eq "none")
+
+Say "When Windows shows the desktop"
+$shell.ToggleDesktop(); Start-Sleep 2
+$r = Ask; Say "      raised: $($r.raised), pace $($r.pace)"
+Shot "9-wallpaper-shown"
+$shell.ToggleDesktop(); Start-Sleep 2
+Check "it goes on" ((Ask).pace -eq "Go")
+
+Say "Files"
+foreach ($f in "clip.mp4", "clip.gif") {
+  Settings "$media\$f"; Change; Start-Sleep 3
+  $a = Ask; Start-Sleep 2; $b = Ask
+  # Windows Server comes without the parts that play videos.
+  $server = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
+  if ($f -like "*.mp4" -and $server -and $b.error -ne "none") { Say "      no videos here: $($b.error)"; continue }
+  Check "$f plays, $(($b.frames - $a.frames) / 2) frames a second, error $($b.error)" ($b.error -eq "none" -and $b.frames -gt $a.frames + 4)
+  Shot "9-wallpaper-$($f.Replace('.', '-'))"
+}
+$i = Grab; $i.Dispose()
+$i = New-Object Drawing.Bitmap 400, 300; $g = [Drawing.Graphics]::FromImage($i); $g.Clear([Drawing.Color]::FromArgb(20, 160, 90)); $g.Dispose(); $i.Save("$env:SKEW_HOME\green.png"); $i.Dispose()
+Settings "$env:SKEW_HOME\green.png" ""; Change; Start-Sleep 3
+$i = Grab; $c = $i.GetPixel([int]($i.Width * 0.5), [int]($i.Height * 0.4)); $i.Dispose()
+Check "a picture has its own colours: $($c.R) $($c.G) $($c.B)" ([Math]::Abs($c.R - 20) + [Math]::Abs($c.G - 160) + [Math]::Abs($c.B - 90) -lt 12)
+Settings "$env:SKEW_HOME\is-not-there.mp4" ""; Change; Start-Sleep 3
+Check "one that is gone leaves the picture of Windows: $((Ask).error)" ((Ask).error -ne "none" -and (Apart $before (Points)) -lt 4)
+
+Say "Explorer ends"
+Settings "scene:snow"; Change; Start-Sleep 2
+Get-Process explorer | Stop-Process -Force
+Start-Sleep 3
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+$ms = Until { $x = Ask; $x.stands -and $x.frames -gt 3 } 40
+Check "it is back behind the new one's icons after $ms ms" ($null -ne $ms)
+Pages; Start-Sleep 3; Pages; Start-Sleep 1
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+Shot "9-wallpaper-snow"; Say (Ask).text
+
+Say "However it ends"
+$p.Kill(); $p.WaitForExit(); Start-Sleep 2
+$d = Apart $before (Points); Check ("killed, the wallpaper of Windows is there, {0:n1} apart" -f $d) ($d -lt 4)
+$dock = Start-Process ping "-n 90 127.0.0.1" -WindowStyle Hidden -PassThru
+Begin $dock.Id; $null = Until { (Ask).frames -gt 3 } 20
+$dock.Kill()
+Check "it ends together with the dock" ($p.WaitForExit($limits.end))
+Begin; $null = Until { (Ask).frames -gt 3 } 20
+Settings "scene:snow" $few "false"; Change
+Check "it ends when it is turned off" ($p.WaitForExit($limits.end))
+Start-Sleep 1
+$d = Apart $before (Points); Check ("the wallpaper of Windows is there, {0:n1} apart" -f $d) ($d -lt 4)
+
+Say "Where it is chosen"
+Settings "scene:folds" $many
+$w = Start-Process $Exe "--wallpaper" -PassThru
+$ms = Until { $w.Refresh(); $w.MainWindowHandle -ne 0 } 20
+Check "open after $ms ms" ($null -ne $ms)
+Start-Sleep 8; Shot "9-wallpaper-choose"
+$w.Refresh(); Say ("      it takes {0:n1} MB while it is open" -f ($w.PrivateMemorySize64 / 1MB))
+$null = $w.CloseMainWindow()
+Check "it closes" ($w.WaitForExit(5000))
+
+Get-Process desktop -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe | Stop-Process -Force
+Say "$($failed.Count) failed"
+exit [int]($failed.Count -gt 0)

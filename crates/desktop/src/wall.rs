@@ -68,7 +68,7 @@ impl Wall {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                 let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             }
-            Painter { shared: mine, screens: vec![], gpu: Weak::new(), changed: Box::new(changed) }.run();
+            Painter { shared: mine, screens: vec![], gpu: Weak::new(), changed: Box::new(changed), weak: false }.run();
         });
         Ok(Wall(s))
     }
@@ -119,6 +119,8 @@ struct Painter {
     screens: Vec<Screen>,
     gpu: Weak<Gpu>,
     changed: Box<dyn Fn(Arc<Pixels>) + Send>,
+    /// There is only the processor to draw with, so nothing moves.
+    weak: bool,
 }
 
 fn now_of(spec: &Spec, own: Option<(f32, f32)>, at: f64, size: (u32, u32)) -> Now {
@@ -150,6 +152,7 @@ impl Live {
         let now = Instant::now();
         Ok(Some(Live { chain: None, film, gpu, from: (clock, now), due: now, last: None }))
     }
+    #[allow(clippy::type_complexity)]
     fn parts(&self, spec: &Spec) -> (&str, (u32, u32), Option<(f32, f32)>, f64) {
         match &self.film {
             Film::Scene { name, at } => (name, scene_size(name, spec.size), None, *at),
@@ -222,6 +225,12 @@ impl Live {
     }
 }
 
+/// The first picture of something that moves.
+pub fn still(gpu: Rc<Gpu>, source: &Source, size: (u32, u32), fit: Fit, play: &Play) -> Result<Pixels> {
+    let spec = Spec { name: String::new(), size, sheets: Sheets::default(), source: source.clone(), fit, play: *play, main: false };
+    Live::open(gpu, &spec, 0.0)?.ok_or(Error::from(E_FAIL))?.picture(&spec)
+}
+
 impl Painter {
     fn gpu(&mut self) -> Result<Rc<Gpu>> {
         if let Some(g) = self.gpu.upgrade().filter(|g| !g.lost()) {
@@ -229,6 +238,8 @@ impl Painter {
         }
         let g = Rc::new(Gpu::new(false)?);
         self.gpu = Rc::downgrade(&g);
+        // Tests run where there is no graphics card, and want to see it move.
+        self.weak = g.soft && std::env::var_os("SKEW_SOFT").is_none();
         Ok(g)
     }
     fn run(mut self) {
@@ -375,7 +386,7 @@ impl Painter {
                 }
                 show(h.cover, false);
                 s.covered = true;
-                s.still = (s.pace == Pace::Still).then(Instant::now);
+                s.still = (s.pace == Pace::Still || self.weak).then(Instant::now);
             }
             None => {
                 show(h.base, false);
@@ -393,7 +404,7 @@ impl Painter {
         s.pace = pace;
         if pace == Pace::Still {
             s.still = Some(Instant::now());
-        } else {
+        } else if !self.weak {
             s.still = None;
             if let Some(l) = &mut s.live {
                 l.from.0 = l.clock(s.spec.play.speed);

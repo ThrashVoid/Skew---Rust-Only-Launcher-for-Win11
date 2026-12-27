@@ -8,6 +8,8 @@ pub mod faces;
 pub mod gpu;
 pub mod host;
 pub mod media;
+pub mod shots;
+pub mod studio;
 pub mod wall;
 
 use skew_core::store::Todo;
@@ -19,10 +21,35 @@ pub(crate) fn todos(text: &str) -> Option<Vec<Todo>> {
     serde_json::from_str(text).ok()
 }
 
-/// Open the window to choose wallpapers and widgets.
-pub fn studio(args: &[&str]) {
+/// The same program again, for something else.
+fn again(args: &[&str]) {
     if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).arg("--wallpaper").args(args).spawn();
+        let _ = std::process::Command::new(exe).args(args).spawn();
+    }
+}
+/// Open the window to choose wallpapers and widgets.
+pub fn open_studio(args: &[&str]) {
+    again(&[&["--wallpaper"], args].concat());
+}
+/// Start the desktop. It ends together with the dock, if there is one.
+pub(crate) fn start() {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
+    let mut dock = 0;
+    unsafe {
+        if let Ok(h) = FindWindowW(windows::core::w!("SkewShell"), None) {
+            GetWindowThreadProcessId(h, Some(&mut dock));
+        }
+    }
+    match dock {
+        0 => again(&["--desktop"]),
+        n => again(&["--desktop", &n.to_string()]),
+    }
+}
+/// `skew --wallpaper`.
+pub fn choose(args: &[String]) {
+    if let Err(e) = studio::open(args) {
+        eprintln!("{e}");
+        std::process::exit(1);
     }
 }
 

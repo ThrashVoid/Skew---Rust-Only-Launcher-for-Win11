@@ -278,6 +278,20 @@ impl Desktop {
     pub fn source(&self, screen: &str) -> Source {
         Source::parse(self.screens.get(screen).unwrap_or(&self.wallpaper))
     }
+    /// A new widget where none lies yet, in the free part of the main screen.
+    pub fn free(&self, kind: Kind, room: Rect) -> Widget {
+        let taken: Vec<_> = self.widgets.iter().filter(|w| w.screen.is_empty()).map(|w| w.place(room)).collect();
+        // Corners first, then along the edges, then the middle.
+        const AT: [(f32, f32); 15] =
+            [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.0), (0.5, 1.0), (0.0, 0.5), (1.0, 0.5), (0.25, 0.0), (0.75, 0.0), (0.25, 1.0), (0.75, 1.0), (0.5, 0.5), (0.25, 0.5), (0.75, 0.5)];
+        let clash = |w: &Widget| {
+            let r = w.place(room);
+            let over = |a: f32, b: f32, c: f32, d: f32| (b.min(d) - a.max(c)).max(0.0);
+            taken.iter().map(|t| over(r.x, r.right(), t.x, t.right()) * over(r.y, r.bottom(), t.y, t.bottom())).sum::<f32>()
+        };
+        let all = AT.map(|(x, y)| Widget::new(kind, x, y));
+        all.into_iter().min_by(|a, b| clash(a).total_cmp(&clash(b))).unwrap_or_default()
+    }
     /// Use this from now on, and remember it.
     pub fn choose(&mut self, what: &str, screen: Option<&str>) {
         match screen {
@@ -440,5 +454,17 @@ mod tests {
         assert_eq!(Desktop::load(&p), Desktop::default());
         let _ = std::fs::remove_file(p.with_extension("broken.toml"));
         let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn new_widgets_find_free_places() {
+        let room = rect(20.0, 20.0, 1880.0, 960.0);
+        let mut d = Desktop::default();
+        for k in Kind::ALL {
+            let w = d.free(k, room);
+            let r = w.place(room);
+            let over = d.widgets.iter().map(|o| o.place(room)).filter(|o| r.x < o.right() && o.x < r.right() && r.y < o.bottom() && o.y < r.bottom()).count();
+            assert_eq!(over, 0, "{k:?}");
+            d.widgets.push(w);
+        }
     }
 }

@@ -40,6 +40,8 @@ pub struct Gpu {
     whole: ID3D11VertexShader,
     parts: RefCell<HashMap<String, ID3D11PixelShader>>,
     now: ID3D11Buffer,
+    /// It is no graphics card, but the processor.
+    pub soft: bool,
     /// It can decode video.
     pub video: bool,
 }
@@ -98,6 +100,8 @@ impl Gpu {
                 // Whatever somebody is doing comes first.
                 let _ = d.SetGPUThreadPriority(-3);
             }
+            let adapter = dev.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()?.cast::<IDXGIAdapter1>()?.GetDesc1());
+            let soft = adapter.is_ok_and(|a| a.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || (a.VendorId, a.DeviceId) == (0x1414, 0x8c));
             let mut whole = None;
             dev.CreateVertexShader(&compile("whole", s!("vs_4_0"))?, None, Some(&mut whole))?;
             let mut now = None;
@@ -105,9 +109,12 @@ impl Gpu {
             dev.CreateBuffer(&d, None, Some(&mut now))?;
             let mut sampler = None;
             let clamp = D3D11_TEXTURE_ADDRESS_CLAMP;
-            dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: clamp, AddressV: clamp, AddressW: clamp, MaxLOD: f32::MAX, ..Default::default() }, Some(&mut sampler))?;
+            dev.CreateSamplerState(
+                &D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: clamp, AddressV: clamp, AddressW: clamp, MaxLOD: f32::MAX, ..Default::default() },
+                Some(&mut sampler),
+            )?;
             ctx.PSSetSamplers(0, Some(&[sampler]));
-            Ok(Gpu { dev, ctx, whole: whole.ok_or(Error::from(E_FAIL))?, parts: Default::default(), now: now.ok_or(Error::from(E_FAIL))?, video: how == video && decodes })
+            Ok(Gpu { dev, ctx, whole: whole.ok_or(Error::from(E_FAIL))?, parts: Default::default(), now: now.ok_or(Error::from(E_FAIL))?, soft, video: how == video && decodes })
         }
     }
     pub fn lost(&self) -> bool {

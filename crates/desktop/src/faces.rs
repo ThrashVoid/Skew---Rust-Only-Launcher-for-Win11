@@ -200,7 +200,13 @@ fn calendar(p: &Pen, mut a: Rect, f: &Facts) {
             if on {
                 p.p.slant(r.center(32.0, 24.0), 0.24, 6.0, p.c.accent);
             }
-            let ink = if on { p.c.on_accent } else if d.weekday() >= 5 { p.c.dim } else { p.c.text };
+            let ink = if on {
+                p.c.on_accent
+            } else if d.weekday() >= 5 {
+                p.c.dim
+            } else {
+                p.c.text
+            };
             p.center(&d.d.to_string(), r, 13.0, if on { 700 } else { 500 }, ink);
         }
     }
@@ -329,7 +335,13 @@ fn battery(p: &Pen, a: Rect, f: &Facts) {
         return;
     };
     let mut a = a.center(a.w, 46.0);
-    let col = if b.percent <= 15 && !b.plugged { p.c.bad } else if b.plugged { p.c.good } else { p.c.accent };
+    let col = if b.percent <= 15 && !b.plugged {
+        p.c.bad
+    } else if b.plugged {
+        p.c.good
+    } else {
+        p.c.accent
+    };
     p.bar(a.cut_bottom(12.0), b.percent as f32 / 100.0, col);
     a.cut_bottom(6.0);
     p.left(&i18n::percent(b.percent), a, 20.0, 600, p.c.text);

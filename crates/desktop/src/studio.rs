@@ -1,0 +1,571 @@
+//! The window where wallpapers and widgets are chosen. Every change is on the desktop at once.
+use crate::{host, shots};
+use skew_compose::Bitmap;
+use skew_core::desktop::{Desktop, Fit, Kind, OnBattery, Play, Source, PICTURES, SCENES, VIDEOS};
+use skew_core::i18n::tr;
+use skew_core::{rect, Rect};
+use skew_platform::image::Pixels;
+use skew_platform::util::{self, hwnd, Monitor};
+use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui, EASE};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+use windows::Win32::UI::Shell::*;
+
+const SIZE: (f32, f32) = (940.0, 640.0);
+/// The panel at the right.
+const SIDE: f32 = 270.0;
+const CARD: f32 = 148.0;
+/// While something is dragged, the desktop follows this often.
+const FOLLOW: Duration = Duration::from_millis(90);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Rail {
+    Speed,
+    Brightness,
+    Contrast,
+    Saturation,
+    Hue,
+    Size,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    Page(bool),
+    On,
+    Choose(String),
+    ChooseOn(String, String),
+    Forget(String),
+    Add,
+    Fit(Fit),
+    Battery(OnBattery),
+    Slide(Rail),
+    Plain,
+    Put(Kind),
+    Pick(usize),
+    Remove(usize),
+    Plate,
+    Lock,
+}
+pub enum Msg {
+    Thumb(String, Option<Pixels>),
+    Cards(Vec<(Kind, Pixels)>),
+    Added(Vec<String>),
+    Front,
+}
+pub struct Studio {
+    cfg: Desktop,
+    widgets: bool,
+    picked: usize,
+    monitors: Vec<Monitor>,
+    /// `None` for one that cannot be shown.
+    thumbs: HashMap<String, Option<Rc<Bitmap>>>,
+    asked: Vec<String>,
+    cards: HashMap<Kind, Rc<Bitmap>>,
+    /// Where the sliders were drawn.
+    rails: RefCell<HashMap<Rail, Rect>>,
+    sliding: Option<Rail>,
+    sent: Instant,
+    /// Only for a picture: nothing is written and nothing started.
+    dry: bool,
+}
+
+impl Studio {
+    fn new(cfg: Desktop, widgets: bool, dry: bool) -> Studio {
+        Studio {
+            cfg,
+            widgets,
+            picked: 0,
+            monitors: util::monitors(),
+            thumbs: HashMap::new(),
+            asked: vec![],
+            cards: HashMap::new(),
+            rails: RefCell::default(),
+            sliding: None,
+            sent: Instant::now(),
+            dry,
+        }
+    }
+    /// What can be chosen: the one of Windows, our own, the files.
+    fn choices(&self) -> Vec<String> {
+        let own = SCENES.iter().map(|s| format!("scene:{}", s.0));
+        own.chain([String::new()]).chain(self.cfg.library.iter().cloned()).collect()
+    }
+    /// Get pictures of what has none yet, one after the other on a thread of its own.
+    fn look(&mut self, l: Link<Msg>) {
+        let new: Vec<_> = self.choices().into_iter().filter(|c| !self.asked.contains(c)).collect();
+        if new.is_empty() {
+            return;
+        }
+        self.asked.extend(new.clone());
+        l.work(move |l| {
+            for c in new {
+                let p = shots::wallpaper(&Source::parse(&c), (384, 216), Fit::Fill, &Play::default()).ok();
+                if !l.send(Msg::Thumb(c, p)) {
+                    return;
+                }
+            }
+            util::give_back();
+        });
+    }
+    fn save(&mut self) {
+        if self.dry {
+            return;
+        }
+        let path = Desktop::path(&util::data_dir());
+        // Widgets may have been moved on the desktop since; those places are newer than ours.
+        let now = Desktop::load(&path);
+        if now.widgets.len() == self.cfg.widgets.len() {
+            for (m, n) in self.cfg.widgets.iter_mut().zip(now.widgets) {
+                if m.kind == n.kind {
+                    (m.x, m.y, m.screen) = (n.x, n.y, n.screen);
+                }
+            }
+        }
+        let _ = self.cfg.save(&path);
+        self.sent = Instant::now();
+        if !host::tell(host::RELOAD) && self.cfg.on {
+            crate::start();
+        }
+    }
+    fn amount(&self, r: Rail) -> f32 {
+        let p = &self.cfg.play;
+        match r {
+            // In the middle nothing is changed; the ends are a quarter and four times.
+            Rail::Speed => p.speed.log2() / 4.0 + 0.5,
+            Rail::Brightness => p.brightness / 2.0 + 0.5,
+            Rail::Contrast => p.contrast / 2.0 + 0.5,
+            Rail::Saturation => p.saturation / 2.0 + 0.5,
+            Rail::Hue => p.hue / 2.0 + 0.5,
+            Rail::Size => self.cfg.widgets.get(self.picked).map_or(0.5, |w| (w.scale - 0.5) / 1.5),
+        }
+    }
+    fn slide(&mut self, r: Rail, x: f32) {
+        let Some(a) = self.rails.borrow().get(&r).copied() else { return };
+        let mut v = ((x - a.x) / a.w).clamp(0.0, 1.0);
+        if (v - 0.5).abs() < 0.03 && r != Rail::Size {
+            v = 0.5;
+        }
+        let p = &mut self.cfg.play;
+        match r {
+            Rail::Speed => p.speed = 2f32.powf((v - 0.5) * 4.0),
+            Rail::Brightness => p.brightness = v * 2.0 - 1.0,
+            Rail::Contrast => p.contrast = v * 2.0 - 1.0,
+            Rail::Saturation => p.saturation = v * 2.0 - 1.0,
+            Rail::Hue => p.hue = v * 2.0 - 1.0,
+            Rail::Size => {
+                if let Some(w) = self.cfg.widgets.get_mut(self.picked) {
+                    // In steps, so that two can be made the same size.
+                    w.scale = ((0.5 + v * 1.5) * 20.0).round() / 20.0;
+                }
+            }
+        }
+    }
+    /// The free part of the main screen, in units of the design.
+    fn room(&self) -> Rect {
+        let m = self.monitors.iter().find(|m| m.primary).or(self.monitors.first());
+        let (w, h) = m.map_or((1920.0, 1080.0), |m| (m.w as f32 / m.scale, m.h as f32 / m.scale));
+        rect(20.0, 20.0, w - 40.0, h - 116.0)
+    }
+
+    fn slider(&self, ui: &mut Ui<Act>, a: &mut Rect, name: &str, value: &str, r: Rail) {
+        let mut row = a.cut_top(20.0);
+        ui.right(value, row.cut_right(52.0), 12.0, 500, ui.c.dim);
+        ui.text(name, row, 12.5, 500, ui.c.text);
+        let whole = a.cut_top(22.0);
+        let rail = rect(whole.x + 8.0, whole.y, whole.w - 16.0, whole.h);
+        self.rails.borrow_mut().insert(r, rail);
+        let (v, bar) = (self.amount(r).clamp(0.0, 1.0), rail.center(rail.w + 6.0, 6.0));
+        ui.p.slant(bar, 0.5, 2.0, ui.c.track);
+        // From nothing: the left end, or the middle where both ways are possible.
+        let zero = if r == Rail::Size { 0.0 } else { 0.5 };
+        let (from, to) = (v.min(zero), v.max(zero));
+        if to - from > 0.005 {
+            ui.p.slant(rect(rail.x + from * rail.w - 1.0, bar.y, (to - from) * rail.w + 2.0, bar.h), 0.5, 2.0, ui.c.accent);
+        }
+        ui.p.slant(rect(rail.x + v * rail.w - 6.0, rail.cy() - 8.0, 12.0, 16.0), 0.3, 4.0, if ui.c.dark { ui.c.text } else { ui.c.accent });
+        ui.spot(whole, name, None, Act::Slide(r));
+        a.cut_top(4.0);
+    }
+    fn switch(&self, ui: &mut Ui<Act>, mut row: Rect, name: &str, on: bool, act: Act) {
+        ui.spot(row, name, None, act);
+        let b = row.cut_right(40.0).center(40.0, 20.0);
+        ui.p.slant(b, 0.3, 6.0, if on { ui.c.accent } else { ui.c.track });
+        let knob = rect(if on { b.right() - 21.0 } else { b.x + 5.0 }, b.y + 4.0, 16.0, 12.0);
+        ui.p.slant(knob, 0.3, 3.5, if on { ui.c.on_accent } else { ui.c.dim });
+        ui.text(name, row, 13.0, 500, ui.c.text);
+    }
+    /// A few words of which one holds, in as many lines as it takes.
+    fn pick(&self, ui: &mut Ui<Act>, a: &mut Rect, name: &str, options: &[(&str, Act, bool)]) {
+        ui.text(name, a.cut_top(20.0), 12.5, 500, ui.c.dim);
+        let (mut x, mut row) = (a.x, a.cut_top(28.0));
+        for (label, act, on) in options {
+            let w = ui.p.measure(label, 12.5, 600) + 24.0;
+            if x + w > row.right() && x > row.x {
+                row = a.cut_top(32.0).inset(0.0, 2.0);
+                x = row.x;
+            }
+            let r = rect(x, row.y, w.min(row.w), 28.0);
+            ui.p.slant(r, EASE, 8.0, if *on { ui.c.accent } else { ui.c.track });
+            ui.center(label, r, 12.5, 600, if *on { ui.c.on_accent } else { ui.c.text });
+            ui.spot(r, label, Some(8.0), act.clone());
+            x += w + 5.0;
+        }
+        a.cut_top(12.0);
+    }
+    fn side(&self, ui: &mut Ui<Act>, mut a: Rect) {
+        self.switch(ui, a.cut_top(30.0), tr("Living desktop"), self.cfg.on, Act::On);
+        a.cut_top(12.0);
+        if self.widgets {
+            self.switch(ui, a.cut_top(30.0), tr("Keep widgets in place"), self.cfg.locked, Act::Lock);
+            a.cut_top(14.0);
+            ui.text(tr("On the desktop"), a.cut_top(22.0), 12.5, 500, ui.c.dim);
+            let foot = a.cut_bottom(136.0);
+            if self.cfg.widgets.is_empty() {
+                ui.text(tr("Nothing here yet"), a.cut_top(30.0), 13.0, 400, ui.c.faint);
+                return;
+            }
+            ui.list("placed", rect(a.x - 8.0, a.y, a.w + 16.0, a.h), 34.0, self.cfg.widgets.len());
+            let mut a = foot;
+            a.cut_top(10.0);
+            if let Some(w) = self.cfg.widgets.get(self.picked) {
+                self.slider(ui, &mut a, tr("Size"), &skew_core::i18n::percent((w.scale * 100.0).round()), Rail::Size);
+                self.switch(ui, a.cut_top(30.0), tr("On a plate"), w.plate, Act::Plate);
+                ui.button(a.cut_bottom(32.0), None, tr("Remove"), skew_window::Kind::Normal, Act::Remove(self.picked));
+            }
+            return;
+        }
+        let fits = [(Fit::Fill, "Fill"), (Fit::Fit, "Fit"), (Fit::Stretch, "Stretch"), (Fit::Center, "Center")].map(|(f, n)| (tr(n), Act::Fit(f), self.cfg.fit == f));
+        self.pick(ui, &mut a, tr("Pictures and videos"), &fits);
+        let b = [(OnBattery::Pause, "Stand still"), (OnBattery::Less, "Fewer frames"), (OnBattery::Go, "Go on")].map(|(b, n)| (tr(n), Act::Battery(b), self.cfg.play.on_battery == b));
+        self.pick(ui, &mut a, tr("On battery"), &b);
+        let p = self.cfg.play;
+        let part = |v: f32| format!("{:+.0}", v * 100.0).replace("+0", "0").replace("-0", "0");
+        self.slider(ui, &mut a, tr("Speed"), &format!("{:.1}×", p.speed), Rail::Speed);
+        self.slider(ui, &mut a, tr("Brightness"), &part(p.brightness), Rail::Brightness);
+        self.slider(ui, &mut a, tr("Contrast"), &part(p.contrast), Rail::Contrast);
+        self.slider(ui, &mut a, tr("Saturation"), &part(p.saturation), Rail::Saturation);
+        self.slider(ui, &mut a, tr("Hue"), &part(p.hue), Rail::Hue);
+        if p != (Play { on_battery: p.on_battery, frames: p.frames, ..Play::default() }) {
+            a.cut_top(6.0);
+            ui.button(a.cut_top(30.0), None, tr("Back to normal"), skew_window::Kind::Normal, Act::Plain);
+        }
+    }
+    fn card(&self, ui: &mut Ui<Act>, r: Rect, label: &str, on: bool, act: Act, draw: impl FnOnce(&mut Ui<Act>, Rect)) {
+        let mut a = r;
+        let mut foot = a.cut_bottom(28.0);
+        if on {
+            ui.p.stroke(a.inset(-3.0, -3.0), 13.0, 2.0, ui.c.accent);
+            ui.p.slant(rect(foot.x + 2.0, foot.cy() - 6.0, 8.0, 13.0), EASE, 1.5, ui.c.accent);
+            foot.cut_left(16.0);
+        } else {
+            foot.cut_left(4.0);
+        }
+        draw(ui, a);
+        ui.text(label, foot, 12.5, if on { 600 } else { 500 }, if on { ui.c.text } else { ui.c.dim });
+        ui.spot(r, label, Some(11.0), act);
+    }
+    fn go(&mut self, x: f32) {
+        if let Some(r) = self.sliding {
+            self.slide(r, x);
+        }
+    }
+}
+
+/// How many cards lie next to each other in this width.
+const COLS: usize = 3;
+
+impl App for Studio {
+    type Act = Act;
+    type Msg = Msg;
+
+    fn title(&self) -> String {
+        tr("Wallpaper").into()
+    }
+    fn draw(&self, ui: &mut Ui<Act>) {
+        let mut a = ui.area();
+        let mut top = ui.top(a.cut_top(52.0));
+        top.cut_left(20.0);
+        for (n, w) in [("Wallpaper", false), ("Widgets", true)] {
+            let (n, on) = (tr(n), self.widgets == w);
+            let r = top.cut_left(ui.p.measure(n, 14.0, 600) + 32.0).inset(0.0, 10.0);
+            if on {
+                ui.p.slant(r, EASE, 9.0, ui.c.track);
+            }
+            ui.center(n, r, 14.0, 600, if on { ui.c.text } else { ui.c.dim });
+            ui.spot(r, n, Some(9.0), Act::Page(w));
+            top.cut_left(6.0);
+        }
+        let side = a.cut_right(SIDE + 40.0);
+        ui.p.fill(rect(side.x, side.y + 8.0, 1.0, side.h - 28.0), 0.0, ui.c.track);
+        self.side(ui, side.inset(22.0, 6.0));
+        a.cut_left(12.0);
+        a.cut_right(8.0);
+        let n = if self.widgets { Kind::ALL.len() } else { self.choices().len() + 1 };
+        ui.list(if self.widgets { "kinds" } else { "walls" }, a, CARD, n.div_ceil(COLS));
+    }
+    fn row(&self, list: skew_window::Id, i: usize, r: Rect, ui: &mut Ui<Act>) {
+        if list == "placed" {
+            let Some(w) = self.cfg.widgets.get(i) else { return };
+            let q = r.inset(2.0, 1.0);
+            if i == self.picked {
+                ui.p.slant(q, 0.2, 8.0, ui.c.track);
+            }
+            ui.text(tr(w.kind.name()), q.inset(16.0, 0.0), 13.0, if i == self.picked { 600 } else { 500 }, ui.c.text);
+            ui.spot(q, tr(w.kind.name()), Some(8.0), Act::Pick(i));
+            return;
+        }
+        let cells = r.inset(8.0, 0.0).columns(COLS, 16.0);
+        let choices = if list == "walls" { self.choices() } else { vec![] };
+        for (n, mut c) in cells.into_iter().enumerate().map(|(n, c)| (i * COLS + n, c)) {
+            c.cut_top(5.0);
+            c.cut_bottom(3.0);
+            if list == "kinds" {
+                let Some(k) = Kind::ALL.get(n) else { break };
+                let on = self.cfg.widgets.iter().any(|w| w.kind == *k);
+                self.card(ui, c, tr(k.name()), on, Act::Put(*k), |ui, a| {
+                    // Always dark behind them, because that is how they are drawn here.
+                    ui.p.fill_gradient(a, 11.0, &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
+                    if let Some(b) = self.cards.get(k) {
+                        ui.p.image_fit(b, a.inset(12.0, 9.0), 1.0);
+                    }
+                });
+                continue;
+            }
+            let Some(w) = choices.get(n) else {
+                if n == choices.len() {
+                    self.card(ui, c, tr("Add a file"), false, Act::Add, |ui, a| {
+                        ui.p.fill(a, 11.0, ui.c.track);
+                        ui.p.icon('\u{E710}', a, 20.0, ui.c.text);
+                    });
+                }
+                break;
+            };
+            let on = self.cfg.on && (self.cfg.wallpaper == *w && self.cfg.screens.is_empty() || self.cfg.screens.values().any(|v| v == w));
+            self.card(ui, c, &shots::name(w), on, Act::Choose(w.clone()), |ui, a| {
+                ui.p.fill(a, 11.0, ui.c.track);
+                match self.thumbs.get(w) {
+                    Some(Some(b)) => ui.p.image(b, a, 11.0, 1.0),
+                    Some(None) => ui.p.icon('\u{E783}', a, 20.0, ui.c.faint),
+                    None => {}
+                }
+                if let Source::Video(_) | Source::Gif(_) = Source::parse(w) {
+                    ui.p.icon('\u{E768}', rect(a.right() - 26.0, a.bottom() - 26.0, 20.0, 20.0), 12.0, skew_core::color::Color::WHITE);
+                }
+            });
+        }
+    }
+    fn act(&mut self, act: Act, how: How, cx: &mut Cx<Self>) {
+        match act {
+            Act::Page(w) => {
+                self.widgets = w;
+                if w && self.cards.is_empty() {
+                    cx.link().work(|l| {
+                        if let Ok(v) = shots::cards(0.75) {
+                            l.send(Msg::Cards(v));
+                        }
+                    });
+                }
+                return;
+            }
+            Act::Choose(w) if how.button == Button::Right => {
+                let mut items = vec![];
+                if self.monitors.len() > 1 {
+                    for (i, m) in self.monitors.iter().enumerate() {
+                        items.push(Item::new('\u{E7F4}', &format!("{} {}", tr("Screen"), i + 1), Act::ChooseOn(w.clone(), m.name.clone())));
+                    }
+                }
+                if self.cfg.library.contains(&w) {
+                    if !items.is_empty() {
+                        items.push(Item::Line);
+                    }
+                    items.push(Item::new('\u{E74D}', tr("Remove from this list"), Act::Forget(w)));
+                }
+                if !items.is_empty() {
+                    cx.menu(how.at, items);
+                }
+                return;
+            }
+            Act::Choose(w) => self.cfg.choose(&w, None),
+            Act::ChooseOn(w, s) => self.cfg.choose(&w, Some(&s)),
+            Act::Forget(w) => self.cfg.library.retain(|l| *l != w),
+            Act::Add => {
+                let owner = cx.window();
+                cx.link().work(move |l| {
+                    let v = files(owner);
+                    if !v.is_empty() {
+                        l.send(Msg::Added(v));
+                    }
+                });
+                return;
+            }
+            Act::On => self.cfg.on = !self.cfg.on,
+            Act::Fit(f) => self.cfg.fit = f,
+            Act::Battery(b) => self.cfg.play.on_battery = b,
+            // The mouse does that while it is held.
+            Act::Slide(r) => self.slide(r, how.at.0),
+            Act::Plain => self.cfg.play = Play { on_battery: self.cfg.play.on_battery, frames: self.cfg.play.frames, ..Play::default() },
+            Act::Put(k) => {
+                let w = self.cfg.free(k, self.room());
+                self.cfg.widgets.push(w);
+                self.cfg.on = true;
+                self.picked = self.cfg.widgets.len() - 1;
+                cx.see("placed", self.picked);
+            }
+            Act::Pick(i) => {
+                self.picked = i;
+                return;
+            }
+            Act::Remove(i) => {
+                if i < self.cfg.widgets.len() {
+                    self.cfg.widgets.remove(i);
+                }
+                self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
+            }
+            Act::Plate => {
+                if let Some(w) = self.cfg.widgets.get_mut(self.picked) {
+                    w.plate = !w.plate;
+                }
+            }
+            Act::Lock => self.cfg.locked = !self.cfg.locked,
+        }
+        self.save();
+    }
+    fn drag(&mut self, d: Drag<Act>, _: &mut Cx<Self>) {
+        match d.phase {
+            Phase::Begin => {
+                self.sliding = match d.act {
+                    Some(Act::Slide(r)) => Some(r),
+                    _ => None,
+                };
+                self.go(d.at.0);
+            }
+            Phase::Move => {
+                self.go(d.at.0);
+                // A photo has to be worked out again as a whole, so that waits for the end.
+                if self.sliding.is_some() && self.sent.elapsed() > FOLLOW && Source::parse(&self.cfg.wallpaper).moves() {
+                    self.save();
+                }
+            }
+            Phase::End(_) => {
+                self.go(d.at.0);
+                if self.sliding.take().is_some() {
+                    self.save();
+                }
+            }
+        }
+    }
+    fn key(&mut self, k: Key, cx: &mut Cx<Self>) -> bool {
+        match k.code {
+            0x2E if self.widgets => self.act(Act::Remove(self.picked), How::default(), cx),
+            _ => return false,
+        }
+        true
+    }
+    fn message(&mut self, m: Msg, cx: &mut Cx<Self>) {
+        match m {
+            Msg::Thumb(w, p) => {
+                self.thumbs.insert(w, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
+                cx.only_rows("walls");
+            }
+            Msg::Cards(v) => {
+                self.cards = v.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
+                cx.only_rows("kinds");
+            }
+            Msg::Added(v) => self.add(v, cx),
+            Msg::Front => {
+                util::foreground(hwnd(cx.window()));
+                cx.still();
+            }
+        }
+    }
+    fn active(&mut self, on: bool, cx: &mut Cx<Self>) {
+        // Widgets are moved on the desktop itself.
+        if on && !self.dry {
+            self.cfg = Desktop::load(&Desktop::path(&util::data_dir()));
+            self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
+            self.monitors = util::monitors();
+            self.look(cx.link());
+        }
+    }
+    fn dropped(&mut self, files: Vec<String>, _: Option<Act>, cx: &mut Cx<Self>) {
+        self.add(files, cx);
+    }
+}
+impl Studio {
+    fn add(&mut self, files: Vec<String>, cx: &mut Cx<Self>) {
+        let good: Vec<_> = files.into_iter().filter(|f| Source::parse(f) != Source::Windows).collect();
+        if good.is_empty() {
+            return;
+        }
+        for f in good.iter().rev() {
+            self.cfg.choose(f, None);
+        }
+        self.look(cx.link());
+        self.save();
+    }
+}
+
+/// Let somebody choose files. Blocks.
+fn files(owner: isize) -> Vec<String> {
+    let ask = || -> Result<Vec<String>> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
+            let name = HSTRING::from(tr("Pictures and videos"));
+            let ends: Vec<_> = VIDEOS.iter().chain(&PICTURES).chain(&["gif"]).map(|e| format!("*.{e}")).collect();
+            let ends = HSTRING::from(ends.join(";"));
+            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(ends.as_ptr()) }])?;
+            d.SetOptions(FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+            d.Show(Some(hwnd(owner)))?;
+            let all = d.GetResults()?;
+            (0..all.GetCount()?).map(|i| all.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH).map(util::take)).collect()
+        }
+    };
+    ask().unwrap_or_default()
+}
+
+/// `skew --wallpaper`, on the page for widgets with `widgets`.
+pub fn open(args: &[String]) -> Result<()> {
+    let widgets = args.first().is_some_and(|a| a == "widgets");
+    unsafe {
+        let front = CreateEventW(None, false, false, w!("Local\\SkewWallpaper-Show"))?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            return SetEvent(front);
+        }
+        let front = front.0 as isize;
+        run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 520.0) }, move |l| {
+            let mut s = Studio::new(Desktop::load(&Desktop::path(&util::data_dir())), widgets, false);
+            s.look(l.clone());
+            if widgets {
+                l.work(|l| {
+                    if let Ok(v) = shots::cards(0.75) {
+                        l.send(Msg::Cards(v));
+                    }
+                });
+            }
+            l.work(move |l| while WaitForSingleObject(HANDLE(front as _), INFINITE) == WAIT_OBJECT_0 && l.send(Msg::Front) {});
+            s
+        })
+    }
+}
+/// How that window looks, without one.
+pub fn picture(widgets: bool, dark: bool) -> Result<Pixels> {
+    let mut s = Studio::new(shots::full("folds"), widgets, true);
+    if widgets {
+        s.cards = shots::cards(1.0)?.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
+    }
+    for c in s.choices() {
+        let of = c.clone();
+        let p = shots::apart(move || shots::wallpaper(&Source::parse(&of), (512, 288), Fit::Fill, &Play::default())).ok();
+        s.thumbs.insert(c, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
+    }
+    s.picked = 1;
+    s.cfg.play.saturation = 0.2;
+    snapshot(&s, SIZE, 2.0, dark, 0.0)
+}
