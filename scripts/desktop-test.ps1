@@ -2,7 +2,8 @@
 # the Windows taskbar always comes back, and uninstalling leaves nothing behind.
 # It hides the taskbar of whoever runs it, so it is meant for a build machine.
 #   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
-param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test")
+# -Part runs only that part: basics, kill or install.
+param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test", [string]$Part = "")
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -37,7 +38,12 @@ public static class Desk {
 
 $failed = @()
 $report = [ordered]@{}
-function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
+$clock = [Diagnostics.Stopwatch]::StartNew()
+function Say($t) {
+  $t = "{0,4:n0} s  {1}" -f $clock.Elapsed.TotalSeconds, $t
+  Write-Host $t
+  Add-Content "$Out\report.txt" $t
+}
 function Check($name, $ok) {
   Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name)
   if (-not $ok) { $script:failed += $name }
@@ -65,10 +71,21 @@ function Shot($name) {
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
 function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
+# Run it with these options and wait for it to end, but never for ever.
+function Run($options, $file = $Exe) {
+  $p = Start-Process $file $options -PassThru
+  if (-not $p.WaitForExit(20000)) {
+    $script:stuck++
+    Shot "stuck-$stuck"
+    Check "$options ends within 20 s" $false
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  }
+}
+$stuck = 0
 function Clean {
-  & $Exe --quit | Out-Null
+  Run "--quit"
   Get-Process skew -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Process $Exe --restore -Wait
+  Run "--restore"
   if ($null -eq (Until "seen" 10)) { Say "the taskbar did not come back while cleaning up" }
 }
 
@@ -88,7 +105,8 @@ Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
 Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
 
-Say "`n--try changes nothing"
+if ($Part -in "", "basics") {
+Say "--try changes nothing"
 Start-Process $Exe --try
 Start-Sleep 6
 Shot "1-try"
@@ -96,7 +114,7 @@ Check "it runs" ($null -ne (Main))
 Check "the taskbar stays" ((Taskbar) -eq "seen")
 Clean
 
-Say "`nReplacing the taskbar"
+Say "Replacing the taskbar"
 Start-Process $Exe
 $ms = Until "hidden" 20
 Check "the taskbar is hidden" ($null -ne $ms)
@@ -114,8 +132,8 @@ if ($m) {
   Say ("      processor at rest {0:n2} % of one core" -f (($p.TotalProcessorTime.TotalMilliseconds - $a) / 200))
 }
 
-Say "`nA normal end"
-& $Exe --quit | Out-Null
+Say "A normal end"
+Run "--quit"
 $ms = Until "seen" 15
 Check "the taskbar is back after --quit" ($null -ne $ms)
 Say "      after $ms ms"
@@ -123,7 +141,9 @@ Start-Sleep 3
 Check "no process is left" ((Copies).Count -eq 0)
 Clean
 
-Say "`nKilled at any moment"
+}
+if ($Part -in "", "kill") {
+Say "Killed at any moment"
 foreach ($wait in 0, 50, 100, 200, 300, 400, 600, 800, 1200, 2000, 4000) {
   $p = Start-Process $Exe -PassThru
   Start-Sleep -Milliseconds $wait
@@ -138,18 +158,20 @@ foreach ($wait in 0, 50, 100, 200, 300, 400, 600, 800, 1200, 2000, 4000) {
   Clean
 }
 
-Say "`nBoth processes killed"
+Say "Both processes killed"
 Start-Process $Exe
 if ($null -eq (Until "hidden" 20)) { Check "the taskbar is hidden" $false }
 Start-Sleep 3
 Copies | Sort-Object { $_.CommandLine -notmatch "--watch" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
 Say "      taskbar now: $(Taskbar)"
-Start-Process $Exe --restore -Wait
+Run "--restore"
 Check "--restore brings it back" ($null -ne (Until "seen" 10))
 Clean
 
-Say "`nExplorer restarts"
+}
+if ($Part -in "", "basics") {
+Say "Explorer restarts"
 Start-Process $Exe
 Until "hidden" 20 | Out-Null
 Start-Sleep 3
@@ -165,7 +187,9 @@ if ($m) { Stop-Process -Id $m.ProcessId -Force }
 Check "and comes back when Skew is killed" ($null -ne (Until "seen" 20))
 Clean
 
-Say "`nInstalling and removing"
+}
+if ($Part -in "", "install") {
+Say "Installing and removing"
 Remove-Item Env:SKEW_HOME
 $traces = {
   @("$env:LOCALAPPDATA\Skew", "$env:LOCALAPPDATA\Programs\Skew", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Skew.lnk",
@@ -175,17 +199,18 @@ $traces = {
   }
 }
 Check "nothing is there before" (@(& $traces).Count -eq 0)
-Start-Process $Exe --install -Wait
+Run "--install"
 Start-Sleep 6
 Shot "4-first-start"
 Check "installed" (Test-Path "$env:LOCALAPPDATA\Programs\Skew\skew.exe")
-Start-Process "$env:LOCALAPPDATA\Programs\Skew\skew.exe" "--uninstall --quiet --purge" -Wait
+Run "--uninstall --quiet --purge" "$env:LOCALAPPDATA\Programs\Skew\skew.exe"
 Start-Sleep 8
 $left = @(& $traces)
 Check "removed without a trace $left" ($left.Count -eq 0)
 Check "the taskbar is there" ((Taskbar) -eq "seen")
 Check "no process is left" ((Copies).Count -eq 0)
 Shot "5-after"
+}
 
-Say "`n$($failed.Count) failed"
+Say "$($failed.Count) failed"
 exit [int]($failed.Count -gt 0)
