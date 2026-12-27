@@ -101,7 +101,7 @@ function Changed($a, $b) {
   $n / $all
 }
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
-function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch)" } | Select-Object -First 1 }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
@@ -195,6 +195,21 @@ if ($m) {
   Say ("      processor at rest {0:n2} % of one core" -f (($p.TotalProcessorTime.TotalMilliseconds - $a) / 200))
 }
 
+Say "Its own task manager"
+$tasks = { Copies | Where-Object { $_.CommandLine -match "--tasks" } | Select-Object -First 1 }
+$t = [Diagnostics.Stopwatch]::StartNew()
+[Windows.Forms.SendKeys]::SendWait("^+{ESC}")
+while (-not ((& $tasks) -and [Desk]::Windows((& $tasks).ProcessId)) -and $t.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
+Check "Ctrl+Shift+Esc opens it" ($null -ne (& $tasks) -and [Desk]::Windows((& $tasks).ProcessId) -gt 0)
+Say "      after $($t.ElapsedMilliseconds) ms, with the time it takes to look"
+Start-Sleep 3
+Check "the one of Windows stays away" ($null -eq (Get-Process Taskmgr -ErrorAction SilentlyContinue))
+Say "      in front: $([Desk]::Front())"
+Shot "8-tasks"
+[Windows.Forms.SendKeys]::SendWait("^+{ESC}")
+Start-Sleep 2
+Check "a second press brings no second one" (@(Copies | Where-Object { $_.CommandLine -match "--tasks" }).Count -eq 1)
+Check "Skew is still there" ($null -ne (Main))
 Clean
 Say "How fast it is and what it costs"
 $p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru

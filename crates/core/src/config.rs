@@ -159,6 +159,8 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// Ctrl+Shift+Esc opens our task manager.
+    pub tasks_key: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -331,6 +333,7 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            tasks_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,

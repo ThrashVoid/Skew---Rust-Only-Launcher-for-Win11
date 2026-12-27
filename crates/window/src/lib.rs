@@ -7,7 +7,7 @@ mod host;
 mod ui;
 mod uia;
 
-pub use host::{run, snapshot, Cx, Link};
+pub use host::{close_all, run, snapshot, Cx, Link};
 pub use ui::{Kind, Spot, Ui, EASE, LEAN};
 
 use std::fmt::Debug;

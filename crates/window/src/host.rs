@@ -1429,6 +1429,15 @@ fn ready() -> Result<windows::System::DispatcherQueueController> {
     }
 }
 
+/// Ask every window of ours to close, in whichever process it is.
+pub fn close_all() {
+    let mut last = None;
+    while let Ok(h) = unsafe { FindWindowExW(None, last, CLASS, None) } {
+        let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        last = Some(h);
+    }
+}
+
 /// Show the window and stay until it is closed. `make` gets the way for threads to reach it, and must not take long:
 /// the window appears as soon as it returns, and what takes time arrives later as a message.
 pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<()> {

@@ -1052,6 +1052,8 @@ impl App {
             }
         };
         match k {
+            // Opened by the hook already, which does not wait for us.
+            Key::Tasks => self.close(false),
             Key::Win => toggle(self, What::Start, true),
             Key::Search => toggle(self, What::Start, false),
             Key::Clips => toggle(self, What::Clips, false),

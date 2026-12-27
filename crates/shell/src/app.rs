@@ -1346,8 +1346,18 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips) {
-            keys::start(self.link.post(Msg::Key));
+        // Also in a game: a game that hangs is what the task manager is for.
+        let tasks = !self.run.trial && g.tasks_key;
+        keys::TASKS.store(tasks, Relaxed);
+        if win_only || alt_tab || tasks || on && (g.win_key || g.media_keys || clips) {
+            let post = self.link.post(Msg::Key);
+            keys::start(std::sync::Arc::new(move |k| {
+                // From here, because it has to work when everything else hangs, Skew included.
+                if k == keys::Key::Tasks {
+                    skew_tasks::open();
+                }
+                post(k)
+            }));
         } else {
             keys::stop();
         }
@@ -2163,7 +2173,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.tasks_key, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();

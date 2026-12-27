@@ -155,6 +155,8 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
+    /// Our task manager.
+    Tasks,
     App(String),
     Windows(String),
     Launch(String),
