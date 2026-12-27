@@ -187,6 +187,20 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
 }
 
 impl Sheets {
+    /// What there is behind the icons, from the front, for the report.
+    pub fn order(&self) -> String {
+        let mut s = String::new();
+        unsafe {
+            let mut at = GetParent(hwnd(self.base)).and_then(|p| GetWindow(p, GW_CHILD)).ok();
+            while let Some(h) = at {
+                let name = [(self.cover, "cover"), (self.live, "live"), (self.base, "base")].iter().find(|n| n.0 == id(h)).map_or_else(|| class(h), |n| n.1.into());
+                let hidden = GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 == 0;
+                s += &format!("{name}{} ", if hidden { " (hidden)" } else { "" });
+                at = GetWindow(h, GW_HWNDNEXT).ok();
+            }
+        }
+        s
+    }
     /// Windows has laid its own wallpaper over them: put them right behind the icons again, as they are.
     /// Nobody waits for that, as Explorer may be busy. `false` where they are gone.
     pub fn mend(&self) -> bool {
@@ -214,7 +228,8 @@ impl Sheets {
                     return false;
                 }
                 seen += (id(h) == self.cover || id(h) == self.base) as u32;
-                if seen < 2 && class(h) == "WorkerW" {
+                // One that is hidden lies over nothing.
+                if seen < 2 && class(h) == "WorkerW" && GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 != 0 {
                     return false;
                 }
                 at = GetWindow(h, GW_HWNDNEXT).ok();

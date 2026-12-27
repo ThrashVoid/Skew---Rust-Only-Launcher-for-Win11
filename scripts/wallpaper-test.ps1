@@ -266,11 +266,13 @@ Get-Process explorer | Stop-Process -Force
 Start-Sleep 3
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
 $null = Until { [Sys]::Icons() } 60
-$ms = Until { (Ask).stands } 40
+$ms = Until { $script:last = Ask; $last.stands } 40
+if ($null -eq $ms) { Say $last.text }
 Check "it is back $ms ms after the new one has its icons, at most $($limits.again * $slow)" ($null -ne $ms -and $ms -le $limits.again * $slow)
 if ([Sys]::Bury()) {
   $was = (Ask).stands
-  $n = 0; $ms = Until { $script:n++; (Ask).stands } 20
+  $n = 0; $ms = Until { $script:n++; $script:last = Ask; $last.stands } 20
+  if ($null -eq $ms) { Say $last.text }
   Check "when Explorer puts its own wallpaper in front, ours is back after $ms ms" ($null -ne $ms -and $ms -le 5000)
   Say "      it was behind it: $($was -eq $false), asked $n times"
 }

@@ -1248,6 +1248,9 @@ impl Host {
         for (i, m) in self.monitors.iter().enumerate() {
             s += &format!("screen {} {}x{} at {},{} scale {} seen {:.2}\n", m.name, m.w, m.h, m.x, m.y, m.scale, self.seen.get(i).unwrap_or(&-1.0));
         }
+        for t in &self.sheets {
+            s += &format!("order {}\n", t.order());
+        }
         for (h, r) in covers() {
             s += &format!("window {} {:.0}x{:.0} at {:.0},{:.0}\n", class(h), r.w, r.h, r.x, r.y);
         }
