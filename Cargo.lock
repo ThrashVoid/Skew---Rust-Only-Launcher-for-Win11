@@ -136,6 +136,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-debloat"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-platform",
+ "skew-window",
+ "windows",
+]
+
+[[package]]
 name = "skew-motion"
 version = "0.1.0"
 
