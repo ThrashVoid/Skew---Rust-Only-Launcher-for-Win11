@@ -84,14 +84,11 @@ pub fn came_from(file: &Path, url: &str) -> Result<()> {
 /// `Ok(false)`: somebody has thought better of it.
 pub fn install(file: &Path) -> Result<bool> {
     let path = HSTRING::from(file.as_os_str());
-    let msi = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("msi"));
-    let (program, args) = if msi { (h!("msiexec.exe").clone(), HSTRING::from(format!("/i \"{}\"", file.display()))) } else { (path, HSTRING::new()) };
     let mut i = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
         lpVerb: w!("open"),
-        lpFile: PCWSTR(program.as_ptr()),
-        lpParameters: PCWSTR(args.as_ptr()),
+        lpFile: PCWSTR(path.as_ptr()),
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };

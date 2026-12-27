@@ -1,4 +1,5 @@
 //! Everything the interface can show, and everything it can ask for.
+use crate::market::Market;
 use skew_compose::Bitmap;
 use skew_core::agents::{Agent, Phase};
 use skew_core::color::{Color, Palette};
@@ -7,6 +8,7 @@ use skew_core::date::{minutes, Date};
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Town, Weather};
 use skew_core::ics::Event;
+use skew_core::market::Group;
 use skew_core::release::{Release, Version};
 use skew_core::stash::{Sort, Stash};
 use skew_core::store::{OwnEvent, ScreenTime, Todo};
@@ -33,6 +35,8 @@ pub enum What {
     Shot,
     /// A new version, and what is new in it.
     Update,
+    /// Apps from elsewhere.
+    Market,
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -116,6 +120,8 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The search in the store.
+    Market,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -232,6 +238,12 @@ pub enum Act {
     /// Ask for a new version now.
     LookForUpdate,
     Update,
+    /// Which apps the store shows.
+    Shelf(Option<Group>),
+    /// Look closer at one of them, or go back to all.
+    Closer(Option<&'static str>),
+    /// Fetch it and start its installer.
+    Get(&'static str),
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -414,6 +426,7 @@ pub struct State {
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
+    pub market: Market,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -500,6 +513,7 @@ impl State {
             found: Default::default(),
             github: vec![],
             update: Update::default(),
+            market: Market::default(),
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],

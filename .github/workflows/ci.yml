@@ -48,10 +48,17 @@ jobs:
       - name: Draw every view
         run: |
           mkdir views | Out-Null
-          foreach ($v in "bar","home","start","search","quick","settings-general","settings-look","settings-bar","settings-about","welcome0","welcome1","welcome2","welcome3") {
+          foreach ($v in "bar","home","start","search","market","market-app","market-busy","quick","settings-general","settings-look","settings-bar","settings-about","welcome0","welcome1","welcome2","welcome3") {
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
           exit 0
+      - name: TEMPORARY pictures in the log
+        shell: pwsh
+        run: |
+          foreach ($v in "market","market-app","market-busy","start") { .\target\release\skew.exe --render $v "t.png" dark scale=1 2>&1 | Write-Host; "IMG $v"; $b=[Convert]::ToBase64String([IO.File]::ReadAllBytes("t.png")); for($i=0;$i -lt $b.Length;$i+=8000){ "B64 $v " + $b.Substring($i,[Math]::Min(8000,$b.Length-$i)) } }
+          .\target\release\skew.exe --render market-app t.png light de scale=1 2>&1 | Write-Host; $b=[Convert]::ToBase64String([IO.File]::ReadAllBytes("t.png")); for($i=0;$i -lt $b.Length;$i+=8000){ "B64 light " + $b.Substring($i,[Math]::Min(8000,$b.Length-$i)) }
+          exit 0
+      - run: cargo test --locked -p skew-shell only_the_file -- --ignored
       - uses: actions/upload-artifact@v4
         with:
           name: views

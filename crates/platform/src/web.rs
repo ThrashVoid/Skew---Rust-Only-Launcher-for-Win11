@@ -37,6 +37,17 @@ fn status(code: u32) -> HRESULT {
 
 /// Not more than about `limit` bytes. `so_far` hears how many there are.
 pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    let mut out = vec![];
+    stream(url, |b| {
+        out.extend_from_slice(b);
+        so_far(out.len());
+        Ok(out.len() <= limit)
+    })?;
+    Ok(out)
+}
+
+/// Hand on a document piece by piece, for as long as `take` wants more.
+pub fn stream(url: &str, mut take: impl FnMut(&[u8]) -> Result<bool>) -> Result<()> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -66,18 +77,15 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         if code != 200 {
             return Err(Error::new(status(code), format!("HTTP {code}")));
         }
-        let mut out = vec![];
         let mut b = [0u8; 16384];
         loop {
             let mut n = 0;
             WinHttpReadData(r.0, b.as_mut_ptr() as _, b.len() as u32, &mut n)?;
-            if n == 0 || out.len() > limit {
+            if n == 0 || !take(&b[..n as usize])? {
                 break;
             }
-            out.extend_from_slice(&b[..n as usize]);
-            so_far(out.len());
         }
-        Ok(out)
+        Ok(())
     }
 }
 

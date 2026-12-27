@@ -13,7 +13,7 @@ const APPS: &str = include_str!("market/apps.toml");
 const PINS: &str = include_str!("market/pins.json");
 /// Where newer pins come from.
 pub const NEWER: &str = "https://raw.githubusercontent.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/main/crates/core/src/market/pins.json";
-/// No installer has a reason to be bigger than this. It is held in memory until its sum is known.
+/// No installer has a reason to be bigger than this.
 pub const LARGEST: u64 = 512 << 20;
 /// A release is left alone for a week. What is wrong with one, by accident or on purpose, is mostly found in the first days.
 pub const REST: i64 = 7 * 86400;

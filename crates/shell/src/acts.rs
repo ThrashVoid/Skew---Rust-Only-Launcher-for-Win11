@@ -411,6 +411,9 @@ impl App {
                     crate::update::fetch(&self.link, r, self.run.trial);
                 }
             }
+            Act::Shelf(g) => self.shelf(g),
+            Act::Closer(a) => self.look_closer(a),
+            Act::Get(a) => self.get(a),
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);
@@ -537,6 +540,12 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
+            Field::Market => {
+                let first = self.st.market.shown(&self.st).first().map(|a| a.id.as_str());
+                if first.is_some() {
+                    self.look_closer(first);
+                }
+            }
             Field::Search | Field::Filter | Field::Clips => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();

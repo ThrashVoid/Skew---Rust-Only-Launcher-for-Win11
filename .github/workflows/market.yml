@@ -64,6 +64,7 @@ jobs:
           pattern: part-*
           merge-multiple: true
       - run: .\skew-market.exe join pins.json part-1.json part-2.json part-3.json part-4.json part-5.json part-6.json
+      - run: Get-Content pins.json
       - uses: actions/upload-artifact@v4
         with:
           name: pins
@@ -85,3 +86,28 @@ jobs:
           pattern: "{tool,pins}"
           merge-multiple: true
       - run: .\skew-market.exe try ${{ matrix.part }}/6 pins.json
+
+  # The only job that may change something, and it runs nothing that was downloaded. A person merges what it proposes.
+  propose:
+    needs: [join, try]
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pins
+          path: crates/core/src/market
+      - run: |
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c market-pins
+          git commit -am "Offer the newest checked versions in the store"
+          git push --force origin market-pins
+          gh pr view market-pins --json state -q .state 2>/dev/null | grep -q OPEN || gh pr create --head market-pins --title "Offer the newest checked versions in the store" --body "Made by the market workflow. Every file was fetched, checked and installed once on a throwaway computer." || echo "::warning::GitHub does not let workflows open pull requests here. The branch market-pins is ready."
