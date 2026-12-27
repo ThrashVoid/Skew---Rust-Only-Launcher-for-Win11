@@ -91,10 +91,14 @@ Check "a second one brings back the first and ends" ($q.WaitForExit(8000) -and [
 Say "Finding and ending with the keys"
 $ping = Start-Process ping "-n 90 127.0.0.1" -WindowStyle Hidden -PassThru
 Start-Sleep 2
-[Windows.Forms.SendKeys]::SendWait("^f"); [Windows.Forms.SendKeys]::SendWait("ping"); Start-Sleep 1
+# Whatever came up in the meantime would get the keys.
+Calm
+if ([Win]::Front() -ne $p.Id) { $null = (Start-Process $Exe -PassThru).WaitForExit(8000) }
+[Windows.Forms.SendKeys]::SendWait("^f"); [Windows.Forms.SendKeys]::SendWait("ping.exe"); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait("{DOWN}"); Start-Sleep -Milliseconds 500; Shot "8-tasks-found"
 [Windows.Forms.SendKeys]::SendWait("{DEL}")
 Check "it ends what was chosen" ($ping.WaitForExit(4000))
+if (-not $ping.HasExited) { Say "      in front: $((Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName)"; Shot "8-tasks-not-ended" }
 Clean
 
 Say "The numbers"
