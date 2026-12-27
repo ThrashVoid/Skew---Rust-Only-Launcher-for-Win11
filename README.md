@@ -65,6 +65,18 @@ Every change is measured on a real desktop, and fails when it goes past one of t
 
 These machines have no graphics card, so a normal computer is faster. `skew.exe --measure` tells you about yours.
 
+## What it changes in Windows can be taken back
+
+The debloat tools turn off ads, suggestions, data collection and more. Nothing is switched on by itself, and before you agree you see every value,
+as it is and as it will be.
+
+- What was there is written down, and on the disk, **before** anything is changed. Undo puts back exactly that, also after a crash or a restart.
+- What somebody else has changed since is left alone.
+- Windows Update, Defender, the firewall and everything else that keeps a computer safe are never touched. A test looks for them.
+- Removing apps cannot be undone. It has a page of its own, says so, and asks again.
+
+[`scripts/debloat-test.ps1`](scripts/debloat-test.ps1) does and undoes all of it on a real Windows, and ends the program halfway many times.
+
 ## Building
 
 [Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed: `cargo build --release`. You do not need either to get
@@ -79,6 +91,7 @@ a build: every run of the [ci workflow](../../actions/workflows/ci.yml) has a `s
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
 | [`crates/window`](crates/window) | the window of the bigger parts: glass, lists of any length, fields, menus |
 | [`crates/tasks`](crates/tasks) | the task manager |
+| [`crates/debloat`](crates/debloat) | turning off what is annoying in Windows, removing apps, and taking it back |
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why.
@@ -88,6 +101,9 @@ a build: every run of the [ci workflow](../../actions/workflows/ci.yml) has a `s
 Skew started from [Smooth](https://github.com/fursonek/smooth) 0.6.0 by the Smooth contributors, whose bar, Start, pill and rescue guard it
 builds on. Skew is a modified version: its files have been changed since 27 December 2026, and [CHANGELOG.md](CHANGELOG.md) and the commit
 history say how. It is a separate project that Smooth's makers have no part in, and its mistakes are its own.
+
+Which values the debloat tools change was learned from [Win11Debloat](https://github.com/Raphire/Win11Debloat) by Raphire (MIT) and the documentation of
+Microsoft.
 
 Free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used under MIT or Apache 2.0, as in Smooth.
 Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Windows is a trademark of Microsoft, which has nothing to do with this project.
