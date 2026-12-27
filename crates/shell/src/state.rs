@@ -1,4 +1,5 @@
 //! Everything the interface can show, and everything it can ask for.
+use crate::market::Market;
 use skew_compose::Bitmap;
 use skew_core::agents::{Agent, Phase};
 use skew_core::color::{Color, Palette};
@@ -7,6 +8,7 @@ use skew_core::date::{minutes, Date};
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Town, Weather};
 use skew_core::ics::Event;
+use skew_core::market::Group;
 use skew_core::release::{Release, Version};
 use skew_core::stash::{Sort, Stash};
 use skew_core::store::{OwnEvent, ScreenTime, Todo};
@@ -33,6 +35,8 @@ pub enum What {
     Shot,
     /// A new version, and what is new in it.
     Update,
+    /// Apps from elsewhere.
+    Market,
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -84,13 +88,15 @@ pub enum Page {
     Search,
     Alerts,
     Keys,
+    /// Only where there is a battery or a touchpad.
+    Laptop,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -118,6 +124,8 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The search in the store.
+    Market,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -257,6 +265,14 @@ pub enum Act {
     /// Ask for a new version now.
     LookForUpdate,
     Update,
+    /// Which apps the store shows.
+    Shelf(Option<Group>),
+    /// Look closer at one of them, or go back to all.
+    Closer(Option<&'static str>),
+    /// Show this screenshot of it, and whether it takes all the room.
+    Shot(usize, bool),
+    /// Fetch it and start its installer.
+    Get(&'static str),
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -409,6 +425,9 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    pub touchpad: bool,
+    /// What laptop mode does right now. Worked out from the settings and the power source, never saved.
+    pub laptop: skew_core::laptop::Now,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -440,6 +459,7 @@ pub struct State {
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
+    pub market: Market,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -501,6 +521,8 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            touchpad: false,
+            laptop: Default::default(),
             screens: vec![],
             mode: None,
             plans: vec![],
@@ -527,6 +549,7 @@ impl State {
             found: Default::default(),
             github: vec![],
             update: Update::default(),
+            market: Market::default(),
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],

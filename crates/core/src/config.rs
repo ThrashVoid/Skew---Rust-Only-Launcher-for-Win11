@@ -55,6 +55,18 @@ choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
+choice!(
+    /// When laptop mode is on. Without a battery it never is.
+    When { OnBattery, Always, Never }
+);
+choice!(
+    /// What is held for gestures on the touchpad.
+    HoldKey { CapsLock, RightCtrl, RightAlt }
+);
+choice!(
+    /// How far a finger has to go.
+    Reach { Normal, Short, Long }
+);
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -142,6 +154,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub laptop: Laptop,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -328,6 +341,25 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Seat>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Laptop {
+    pub when: When,
+    /// Set the power mode of Windows to efficiency, and back afterwards.
+    pub save: bool,
+    /// Effects that cost less.
+    pub light: bool,
+    /// Music on the touchpad while a key is held. Also with the plug in, and with a touchpad on a desktop computer.
+    pub gestures: bool,
+    pub key: HoldKey,
+    pub swipe: Reach,
+}
+impl Default for Laptop {
+    fn default() -> Self {
+        Self { when: When::OnBattery, save: true, light: true, gestures: true, key: HoldKey::CapsLock, swipe: Reach::Normal }
+    }
+}
+
 impl Default for General {
     fn default() -> Self {
         Self {
@@ -468,6 +500,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            laptop: section(&t, "laptop"),
         };
         c.repair();
         c

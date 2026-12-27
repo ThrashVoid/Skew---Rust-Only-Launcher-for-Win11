@@ -683,6 +683,7 @@ impl App {
         match self.panel()? {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
+            What::Market if self.st.market.open.is_none() => Some(Field::Market),
             _ => None,
         }
     }
@@ -815,6 +816,7 @@ impl App {
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
+            Field::Market => self.dirty |= topic::MARKET,
             _ => {}
         }
     }
@@ -835,10 +837,12 @@ impl App {
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
+            VK_ESCAPE if self.panel() == Some(&What::Market) && self.st.market.big => return self.shot(self.st.market.shot, false),
+            VK_ESCAPE if self.panel() == Some(&What::Market) && self.st.market.open.is_some() => return self.look_closer(None),
             VK_ESCAPE if self.panel() == Some(&What::Crop) => return self.end_crop(false),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Market) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);

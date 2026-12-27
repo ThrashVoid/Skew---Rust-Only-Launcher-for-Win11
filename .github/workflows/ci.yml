@@ -32,6 +32,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
+      # Fetches something small from GitHub.
+      - run: cargo test --locked -p skew-shell only_the_file -- --ignored
 
   build:
     runs-on: windows-latest
@@ -59,7 +61,7 @@ jobs:
       - name: Draw every view
         run: |
           mkdir views | Out-Null
-          foreach ($v in "scene","bar","bar-full","home","start","search","quick","settings-general","settings-look","settings-bar","settings-search","crop","settings-about","welcome0","welcome1","welcome2","welcome3") {
+          foreach ($v in "scene","bar","bar-full","home","start","search","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-laptop","settings-search","crop","settings-about","power","welcome0","welcome1","welcome2","welcome3") {
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
           foreach ($t in "dark","light") { .\target\fast\examples\gallery.exe "views\gallery-$t.png" $t 2>&1 | Write-Host }
@@ -80,7 +82,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        part: [basics, kill, install]
+        part: [basics, kill, laptop, install]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

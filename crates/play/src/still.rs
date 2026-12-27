@@ -15,7 +15,7 @@ pub fn pictures(file: &Path, times: &[f64], height: u32, mut each: impl FnMut(us
     unsafe {
         let com = CoInitializeEx(None, COINIT_MULTITHREADED);
         let r = MFStartup(MF_VERSION, MFSTARTUP_LITE).and_then(|_| {
-            let r = Reader::new(file, height).and_then(|r| {
+            let r = Reader::new(file, height).map(|r| {
                 for (i, t) in times.iter().enumerate() {
                     // One that cannot be read is no reason to go without the others.
                     if let Ok(p) = r.at(*t) {
@@ -24,7 +24,6 @@ pub fn pictures(file: &Path, times: &[f64], height: u32, mut each: impl FnMut(us
                         }
                     }
                 }
-                Ok(())
             });
             let _ = MFShutdown();
             r

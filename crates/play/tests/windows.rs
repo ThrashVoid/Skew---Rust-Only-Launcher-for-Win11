@@ -50,7 +50,10 @@ fn small_pictures_come_from_the_right_place() {
 #[test]
 fn it_opens_jumps_and_plays() {
     let (tx, news) = channel();
-    let mut p = Player::new(move |n| drop(tx.send(n))).unwrap();
+    let mut p = Player::new(move |n| {
+        let _ = tx.send(n);
+    })
+    .unwrap();
     p.volume(0.0);
     p.open(&small());
     assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
