@@ -734,6 +734,7 @@ impl App {
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
+                    self.drop_shots();
                     self.gfx.trim();
                     util::give_back();
                 }
@@ -1078,6 +1079,9 @@ impl App {
                 self.dirty |= topic::APPS | topic::SEARCH;
             }
             Msg::AppsChanged => {
+                if self.panel() == Some(&What::Market) {
+                    crate::market::installed(&self.link);
+                }
                 self.apps_changed(1200);
             }
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
@@ -1174,6 +1178,7 @@ impl App {
                 self.st.update.stage = Stage::Failed(e);
                 self.dirty |= topic::UPDATE;
             }
+            Msg::Market(n) => self.market_news(n),
             Msg::Agents(now) => {
                 if now != st.agents {
                     self.agents(now);
@@ -1782,6 +1787,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Market => self.open_market(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();

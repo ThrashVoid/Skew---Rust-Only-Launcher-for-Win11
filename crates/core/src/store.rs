@@ -118,7 +118,9 @@ pub fn forget(dir: &Path) {
     for f in ["claude.json", "crash.txt", "update.json", "timer.json"] {
         let _ = std::fs::remove_file(dir.join(f));
     }
-    let _ = std::fs::remove_dir_all(dir.join("calendars"));
+    for d in ["calendars", "market"] {
+        let _ = std::fs::remove_dir_all(dir.join(d));
+    }
     // Only goes if nothing is left in it.
     let _ = std::fs::remove_dir(dir);
 }

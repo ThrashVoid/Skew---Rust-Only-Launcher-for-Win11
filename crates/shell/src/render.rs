@@ -121,6 +121,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Update
         }
+        "market" | "market-app" | "market-shot" | "market-busy" => {
+            st.market.pretend(name == "market-busy");
+            if name == "market-app" || name == "market-shot" {
+                st.market.open = Some("photocraft");
+                (st.market.shot, st.market.big) = (1, name == "market-shot");
+            } else {
+                st.field = Some(Field::Market);
+            }
+            What::Market
+        }
         "clips" | "clips-pictures" | "clips-search" | "clips-empty" | "shot" | "pill-shot" => {
             copy(st);
             if name.ends_with("pictures") {
