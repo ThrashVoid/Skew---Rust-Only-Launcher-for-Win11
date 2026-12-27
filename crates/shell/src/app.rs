@@ -1381,9 +1381,13 @@ impl App {
         }
     }
     fn build(&mut self) -> Result<()> {
+        let t = Instant::now();
         self.screens.clear();
+        self.took(t, Some("taking the old windows away".into()));
         for m in self.monitors() {
+            let t = Instant::now();
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
+            self.took(t, Some("making the windows".into()));
         }
         for s in &self.screens {
             crate::drop::accept(s.input);
