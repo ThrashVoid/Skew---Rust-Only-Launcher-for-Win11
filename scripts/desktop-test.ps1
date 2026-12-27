@@ -210,6 +210,24 @@ Start-Sleep 5
 foreach ($i in 1..5) { Start-Sleep -Milliseconds 420; Shot "6-panel-$i" }
 Clean
 
+$gallery = Join-Path (Split-Path $Exe) "gallery.exe"
+if (Test-Path $gallery) {
+  Say "The window for the bigger parts"
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  $p = Start-Process $gallery -PassThru
+  while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+  Check "a window comes up" ([Desk]::Windows($p.Id) -gt 0)
+  Say "      after $($t.ElapsedMilliseconds) ms"
+  Start-Sleep 2
+  foreach ($k in 1..3) { [Windows.Forms.SendKeys]::SendWait("{DOWN 5}"); Start-Sleep -Milliseconds 300 }
+  Shot "7-window"
+  $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh()
+  Say ("      private memory {0} MB, at rest {1:n2} % of one core" -f [int]($p.PrivateMemorySize64 / 1MB), (($p.TotalProcessorTime.TotalMilliseconds - $a) / 100))
+  $null = $p.CloseMainWindow()
+  Check "it closes" ($p.WaitForExit(5000))
+  if (-not $p.HasExited) { $p.Kill() }
+}
+
 Say "A normal end"
 Start-Process $Exe
 Until "hidden" 20 | Out-Null
