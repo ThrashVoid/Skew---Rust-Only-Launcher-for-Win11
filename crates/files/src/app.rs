@@ -565,7 +565,7 @@ impl App for Files {
             Act::Redo => self.undo(Turn::Redo),
             Act::WindowsMenu => {
                 if let Err(e) = disk::windows_menu(window, &self.selection(), util::cursor()) {
-                    self.wrong = Some(e.message());
+                    self.sheet = Some(Sheet::Problems(vec![(self.here().into(), Problem::Other(e.message()))]));
                 }
             }
             Act::Properties => {
@@ -679,7 +679,7 @@ impl App for Files {
                         self.trail.go(p.parent().unwrap_or(&p));
                         self.arrive(Some(p), cx);
                     } else {
-                        self.wrong = Some(said(&Problem::Gone));
+                        self.sheet = Some(Sheet::Problems(vec![(p, Problem::Gone)]));
                     }
                     true
                 }
