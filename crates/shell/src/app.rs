@@ -43,6 +43,8 @@ pub enum Tick {
     Second,
     /// Nobody has pressed the new keys of a shortcut.
     Catch,
+    /// The next line of the song begins.
+    Line,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -586,9 +588,10 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if home && playing {
+        } else if (home || self.panel() == Some(&What::Lyrics)) && playing {
             self.after(Tick::Second, 1000);
         }
+        self.words(home && self.st.cfg.home.media || self.panel() == Some(&What::Lyrics), playing);
         // Every movement of a finger is only told while the picture of the touchpad is there to show it.
         os::pad::watch(self.visible && self.panel() == Some(&What::Settings(Page::VoidPad)));
         // When does what the pill shows run out?
@@ -615,6 +618,25 @@ impl App {
         }
     }
 
+    /// Find the words of the song, but only while somebody looks at them, and be there when the next line begins.
+    fn words(&mut self, seen: bool, playing: bool) {
+        if !seen {
+            return self.cancel(Tick::Line);
+        }
+        let song = self.st.song();
+        if song != self.st.words_for {
+            self.st.words.clear();
+            self.st.words_for = song.clone();
+            if let Some(s) = song {
+                jobs::words(&self.link, s, self.st.cfg.feeds.lyrics);
+            }
+        }
+        let now = self.st.track.as_ref().filter(|_| playing).map(|t| t.now());
+        match now.and_then(|now| Some(skew_core::lyrics::next(self.st.words(), now)? - now)) {
+            Some(wait) => self.later(Tick::Line, (wait.min(3600.0) * 1000.0) as u64 + 1),
+            None => self.cancel(Tick::Line),
+        }
+    }
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Minute => {
@@ -628,9 +650,10 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Lyrics)) { topic::MEDIA } else { 0 };
             }
             Tick::Catch => self.catch(None),
+            Tick::Line => self.dirty |= topic::MEDIA,
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
                     Some(What::Widget(i)) => Some(*i),
@@ -1189,6 +1212,12 @@ impl App {
                     st.results.extend(v.iter().map(crate::search::file_hit));
                     crate::search::sort(&mut st.results);
                     self.dirty |= topic::SEARCH;
+                }
+            }
+            Msg::Words(song, words) => {
+                if st.words_for.as_ref() == Some(&song) {
+                    st.words = words;
+                    self.dirty |= topic::MEDIA;
                 }
             }
             Msg::Weather(w) => match w {
@@ -1870,6 +1899,12 @@ impl App {
         self.screens.iter().find(|s| s.m.id == id)
     }
 
+    /// Words that could not be found before may be there by now.
+    fn look_again(&mut self) {
+        if self.st.words.is_empty() {
+            self.st.words_for = None;
+        }
+    }
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         self.clear_tray_menu();
@@ -1978,7 +2013,9 @@ impl App {
             }
             What::Clips => self.open_clips(),
             What::Market => self.open_market(),
+            What::Lyrics => self.look_again(),
             What::Home => {
+                self.look_again();
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
             }
@@ -2427,6 +2464,9 @@ impl App {
         }
         if was.voidpad != now.voidpad || was.shortcuts != now.shortcuts {
             self.take_keys();
+        }
+        if was.feeds.lyrics != now.feeds.lyrics {
+            self.st.words_for = None;
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

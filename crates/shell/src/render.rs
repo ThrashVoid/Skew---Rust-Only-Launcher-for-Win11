@@ -243,6 +243,28 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
+        "lyrics" | "home-lyrics" => {
+            let line = |at, text: &str| skew_core::lyrics::Line { at, text: text.into() };
+            st.words = vec![
+                line(52.0, "The harbour lights are going out"),
+                line(58.0, "And no one's on the pier"),
+                line(64.0, ""),
+                line(70.0, "I count the boats, I count the clouds"),
+                line(76.0, "I count another year"),
+                line(82.0, "But there are northern lights tonight, and they are all for you"),
+                line(91.0, "Green upon the water, green upon the snow"),
+                line(97.0, "Stay a little longer now"),
+                line(103.0, "There's nowhere left to go"),
+                line(110.0, "Stay until the morning comes"),
+                line(116.0, "And then I'll let you go"),
+            ];
+            st.words_for = st.song();
+            if name == "lyrics" {
+                What::Lyrics
+            } else {
+                What::Home
+            }
+        }
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),

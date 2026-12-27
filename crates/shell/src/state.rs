@@ -8,6 +8,7 @@ use skew_core::date::{minutes, Date};
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Town, Weather};
 use skew_core::ics::Event;
+use skew_core::lyrics::Line;
 use skew_core::market::Group;
 use skew_core::release::{Release, Version};
 use skew_core::shortcut::Place as Goal;
@@ -42,6 +43,8 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// The words of the song.
+    Lyrics,
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -270,6 +273,8 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    /// Go to this second of the song.
+    Seek(f64),
     /// Choose new keys for this.
     Catch(Goal),
     Autostart(bool),
@@ -459,6 +464,9 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    /// The words of a song, and which one it is.
+    pub words: Vec<Line>,
+    pub words_for: Option<Song>,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -533,7 +541,21 @@ pub struct State {
     pub folders: bool,
 }
 
+/// A song as its player names it: title, artist, and how many seconds it has.
+pub type Song = (String, String, i64);
+
 impl State {
+    pub fn song(&self) -> Option<Song> {
+        self.track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), t.duration.round() as i64))
+    }
+    /// The words of the song that plays, if they are known.
+    pub fn words(&self) -> &[Line] {
+        if self.words.is_empty() || self.words_for != self.song() {
+            &[]
+        } else {
+            &self.words
+        }
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = skew_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -560,6 +582,8 @@ impl State {
             crop: None,
             wanted: Default::default(),
             track: None,
+            words: vec![],
+            words_for: None,
             players: vec![],
             cover: None,
             levels: Default::default(),

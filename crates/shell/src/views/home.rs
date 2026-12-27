@@ -40,6 +40,8 @@ fn agenda_height(st: &State) -> f32 {
 
 const HEAD: f32 = 88.0;
 const MEDIA: f32 = 92.0;
+/// The line that is sung and the one after it.
+const WORDS: f32 = 44.0;
 const TIMER: f32 = 52.0;
 /// Between the parts. There are no cards: the space holds them together.
 const GAP: f32 = 16.0;
@@ -51,7 +53,7 @@ fn calendar_height(st: &State) -> f32 {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
-    let parts = [(h.media && st.track.is_some(), MEDIA), (h.calendar, calendar_height(st)), (h.timer, TIMER), (tab(st).is_some(), TABS + LIST)];
+    let parts = [(h.media && st.track.is_some(), MEDIA), (h.media && !st.words().is_empty(), WORDS), (h.calendar, calendar_height(st)), (h.timer, TIMER), (tab(st).is_some(), TABS + LIST)];
     let y = PAD * 2.0 + HEAD + parts.iter().filter(|p| p.0).map(|p| p.1 + GAP).sum::<f32>();
     (W, y.min(ctx.h - super::super::layout::STRIP - 24.0))
 }
@@ -81,6 +83,10 @@ pub fn draw(ui: &mut Ui) {
     if h.media && st.track.is_some() {
         a.cut_top(GAP);
         media(ui, a.cut_top(MEDIA));
+        if !st.words().is_empty() {
+            a.cut_top(GAP);
+            words(ui, a.cut_top(WORDS));
+        }
     }
     if h.calendar {
         a.cut_top(GAP);
@@ -201,6 +207,16 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     use skew_platform::media::Cmd;
     transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+}
+
+fn words(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let (lines, now) = (st.words(), st.track.as_ref().map_or(0.0, |t| t.now()));
+    let i = skew_core::lyrics::current(lines, now);
+    let at = |i: usize| lines.get(i).map_or("", |l| super::lyrics::shown(&l.text));
+    ui.spot(r.inset(-8.0, -3.0), tr("Lyrics"), 12.0, Act::Open(What::Lyrics));
+    ui.text(i.map_or(super::lyrics::BREAK, at), rect(r.x, r.y, r.w, 24.0), 15.0, 600, c.text);
+    ui.text(at(i.map_or(0, |i| i + 1)), rect(r.x, r.y + 24.0, r.w, 20.0), 12.5, 400, c.dim);
 }
 
 pub(super) fn transport_keys(ui: &mut Ui, keys: Rect, playing: bool, prev: Option<skew_platform::media::Cmd>, toggle: Option<skew_platform::media::Cmd>, next: Option<skew_platform::media::Cmd>) {
