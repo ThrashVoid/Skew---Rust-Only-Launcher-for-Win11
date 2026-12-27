@@ -148,7 +148,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     for a in skew_core::market::apps() {
         let score = skew_core::market::score(a, q).filter(|s| *s > 60 && q.chars().count() >= 3);
         if let Some(s) = score.filter(|_| st.market.status(a) == Status::Ready) {
-            v.push(hit(&a.name, tr(&a.about), IconRef::Glyph(g::STORE), tr("Store"), Act::Closer(Some(&a.id)), s - 60));
+            v.push(hit(&a.name, tr(&a.about), IconRef::File(format!("{}{}", crate::icons::STORE, a.id)), tr("Store"), Act::Closer(Some(&a.id)), s - 60));
         }
     }
     for (name, url, glyph) in PAGES {

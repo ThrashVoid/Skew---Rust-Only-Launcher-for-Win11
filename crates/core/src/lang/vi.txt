@@ -619,3 +619,5 @@ Shows what your computer talks to on the internet = Cho biết máy của bạn 
 It needs Npcap, a free driver from another maker, which this store does not check. = Nó cần Npcap, trình điều khiển miễn phí của nhà phát triển khác mà cửa hàng này không kiểm tra.
 Turns short codes into whole texts while you type = Biến mã ngắn thành cả đoạn văn khi bạn gõ
 Chat on IRC = Trò chuyện trên IRC
+Pictures from its makers = Hình ảnh từ nhà phát triển
+Screenshot of {} = Ảnh chụp màn hình của {}

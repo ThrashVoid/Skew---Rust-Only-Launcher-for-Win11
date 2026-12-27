@@ -616,3 +616,5 @@ Shows what your computer talks to on the internet = Megmutatja, mivel beszél a 
 It needs Npcap, a free driver from another maker, which this store does not check. = Szüksége van az Npcapre, egy másik készítő ingyenes illesztőprogramjára, amelyet ez az áruház nem ellenőriz.
 Turns short codes into whole texts while you type = Gépelés közben rövid kódokból teljes szöveget készít
 Chat on IRC = Csevegés IRC-n
+Pictures from its makers = A készítők képei
+Screenshot of {} = Képernyőkép: {}

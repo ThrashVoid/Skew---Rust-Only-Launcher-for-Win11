@@ -242,6 +242,8 @@ pub enum Act {
     Shelf(Option<Group>),
     /// Look closer at one of them, or go back to all.
     Closer(Option<&'static str>),
+    /// Show this screenshot of it, and whether it takes all the room.
+    Shot(usize, bool),
     /// Fetch it and start its installer.
     Get(&'static str),
     ColorPicker,

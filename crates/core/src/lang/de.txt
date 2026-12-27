@@ -616,3 +616,5 @@ Shows what your computer talks to on the internet = Zeigt, womit dein Computer i
 It needs Npcap, a free driver from another maker, which this store does not check. = Es braucht Npcap, einen kostenlosen Treiber eines anderen Herstellers, den dieser Store nicht prüft.
 Turns short codes into whole texts while you type = Macht beim Tippen aus Kürzeln ganze Texte
 Chat on IRC = Chatten im IRC
+Pictures from its makers = Bilder von den Machern
+Screenshot of {} = Bildschirmfoto von {}

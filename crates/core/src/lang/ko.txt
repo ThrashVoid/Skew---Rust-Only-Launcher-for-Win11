@@ -617,3 +617,5 @@ Shows what your computer talks to on the internet = 컴퓨터가 인터넷에서
 It needs Npcap, a free driver from another maker, which this store does not check. = 다른 제작자의 무료 드라이버 Npcap이 필요하며, 이 스토어는 이를 확인하지 않습니다.
 Turns short codes into whole texts while you type = 입력하는 동안 짧은 코드를 전체 글로 바꿉니다
 Chat on IRC = IRC 채팅
+Pictures from its makers = 제작자가 제공한 그림
+Screenshot of {} = {} 스크린샷

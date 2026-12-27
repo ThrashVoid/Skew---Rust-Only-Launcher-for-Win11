@@ -618,3 +618,5 @@ Shows what your computer talks to on the internet = 显示电脑在互联网上�
 It needs Npcap, a free driver from another maker, which this store does not check. = 它需要 Npcap,这是另一家开发者的免费驱动,本商店不对其进行检查。
 Turns short codes into whole texts while you type = 输入时把短代码变成整段文字
 Chat on IRC = 在 IRC 上聊天
+Pictures from its makers = 图片来自其开发者
+Screenshot of {} = {} 的屏幕截图

@@ -1,4 +1,5 @@
 //! The store: all apps side by side, or one of them with what is known about its file.
+use crate::icons::{shots, STORE};
 use crate::market::Step;
 use crate::state::*;
 use crate::ui::*;
@@ -66,8 +67,11 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-/// The first letter on a leaning tile. The marks of the apps belong to their makers.
+/// The icon of an app as its makers drew it, or its first letter on a leaning tile until that is there.
 fn tile(ui: &Ui, app: &App, r: Rect) {
+    if let Some(b) = ui.st.icon(&format!("{STORE}{}", app.id)) {
+        return ui.p.image_fit(&b, r, 1.0);
+    }
     let c = ui.c;
     ui.p.slant(r, LEAN, r.h * 0.18, c.accent.alpha(0.22));
     let first: String = app.name.chars().take(1).collect();
@@ -95,7 +99,7 @@ fn card(ui: &mut Ui, app: &'static App, r: Rect, h: f32) {
     ui.card(r);
     ui.spot(r, &format!("{}. {}", app.name, tr(&app.about)), 16.0, Act::Closer(Some(&app.id)));
     let mut a = r.inset(14.0, 14.0);
-    tile(ui, app, a.cut_left(58.0).center(58.0, 44.0));
+    tile(ui, app, a.cut_left(58.0).center(58.0, 52.0));
     a.cut_left(12.0);
     a = a.center(a.w, (40.0 + h).min(a.h));
     let mut head = a.cut_top(36.0);
@@ -158,13 +162,17 @@ fn button(ui: &mut Ui, app: &'static App, row: &mut Rect, h: f32) {
 
 fn one(ui: &mut Ui, app: &'static App, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
+    let many = shots(&app.id);
+    if st.market.big && many > 0 {
+        return big(ui, app, many, a);
+    }
     let mut top = a.cut_top(TOP);
     let b = top.cut_left(TOP);
     ui.icon_button(b.center(34.0, 34.0), g::BACK, tr("Back"), Act::Closer(None));
     a.cut_top(10.0);
 
     let mut head = a.cut_top(74.0);
-    tile(ui, app, head.cut_left(94.0).center(94.0, 70.0));
+    tile(ui, app, head.cut_left(74.0));
     head.cut_left(18.0);
     let mut side = head.cut_right(240.0);
     button(ui, app, &mut side, 38.0);
@@ -208,6 +216,11 @@ fn one(ui: &mut Ui, app: &'static App, mut a: Rect) {
     ui.button(r, None, label, Kind::Quiet, Act::Url(app.page()));
     a.cut_bottom(10.0);
 
+    if many > 0 {
+        let side = a.cut_right((a.w * 0.55).round());
+        a.cut_right(24.0);
+        beside(ui, app, many, side);
+    }
     let Some(p) = pin else {
         ui.para(tr("No version for Windows has passed the checks yet."), a, 13.0, c.dim);
         return;
@@ -237,4 +250,63 @@ fn one(ui: &mut Ui, app: &'static App, mut a: Rect) {
         ui.p.icon(if good { g::CHECK } else { g::INFO }, rect(r.x, r.y, 18.0, 18.0), 14.0, if good { c.accent } else { c.dim });
         ui.para(&text, rect(r.x + 32.0, r.y, r.w - 32.0, r.h), 13.0, if good { c.text } else { c.dim });
     }
+}
+
+/// One screenshot, with all of it to be seen if there is `all` the room for it.
+fn screenshot(ui: &mut Ui, app: &App, n: usize, r: Rect, all: bool) {
+    match ui.st.icon(&format!("{STORE}{}-{n}", app.id)) {
+        Some(b) if all => ui.p.image_fit(&b, r, 1.0),
+        Some(b) => ui.p.image(&b, r, 12.0, 1.0),
+        None => ui.p.fill(r, 12.0, ui.c.card),
+    }
+}
+
+/// The chosen screenshot next to what was checked, and below it all of them to choose from.
+fn beside(ui: &mut Ui, app: &App, many: usize, mut a: Rect) {
+    let (now, c) = (ui.st.market.shot.clamp(1, many), ui.c);
+    let r = a.cut_top((a.w * 0.625).round().min(a.h));
+    screenshot(ui, app, now, r, false);
+    ui.spot(r, &label(app), 12.0, Act::Shot(now, true));
+    a.cut_top(10.0);
+    let mut row = a.cut_top(45.0);
+    if row.h < 45.0 {
+        return;
+    }
+    if many > 1 {
+        for n in 1..=many {
+            let r = row.cut_left(72.0);
+            row.cut_left(10.0);
+            if n == now {
+                ui.p.fill(r.inset(-2.0, -2.0), 9.0, c.accent);
+            }
+            match ui.st.icon(&format!("{STORE}{}-{n}", app.id)) {
+                Some(b) => ui.p.image(&b, r, 7.0, 1.0),
+                None => ui.p.fill(r, 7.0, c.card),
+            }
+            ui.spot(r, &format!("{} {n}", label(app)), 7.0, Act::Shot(n, false));
+        }
+    }
+    let text = tr("Pictures from its makers");
+    ui.text(text, rect(row.right() - ui.p.measure(text, 11.5, 400).min(row.w), row.y, row.w, 16.0), 11.5, 400, c.faint);
+}
+fn label(app: &App) -> String {
+    tr("Screenshot of {}").replace("{}", &app.name)
+}
+
+/// A screenshot in all the room there is.
+fn big(ui: &mut Ui, app: &App, many: usize, mut a: Rect) {
+    let now = ui.st.market.shot.clamp(1, many);
+    let mut top = a.cut_top(TOP);
+    let b = top.cut_left(TOP);
+    ui.icon_button(b.center(34.0, 34.0), g::BACK, tr("Back"), Act::Shot(now, false));
+    if many > 1 {
+        let next = top.cut_right(TOP);
+        ui.icon_button(next.center(34.0, 34.0), g::RIGHT, tr("Next"), Act::Shot(now % many + 1, true));
+        let last = top.cut_right(TOP);
+        ui.icon_button(last.center(34.0, 34.0), g::LEFT, tr("Previous"), Act::Shot((now + many - 2) % many + 1, true));
+    }
+    ui.text(&app.name, top.inset(8.0, 0.0), 15.0, 600, ui.c.text);
+    a.cut_top(10.0);
+    screenshot(ui, app, now, a, true);
+    ui.spot(a, &label(app), 12.0, Act::Shot(now, false)).glow = None;
 }

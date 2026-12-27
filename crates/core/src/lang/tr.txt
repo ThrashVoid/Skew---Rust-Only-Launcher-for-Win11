@@ -618,3 +618,5 @@ Shows what your computer talks to on the internet = Bilgisayarının internette 
 It needs Npcap, a free driver from another maker, which this store does not check. = Npcap gerekir; başka bir yapımcının ücretsiz sürücüsüdür ve bu mağaza onu denetlemez.
 Turns short codes into whole texts while you type = Yazarken kısa kodları tam metne çevirir
 Chat on IRC = IRC'de sohbet et
+Pictures from its makers = Görseller yapımcılarından
+Screenshot of {} = {} ekran görüntüsü

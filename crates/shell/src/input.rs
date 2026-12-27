@@ -801,6 +801,7 @@ impl App {
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
+            VK_ESCAPE if self.panel() == Some(&What::Market) && self.st.market.big => return self.shot(self.st.market.shot, false),
             VK_ESCAPE if self.panel() == Some(&What::Market) && self.st.market.open.is_some() => return self.look_closer(None),
             VK_ESCAPE => {
                 match self.st.field {

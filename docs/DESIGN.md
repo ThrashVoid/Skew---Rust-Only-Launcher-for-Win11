@@ -282,6 +282,9 @@ Then Windows is told that it came from the internet, which makes the virus scann
 because a certificate can be taken back later. The installer opens as if it had been double-clicked. Skew never clicks through it, never asks for administrator rights
 on its behalf, and deletes the file afterwards. Updating is the same thing again. Removing is up to the uninstaller of the app, as for every other program.
 
+Icons and screenshots are part of the program (`shell/res/store`), so the store opens at once, works without a connection, and tells nobody what is
+looked at. They belong to the makers of the apps; [STORE-PICTURES.md](STORE-PICTURES.md) says where each one comes from.
+
 What this does not do: nobody has read the code of these apps. A maker who means harm and is patient would pass, so the store says that it cannot promise anything.
 
 ## Files

@@ -413,6 +413,7 @@ impl App {
             }
             Act::Shelf(g) => self.shelf(g),
             Act::Closer(a) => self.look_closer(a),
+            Act::Shot(n, big) => self.shot(n, big),
             Act::Get(a) => self.get(a),
             Act::ColorPicker => {
                 self.close(false);
