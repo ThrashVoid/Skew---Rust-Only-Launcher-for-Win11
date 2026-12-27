@@ -553,7 +553,7 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
                 let icon = procs::icon(&path, 40);
                 found.push((path.clone(), wins::describe(&path), icon));
             }
-            if found.is_empty() || (!more || since.elapsed() > TOGETHER) && !link.send(Msg::Known(std::mem::take(&mut found))) {
+            if found.is_empty() || (!more || since.elapsed() > if std::env::var("SKIP").is_ok() { Duration::ZERO } else { TOGETHER }) && !link.send(Msg::Known(std::mem::take(&mut found))) {
                 return;
             }
         }
