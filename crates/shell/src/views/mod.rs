@@ -208,25 +208,13 @@ fn swatch(t: &str) -> Option<skew_core::color::Color> {
 /// Corner radius of the glass.
 pub fn radius(w: &What, h: f32) -> f32 {
     match w {
-        What::Island(_) => (h / 2.0).min(13.0),
-        What::Menu(_) => 14.0,
-        What::Carried(_) => 12.0,
-        What::Tip(_) => 9.0,
-        What::Widget(_) | What::Weather | What::Windows(_) => 18.0,
-        _ => 22.0,
+        What::Island(_) => (h / 2.0).min(24.0),
+        What::Menu(_) => 18.0,
+        What::Carried(_) => 15.0,
+        What::Tip(_) => 12.0,
+        What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
+        _ => 28.0,
     }
-}
-
-/// How far the glass leans. A panel that grows out of the dock straightens up on its way.
-pub fn lean(w: &What) -> f32 {
-    match w {
-        What::Island(_) => crate::ui::EASE,
-        _ => 0.0,
-    }
-}
-/// How far what lights up under the pointer leans, and by how much at the most.
-pub fn tilt(w: &What) -> Option<(f32, f32)> {
-    matches!(w, What::Island(_) | What::Start).then_some((crate::ui::EASE, 11.0))
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {

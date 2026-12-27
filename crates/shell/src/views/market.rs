@@ -67,13 +67,13 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-/// The icon of an app as its makers drew it, or its first letter on a leaning tile until that is there.
+/// The icon of an app as its makers drew it, or its first letter on a tile until that is there.
 fn tile(ui: &Ui, app: &App, r: Rect) {
     if let Some(b) = ui.st.icon(&format!("{STORE}{}", app.id)) {
         return ui.p.image_fit(&b, r, 1.0);
     }
     let c = ui.c;
-    ui.p.slant(r, LEAN, r.h * 0.18, c.accent.alpha(0.22));
+    ui.p.fill(r, r.h * 0.26, c.accent.alpha(0.22));
     let first: String = app.name.chars().take(1).collect();
     ui.center(&first, r, r.h * 0.46, 600, c.text);
 }

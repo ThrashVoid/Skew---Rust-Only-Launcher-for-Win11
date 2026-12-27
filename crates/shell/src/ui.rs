@@ -311,13 +311,8 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     pub fn field(&mut self, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
         let on = self.st.field == Some(f);
-        self.p.fill(r, (r.h / 2.0).min(14.0), if on { self.c.raised } else { self.c.well });
+        self.p.fill(r, (r.h / 2.0).min(24.0), if on { self.c.raised } else { self.c.well });
         self.inside(r.inset(14.0, 0.0), r, f, placeholder, glyph, size);
-    }
-    /// A field that leans.
-    pub fn slanted_field(&mut self, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
-        self.p.slant(r, EASE, 11.0, self.c.track);
-        self.inside(r.inset(24.0, 0.0), r, f, placeholder, glyph, size);
     }
     fn inside(&mut self, mut a: Rect, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
         if let Some(gl) = glyph {
@@ -404,7 +399,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         match self.st.picture() {
             Some(b) => self.p.image(&b, r, r.h * 0.3, 1.0),
             None => {
-                self.p.slant(r, EASE, r.h * 0.2, self.c.accent);
+                self.p.fill(r, r.h * 0.3, self.c.accent);
                 let initial: String = self.st.name().chars().next().unwrap_or('S').to_uppercase().collect();
                 self.center(&initial, r, r.h * 0.45, 600, self.c.on_accent);
             }
@@ -428,20 +423,18 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
-        Drawn::Dot(col) => p.slant(r, LEAN, r.h * 0.25, *col),
+        Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         Drawn::Mark => mark(p, c, r.center(r.h * 0.84, r.h * 0.84)),
     }
 }
 
-/// How far everything of ours leans, as a share of its height.
-pub const LEAN: f32 = 0.34;
-/// The same for what is large: the dock, fields, what lies under the pointer.
-pub const EASE: f32 = 0.24;
+/// How far the mark leans, as a share of its height. Nothing else does.
+const LEAN: f32 = 0.34;
 
 /// The mark of Skew: two leaning blocks that have slid past each other.
 pub fn mark(p: &Painter, c: &Palette, r: Rect) {
     let (w, h, gap) = (r.w * 0.8, r.h * 0.44, r.h * 0.12);
-    let radius = r.h * 0.1;
+    let radius = r.h * 0.14;
     p.slant(rect(r.right() - w, r.y, w, h), LEAN, radius, c.accent);
     p.slant(rect(r.x, r.y + h + gap, w, h), LEAN, radius, c.accent.mix(c.text, 0.6));
 }

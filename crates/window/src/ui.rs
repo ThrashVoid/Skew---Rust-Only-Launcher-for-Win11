@@ -5,11 +5,6 @@ use skew_core::edit::TextBox;
 use skew_core::{rect, Rect};
 use std::collections::HashMap;
 
-/// How far small things of ours lean, as a share of their height.
-pub const LEAN: f32 = 0.34;
-/// The same for what is larger: fields, buttons.
-pub const EASE: f32 = 0.24;
-
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     Normal,
@@ -109,7 +104,7 @@ impl<A: Clone + PartialEq> Ui<'_, '_, A> {
             Kind::Main => (c.accent, c.on_accent),
             Kind::Danger => (c.bad.alpha(0.2), c.bad),
         };
-        self.p.slant(r, EASE, 9.0, fill);
+        self.p.fill(r, r.h / 2.0, fill);
         let w = self.p.measure(label, 13.0, 600);
         let icon = if glyph.is_some() { 22.0 } else { 0.0 };
         let mut a = r.center((w + icon + 2.0).min(r.w - 16.0), r.h);
@@ -118,7 +113,7 @@ impl<A: Clone + PartialEq> Ui<'_, '_, A> {
             a.cut_left(6.0);
         }
         self.text(label, a, 13.0, 600, ink);
-        self.spot(r, label, Some(9.0), act);
+        self.spot(r, label, Some(r.h / 2.0), act);
     }
     /// The top of the window: its own buttons, and room to take it with the mouse. Returns what is left of `r`.
     pub fn top(&mut self, mut r: Rect) -> Rect {
@@ -144,7 +139,7 @@ impl<A: Clone + PartialEq> Ui<'_, '_, A> {
         const SIZE: f32 = 13.5;
         let c = self.c;
         let on = self.field == Some(id);
-        self.p.slant(r, EASE, 9.0, if on { c.raised } else { c.track });
+        self.p.fill(r, r.h / 2.0, if on { c.raised } else { c.track });
         let mut a = r.inset(16.0, 0.0);
         if let Some(g) = glyph {
             self.p.icon(g, a.cut_left(18.0), 14.0, c.dim);

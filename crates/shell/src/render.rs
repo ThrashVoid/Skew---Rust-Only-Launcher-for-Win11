@@ -446,17 +446,6 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     p.stroke(r, radius, 1.0, st.pal.rim);
 }
 
-/// The dock leans past its place by half of its lean on each side, like the glass of the compositor.
-fn dock(p: &mut Painter, st: &State, r: Rect) {
-    let r = r.inset(-EASE * r.h / 2.0, 0.0);
-    for i in (1..=14).rev() {
-        let g = i as f32 * 1.6;
-        p.slant(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), EASE, 14.0 + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
-    }
-    p.slant(r, EASE, 14.0, st.pal.tint.0);
-    p.slant_line(r, EASE, 14.0, 1.0, st.pal.rim);
-}
-
 /// One view the way the compositor would show it.
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
@@ -526,10 +515,10 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 let all = layout::islands(st, sh, &mut ctx, None);
                 let off = h - ctx.h;
                 if let Some(d) = layout::dock(st, ctx, &all) {
-                    dock(p, st, d.offset(0.0, off));
+                    glass(p, st, d.offset(0.0, off), d.h / 2.0);
                 }
                 for w in all.windows(2).filter(|w| !layout::cornered(ctx, w[1].0, w[1].1)) {
-                    p.slant(rect((w[0].1.right() + w[1].1.x) / 2.0 - 3.4, w[0].1.cy() - 10.0 + off, 6.8, 20.0), LEAN * 0.8, 0.7, st.pal.track);
+                    p.fill(rect((w[0].1.right() + w[1].1.x) / 2.0 - 0.75, w[0].1.cy() - 10.0 + off, 1.5, 20.0), 0.75, st.pal.track);
                 }
                 for (i, r) in &all {
                     let what = What::Island(*i);

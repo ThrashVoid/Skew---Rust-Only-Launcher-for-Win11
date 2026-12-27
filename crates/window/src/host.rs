@@ -1,7 +1,7 @@
 //! The window itself: its frame, what it shows, and everything that reaches it.
 use crate::ui::{Hit, Out, Spot, Ui};
 use crate::uia::{self, Ask as Asked, Node, Role};
-use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage, EASE};
+use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage};
 use skew_compose::glass::{fade, go, ui_color};
 use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
@@ -871,7 +871,7 @@ impl<A: App> Host<A> {
                     Item::Act { glyph, label, hint, act } => {
                         let r = a.cut_top(MENU_ROW);
                         if chosen == Some(i) {
-                            ui.p.slant(r, EASE, 8.0, c.track);
+                            ui.p.fill(r, 10.0, c.track);
                         }
                         if let Some(g) = glyph {
                             ui.p.icon(*g, rect(r.x + 8.0, r.y, 20.0, r.h), 14.0, c.dim);
