@@ -981,3 +981,5 @@ Usual shortcuts = Raccourcis habituels
 Always the same = Toujours les mêmes
 Start, the apps on the bar and the shortcuts below = Démarrer, les applications de la barre et les raccourcis ci-dessous
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Cliquez sur l’un d’eux, puis appuyez sur Win et une autre touche. Retour arrière le laisse sans touches, Échap ne change rien.
+Compact Start = Démarrer compact
+A narrow list, with the pinned apps as icons above it = Une liste étroite, avec les applications épinglées en icônes au-dessus

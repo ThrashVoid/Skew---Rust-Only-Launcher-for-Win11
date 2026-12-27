@@ -18,6 +18,27 @@ const ROW: f32 = 50.0;
 /// The card next to the results: its picture, names and button, and a line for everything else that can be done.
 const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
+/// The compact one: how wide it is, its icons without names, and an app in a line of its own.
+const NARROW: f32 = 384.0;
+const PINS: usize = 6;
+const PIN: f32 = 58.0;
+const SLIM: f32 = 40.0;
+
+/// How apps are laid out: so many next to each other, this high.
+fn grid(st: &State) -> (usize, f32) {
+    if st.cfg.search.compact {
+        (1, SLIM)
+    } else {
+        (COLS, TILE)
+    }
+}
+fn pin_grid(st: &State) -> (usize, f32) {
+    if st.cfg.search.compact {
+        (PINS, PIN)
+    } else {
+        (COLS, TILE)
+    }
+}
 
 /// What is pinned in Start: the user's choice, or else the taskbar's pins.
 pub fn pinned(st: &State) -> Vec<String> {
@@ -57,25 +78,46 @@ fn own() -> [(char, &'static str, Act); 5] {
     ]
 }
 fn listed_height(st: &State) -> f32 {
-    34.0 + own().len().div_ceil(COLS) as f32 * TILE + listed(st).iter().map(|s| 34.0 + s.1.len().div_ceil(COLS) as f32 * TILE).sum::<f32>()
+    let (cols, high) = grid(st);
+    let part = |n: usize| 34.0 + n.div_ceil(cols) as f32 * high;
+    part(own().len()) + listed(st).iter().map(|s| part(s.1.len())).sum::<f32>()
+}
+/// The recent files with their heading, or nothing.
+fn recent_height(st: &State) -> f32 {
+    match recent(st) {
+        0 => 0.0,
+        n => 34.0 + n.div_ceil(recent_cols(st)) as f32 * 48.0,
+    }
+}
+fn recent_cols(st: &State) -> usize {
+    if st.cfg.search.compact {
+        1
+    } else {
+        2
+    }
 }
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let compact = st.cfg.search.compact;
+    if searching(st) && compact {
+        // As high for one result as for many, or the field would jump about while typing.
+        return (NARROW, (PAD + ROWS as f32 * ROW + BELOW + PAD).min(ctx.h - 24.0));
+    }
     if searching(st) {
         let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
         // Enough for any of them, so that it stays as it is while going through the list.
         let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
         return (800.0f32.min(ctx.w - 24.0), PAD + list + BELOW + PAD);
     }
-    let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
-    let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
+    let (cols, high) = pin_grid(st);
+    let pins = pinned(st).len().div_ceil(cols).clamp(1, 3) as f32;
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
-    let apps = listed_height(st).min(34.0 + 2.4 * TILE);
-    let list = pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
-    (596.0, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
+    let apps = listed_height(st).min(34.0 + if compact { 6.5 * SLIM } else { 2.4 * TILE });
+    let list = pins * high + recent_height(st) + apps;
+    (if compact { NARROW } else { 596.0 }, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -100,13 +142,14 @@ pub fn draw(ui: &mut Ui) {
     if searching(st) {
         return results(ui, a, foot);
     }
-    let list = pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 } + listed_height(st);
+    let (cols, high) = pin_grid(st);
+    let list = pinned(st).len().div_ceil(cols).max(1) as f32 * high + recent_height(st) + listed_height(st);
     ui.out.body = Some((a, list));
 
-    let me = foot.cut_left(260.0);
+    let me = foot.cut_left(260.0f32.min(foot.w - 4.0 * 40.0));
     let pic = rect(me.x + 4.0, me.cy() - 16.0, 34.0, 32.0);
     ui.me(pic);
-    ui.text(st.name(), rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
+    ui.text(st.name(), rect(pic.right() + 10.0, me.y, me.w - 52.0, me.h), 13.0, 600, c.text);
     ui.spot(me.inset(-4.0, 1.0), tr("Your profile"), 16.0, Act::Open(What::Settings(Page::General)));
     for (gl, l, act) in [
         // Behind a menu, so that no single click turns the computer off.
@@ -131,27 +174,62 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
     let name = ui.st.app_name(id);
     let q = r.inset(4.0, 3.0);
     ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
-    let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
-    ui.picture(&IconRef::App(key.into()), rect(q.cx() - 21.0, q.y + 12.0, 42.0, 42.0));
+    ui.picture(&icon_of(ui.st, id), rect(q.cx() - 21.0, q.y + 12.0, 42.0, 42.0));
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
+}
+
+fn icon_of(st: &State, id: &str) -> IconRef {
+    IconRef::App(st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str()).into())
+}
+/// One line of the compact list: a picture and a name.
+fn side_picture(q: Rect) -> Rect {
+    rect(q.x + 8.0, q.cy() - 13.0, 26.0, 26.0)
+}
+fn line(ui: &mut Ui, q: Rect, name: &str) {
+    ui.text(name, rect(q.x + 46.0, q.y, q.w - 54.0, q.h), 13.0, 400, ui.c.text);
+}
+fn app(ui: &mut Ui, r: Rect, id: &str, compact: bool) {
+    if !compact {
+        return tile(ui, r, id);
+    }
+    let name = ui.st.app_name(id);
+    let q = r.inset(0.0, 1.0);
+    ui.spot(q, &name, 12.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    line(ui, q, &name);
+    ui.picture(&icon_of(ui.st, id), side_picture(q));
+}
+/// An app of which only the picture is shown. Its name comes when the pointer rests on it.
+fn pin(ui: &mut Ui, r: Rect, id: &str) {
+    let name = ui.st.app_name(id);
+    let q = r.center(PIN - 6.0, PIN - 6.0);
+    let s = ui.spot(q, &name, 14.0, Act::Launch(id.into()));
+    s.alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    s.tip = Some(name);
+    ui.picture(&icon_of(ui.st, id), q.center(34.0, 34.0));
 }
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
+    let compact = st.cfg.search.compact;
+    let (cols, high) = pin_grid(st);
     let pins = pinned(st);
     if pins.is_empty() {
-        ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
+        ui.text(tr("Right-click an app to pin it here"), a.cut_top(high).inset(6.0, 0.0), 13.0, 400, c.faint);
     }
-    for row in pins.chunks(COLS) {
-        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, id);
+    for row in pins.chunks(cols) {
+        for (id, r) in row.iter().zip(a.cut_top(high).columns(cols, 0.0)) {
+            if compact {
+                pin(ui, r, id);
+            } else {
+                tile(ui, r, id);
+            }
         }
     }
     if recent(st) > 0 {
         ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-        for row in st.recent[..recent(st)].chunks(2) {
-            for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
+        for row in st.recent[..recent(st)].chunks(recent_cols(st)) {
+            for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(recent_cols(st), 6.0)) {
                 r = r.inset(2.0, 2.0);
                 ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
                 r.cut_left(8.0);
@@ -162,8 +240,17 @@ pub fn body(ui: &mut Ui) {
         }
     }
     ui.text(skew_core::APP, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    for row in own().chunks(COLS) {
-        for ((glyph, name, act), r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+    let (cols, high) = grid(st);
+    for row in own().chunks(cols) {
+        for ((glyph, name, act), r) in row.iter().zip(a.cut_top(high).columns(cols, 0.0)) {
+            if compact {
+                let q = r.inset(0.0, 1.0);
+                ui.spot(q, name, 12.0, act.clone());
+                ui.p.fill(side_picture(q), 8.0, c.accent.alpha(0.2));
+                ui.p.icon(*glyph, side_picture(q), 14.0, c.accent);
+                line(ui, q, name);
+                continue;
+            }
             let q = r.inset(4.0, 3.0);
             ui.spot(q, name, 16.0, act.clone());
             let pic = rect(q.cx() - 21.0, q.y + 12.0, 42.0, 42.0);
@@ -175,9 +262,9 @@ pub fn body(ui: &mut Ui) {
     // The list takes a moment after the start.
     for (title, apps) in listed(st) {
         ui.text(title, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-        for row in apps.chunks(COLS) {
-            for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-                tile(ui, r, &app.id);
+        for row in apps.chunks(cols) {
+            for (one, r) in row.iter().zip(a.cut_top(high).columns(cols, 0.0)) {
+                app(ui, r, &one.id, compact);
             }
         }
     }
@@ -188,6 +275,9 @@ fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
     let mut foot = rect(foot.x + 6.0, foot.cy() - 10.0, foot.w - 6.0, 20.0);
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
         let w = ui.p.measure(key, 11.0, 600) + 12.0;
+        if foot.w < w + 7.0 + ui.p.measure(what, 11.5, 400) {
+            break;
+        }
         let k = foot.cut_left(w);
         ui.p.fill(k, 6.0, c.track);
         ui.center(key, k, 11.0, 600, c.dim);
@@ -195,13 +285,20 @@ fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
         let w = ui.p.measure(what, 11.5, 400) + 18.0;
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
-    let mut side = a.cut_right(a.w * 0.4);
-    a.cut_right(14.0);
+    // What else can be done is in the menu of the right button too, where there is no room for the card.
+    let mut side = None;
+    if !st.cfg.search.compact {
+        side = Some(a.cut_right(a.w * 0.4));
+        a.cut_right(14.0);
+    }
     if st.results.is_empty() {
         ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
         return;
     }
     for (i, h) in st.results.iter().take(ROWS).enumerate() {
+        if a.h < ROW - 1.0 {
+            break;
+        }
         let r = a.cut_top(ROW);
         let q = r.inset(0.0, 1.5);
         if i == st.selected {
@@ -227,7 +324,7 @@ fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
             ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
         }
     }
-    let Some(h) = st.results.get(st.selected) else { return };
+    let (Some(h), Some(mut side)) = (st.results.get(st.selected), side) else { return };
     ui.card(side);
     side = side.inset(14.0, 16.0);
     let file = matches!(h.icon, IconRef::File(_));
