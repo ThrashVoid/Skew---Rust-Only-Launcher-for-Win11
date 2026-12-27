@@ -1,5 +1,4 @@
 //! Names of files: which ones Windows takes, how they are put in order, and what a second copy is called.
-use std::cmp::Ordering;
 use std::path::{Component, Path, PathBuf};
 
 /// Why a name cannot be used.
@@ -85,42 +84,7 @@ pub fn free(name: &str, folder: bool, taken: impl Fn(&str) -> bool) -> String {
         n += 1;
     }
 }
-
-/// As people expect it: `file 2` before `file 10`, capitals and small letters alike.
-pub fn order(a: &str, b: &str) -> Ordering {
-    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (x.peek().copied(), y.peek().copied()) {
-            (None, None) => return a.cmp(b),
-            (None, _) => return Ordering::Less,
-            (_, None) => return Ordering::Greater,
-            (Some(p), Some(q)) if p.is_ascii_digit() && q.is_ascii_digit() => {
-                let number = |i: &mut std::iter::Peekable<std::str::Chars>| {
-                    let mut s = String::new();
-                    while let Some(c) = i.next_if(|c| c.is_ascii_digit()) {
-                        if !(s.is_empty() && c == '0') {
-                            s.push(c);
-                        }
-                    }
-                    s
-                };
-                let (m, n) = (number(&mut x), number(&mut y));
-                let o = m.len().cmp(&n.len()).then_with(|| m.cmp(&n));
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }
-            (Some(p), Some(q)) => {
-                let o = p.to_lowercase().cmp(q.to_lowercase());
-                if o != Ordering::Equal {
-                    return o;
-                }
-                x.next();
-                y.next();
-            }
-        }
-    }
-}
+pub use skew_core::media::order;
 
 /// Two spellings of one path are the same for Windows.
 pub fn fold(p: &Path) -> PathBuf {
@@ -147,6 +111,7 @@ pub fn shown(p: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cmp::Ordering;
 
     #[test]
     fn names_windows_does_not_take() {

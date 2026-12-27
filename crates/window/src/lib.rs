@@ -43,6 +43,8 @@ pub trait App: Sized + 'static {
     fn wheel(&mut self, _by: f32, _at: (f32, f32), _mods: Mods, _cx: &mut Cx<Self>) -> bool {
         false
     }
+    /// The pointer has moved, to `at`, or left the window. Called often, so nothing is drawn again unless `cx.redraw()` asks for it.
+    fn moved(&mut self, _at: Option<(f32, f32)>, _cx: &mut Cx<Self>) {}
     /// A question or a form over the window, by its size, for as long as there is one. Everything behind it waits.
     fn sheet(&self) -> Option<(f32, f32)> {
         None
@@ -151,6 +153,9 @@ impl<A> Item<A> {
 pub struct Stage {
     pub visual: windows::UI::Composition::ContainerVisual,
     pub compositor: windows::UI::Composition::Compositor,
+    /// To paint pictures for it.
+    pub gfx: std::rc::Rc<skew_compose::Gfx>,
+    pub motion: skew_motion::Motion,
     /// In pixels.
     pub size: (f32, f32),
     pub scale: f32,

@@ -231,6 +231,7 @@ dependencies = [
  "skew-platform",
  "skew-tasks",
  "skew-video",
+ "skew-view",
  "skew-window",
  "windows",
  "windows-core",
@@ -256,6 +257,22 @@ dependencies = [
  "skew-compose",
  "skew-core",
  "skew-cut",
+ "skew-platform",
+ "skew-play",
+ "skew-window",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
+name = "skew-view"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "skew-compose",
+ "skew-core",
+ "skew-motion",
  "skew-platform",
  "skew-play",
  "skew-window",

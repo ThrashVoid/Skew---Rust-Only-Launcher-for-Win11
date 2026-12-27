@@ -277,6 +277,8 @@ pub enum Act {
     Files,
     /// The video editor.
     Video,
+    /// The window for pictures and videos.
+    View,
     /// The debloat tools.
     Debloat,
     /// The window for moving wallpapers and widgets.

@@ -1,7 +1,8 @@
 //! The window itself: its frame, what it shows, and everything that reaches it.
-use crate::ui::{Hit, Out, Spot, Ui};
+use crate::ui::{Float, Hit, Out, Spot, Ui};
 use crate::uia::{self, Ask as Asked, Node, Role};
 use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage};
+use skew_compose::effect::Effect;
 use skew_compose::glass::{fade, go, tiles, ui_color};
 use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
@@ -22,6 +23,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
+use windows::Graphics::Effects::IGraphicsEffectSource;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, ScreenToClient, ValidateRect, MONITORINFO, MONITOR_DEFAULTTONEAREST};
@@ -34,7 +36,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryPoint, SetCurrentProcessExplicitAppUserModelID, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{CompositionColorBrush, ContainerVisual, InsetClip, SpriteVisual};
+use windows::UI::Composition::{CompositionColorBrush, CompositionEffectSourceParameter, ContainerVisual, InsetClip, SpriteVisual};
 use windows_numerics::Vector2;
 
 const CLASS: PCWSTR = w!("SkewWindow");
@@ -47,6 +49,8 @@ const NOTCH: f32 = 110.0;
 const MENU_ROW: f32 = 32.0;
 const MENU_LINE: f32 = 9.0;
 const BAR: f32 = 4.0;
+/// How dense the glass of floating parts is: text on it has to be read over any picture.
+const PLATE: f32 = 0.66;
 
 /// What Windows tells the window, in physical pixels of its inside.
 pub(crate) enum Ev {
@@ -84,6 +88,8 @@ thread_local! {
     static EDGE: RefCell<Edge> = RefCell::new(Edge::default());
     static WATCHED: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
+    /// The window covers its screen and has no frame.
+    static FULL: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Sends messages to the window from any thread.
@@ -131,6 +137,7 @@ pub struct Cx<'a, A: App> {
     pub size: (f32, f32),
     pointer: (Option<(f32, f32)>, Instant),
     over: Option<Id>,
+    full: bool,
     paint: Paint,
     asks: Vec<Ask<A>>,
 }
@@ -140,6 +147,8 @@ enum Ask<A: App> {
     See(Id, usize),
     Say(String),
     After(Instant, A::Msg),
+    Full(bool),
+    Hide,
     Close,
 }
 impl<A: App> Cx<'_, A> {
@@ -153,6 +162,10 @@ impl<A: App> Cx<'_, A> {
     /// Nothing that can be seen has changed.
     pub fn still(&mut self) {
         self.paint = Paint::Nothing;
+    }
+    /// Draw everything again; only [`App::moved`] has to say so.
+    pub fn redraw(&mut self) {
+        self.paint = Paint::All;
     }
     /// Only the rows of this list have changed. Their number has not.
     pub fn only_rows(&mut self, list: Id) {
@@ -175,6 +188,17 @@ impl<A: App> Cx<'_, A> {
     /// To the top, at once: the list shows something else now.
     pub fn rewind(&mut self, list: Id) {
         self.asks.push(Ask::Scroll(list, 0.0, true));
+    }
+    /// Cover the whole screen, without a frame, or be a window again.
+    pub fn set_full(&mut self, on: bool) {
+        self.asks.push(Ask::Full(on));
+    }
+    pub fn full(&self) -> bool {
+        self.full
+    }
+    /// Take the pointer out of sight until it moves.
+    pub fn hide_pointer(&mut self) {
+        self.asks.push(Ask::Hide);
     }
     pub fn close(&mut self) {
         self.asks.push(Ask::Close);
@@ -244,6 +268,12 @@ struct List<A> {
     /// The rows that are painted.
     now: Option<(usize, usize)>,
     y: Animated,
+    float: Option<(Float, Option<Plate>)>,
+}
+/// The glass under a part that floats.
+struct Plate {
+    all: ContainerVisual,
+    parts: [SpriteVisual; 2],
 }
 struct Sheet<A> {
     plane: Plane<A>,
@@ -294,6 +324,12 @@ struct Host<A: App> {
     base: Plane<A::Act>,
     caret: SpriteVisual,
     lists: HashMap<Id, List<A::Act>>,
+    /// Parts that fade away, and when they are gone.
+    leaving: Vec<(Instant, ContainerVisual)>,
+    /// Where it was before it covered the screen.
+    before: Option<WINDOWPLACEMENT>,
+    /// The pointer is out of sight, and was here then.
+    unseen: Option<(f32, f32)>,
     stages: HashMap<Id, Stage>,
     /// The graphics card they were filled with, counted.
     filled: u64,
@@ -369,8 +405,12 @@ fn px(r: Rect, k: f32) -> Rect {
 
 impl<A: App> Host<A> {
     fn call(&mut self, f: impl FnOnce(&mut A, &mut Cx<A>)) {
-        let over = self.pointer.0.and_then(|p| self.lists.iter().find(|l| l.1.area.contains(p.0, p.1)).map(|l| *l.0));
-        let mut cx = Cx { link: &self.link, fields: &mut self.fields, field: &mut self.field, size: self.size, pointer: self.pointer, over, paint: Paint::All, asks: vec![] };
+        self.call_for(Paint::All, f)
+    }
+    /// `paint`: what is painted again, unless the app says otherwise.
+    fn call_for(&mut self, paint: Paint, f: impl FnOnce(&mut A, &mut Cx<A>)) {
+        let over = self.pointer.0.and_then(|p| self.under(p));
+        let mut cx = Cx { full: self.before.is_some(), link: &self.link, fields: &mut self.fields, field: &mut self.field, size: self.size, pointer: self.pointer, over, paint, asks: vec![] };
         f(&mut self.app, &mut cx);
         let (paint, asks) = (cx.paint, cx.asks);
         self.paint.push(paint);
@@ -379,6 +419,8 @@ impl<A: App> Host<A> {
                 Ask::Say(t) => uia::announce(self.window, &t),
                 Ask::After(t, m) => self.timers.push((t, m)),
                 Ask::Close => self.close(),
+                Ask::Full(on) => self.cover(on),
+                Ask::Hide => self.unseen = self.pointer.0,
                 Ask::Menu(at, items) => drop(self.open(at, items)),
                 Ask::Scroll(id, y, at_once) => {
                     // The rows may only just have changed, so the list has to know about them first.
@@ -409,6 +451,47 @@ impl<A: App> Host<A> {
         }
     }
 
+    /// The list at this place; what floats comes first.
+    fn under(&self, p: (f32, f32)) -> Option<Id> {
+        let at = |float: bool| self.lists.iter().find(|l| l.1.float.is_some() == float && l.1.area.contains(p.0, p.1)).map(|l| *l.0);
+        at(true).or_else(|| at(false))
+    }
+    /// Cover the screen, or go back to where it was.
+    fn cover(&mut self, on: bool) {
+        if on == self.before.is_some() {
+            return;
+        }
+        let h = hwnd(self.window);
+        let frame = (WS_CAPTION | WS_THICKFRAME).0 as isize;
+        unsafe {
+            let style = GetWindowLongPtrW(h, GWL_STYLE);
+            FULL.set(on);
+            if on {
+                let mut was = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                let _ = GetWindowPlacement(h, &mut was);
+                let _ = GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i);
+                self.before = Some(was);
+                let r = i.rcMonitor;
+                SetWindowLongPtrW(h, GWL_STYLE, style & !frame);
+                self.corners();
+                let _ = SetWindowPos(h, Some(HWND_TOP), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
+            } else if let Some(was) = self.before.take() {
+                SetWindowLongPtrW(h, GWL_STYLE, style | frame);
+                self.corners();
+                let _ = SetWindowPlacement(h, &was);
+                let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            }
+        }
+        self.measure();
+        self.shut_menu();
+        self.paint.push(Paint::All);
+    }
+    fn corners(&self) {
+        let how = if self.c.skin == Skin::Pixel || self.before.is_some() { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+        let _ = unsafe { DwmSetWindowAttribute(hwnd(self.window), DWMWA_WINDOW_CORNER_PREFERENCE, &how.0 as *const _ as _, 4) };
+    }
+
     // Painting.
 
     fn restyle(&mut self) -> Result<()> {
@@ -420,7 +503,7 @@ impl<A: App> Host<A> {
         self.scale = unsafe { GetDpiForWindow(hwnd(self.window)) } as f32 / 96.0 * l.size;
         let set = |k: DWMWINDOWATTRIBUTE, v: i32| unsafe { DwmSetWindowAttribute(hwnd(self.window), k, &v as *const _ as _, 4) };
         let _ = set(DWMWA_USE_IMMERSIVE_DARK_MODE, self.c.dark as i32);
-        let _ = set(DWMWA_WINDOW_CORNER_PREFERENCE, if self.c.skin == Skin::Pixel { DWMWCP_DONOTROUND } else { DWMWCP_ROUND }.0);
+        self.corners();
         // Windows blurs what is behind, puts the shadow around it, and does neither for a window nobody looks at.
         let kind = if self.glass { DWMSBT_TRANSIENTWINDOW } else { DWMSBT_NONE };
         self.glass &= set(DWMWA_SYSTEMBACKDROP_TYPE, kind.0).is_ok();
@@ -506,29 +589,58 @@ impl<A: App> Host<A> {
     }
     /// Lists that were announced, where they were announced; the others go.
     fn arrange(&mut self) -> Result<()> {
-        let k = self.scale;
-        let wanted: Vec<_> = self.base.out.lists.iter().map(|l| (l.id, l.area, l.row, l.rows)).collect();
+        let wanted: Vec<_> = self.base.out.lists.iter().map(|l| (l.id, l.area, l.row, l.rows, l.float)).collect();
         let gone: Vec<Id> = self.lists.keys().filter(|id| !wanted.iter().any(|w| w.0 == **id)).copied().collect();
         for id in gone {
             if let Some(l) = self.lists.remove(id) {
-                self.base.holder.Children()?.Remove(&l.plane.holder)?;
+                if l.float.is_some() {
+                    let t = self.motion.popover();
+                    fade(&l.plane.holder, None, 0.0, t, Duration::ZERO)?;
+                    self.leaving.push((Instant::now() + t, l.plane.holder));
+                } else {
+                    self.base.holder.Children()?.Remove(&l.plane.holder)?;
+                }
+                self.hover = None;
             }
         }
-        for (id, area, row, rows) in wanted {
+        for (id, area, row, rows, float) in wanted {
             if !self.lists.contains_key(id) {
                 let plane = Plane::new(&self.gfx, &self.c)?;
                 let bar = Frame::new(&self.gfx, (8000.0, 8000.0), 0.0, self.c.faint)?;
                 plane.holder.Children()?.InsertAtTop(&bar.visual)?;
                 // Under a sheet or a menu that is open.
-                self.base.holder.Children()?.InsertAbove(&plane.holder, &self.base.moving)?;
-                self.lists.insert(id, List { plane, bar, area, row, rows, now: None, y: Animated::new(0.0) });
+                let kids = self.base.holder.Children()?;
+                match (float, &self.sheet, &self.menu) {
+                    (None, ..) => kids.InsertAbove(&plane.holder, &self.base.moving)?,
+                    (_, Some(s), _) => kids.InsertBelow(&plane.holder, &s.veil)?,
+                    (_, _, Some(m)) => kids.InsertBelow(&plane.holder, &m.plane.holder)?,
+                    _ => kids.InsertAtTop(&plane.holder)?,
+                }
+                let float = float.map(|f| Ok::<_, Error>((f, if f == Float::Bare { None } else { Some(self.plate(&plane)?) }))).transpose()?;
+                if float.is_some() {
+                    fade(&plane.holder, Some(0.0), 1.0, self.motion.content_in(), Duration::ZERO)?;
+                }
+                self.lists.insert(id, List { plane, bar, area, row, rows, now: None, y: Animated::new(0.0), float });
             }
+            let (k, square) = (self.scale, self.c.skin == Skin::Pixel);
             let l = self.lists.get_mut(id).unwrap();
             if l.row != row || l.area.w != area.w {
                 l.now = None;
             }
             (l.area, l.row, l.rows) = (area, row, rows);
             l.plane.place(px(area, k))?;
+            if let (Some((_, Some(p))), Some(Float::Plate(radius))) = (&l.float, float) {
+                let (w, h) = ((area.w * k).round(), (area.h * k).round());
+                let size = Vector2 { X: w, Y: h };
+                p.parts.iter().try_for_each(|v| v.SetSize(size))?;
+                p.all.SetSize(size)?;
+                let r = if square { 0.0 } else { radius * k };
+                let r = Vector2 { X: r, Y: r };
+                p.all.SetClip(&self.gfx.compositor.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, r, r, r, r)?)?;
+            }
+            if let (Some(f), Some(to)) = (&mut l.float, float) {
+                f.0 = to;
+            }
             let y = l.y.target().min(most(rows, row, area.h));
             if y != l.y.target() {
                 l.y.set(y);
@@ -536,6 +648,22 @@ impl<A: App> Host<A> {
             self.paint_rows(id, true)?;
         }
         Ok(())
+    }
+    /// Glass that blurs what the window itself shows there: a film, a picture.
+    fn plate(&self, on: &Plane<A::Act>) -> Result<Plate> {
+        let c = &self.gfx.compositor;
+        let (all, frost, tint) = (c.CreateContainerVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        if self.glass {
+            let src = CompositionEffectSourceParameter::Create(h!("below"))?;
+            let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, 18.0 * self.scale))?.CreateBrush()?;
+            brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
+            frost.SetBrush(&brush)?;
+        }
+        tint.SetBrush(&self.brush(self.c.solid.alpha(if self.glass { PLATE } else { 1.0 }))?)?;
+        all.Children()?.InsertAtTop(&frost)?;
+        all.Children()?.InsertAtTop(&tint)?;
+        on.holder.Children()?.InsertAtBottom(&all)?;
+        Ok(Plate { all, parts: [frost, tint] })
     }
     /// Stages that were announced, where they were announced; the others go.
     fn set_stages(&mut self) -> Result<()> {
@@ -554,7 +682,7 @@ impl<A: App> Host<A> {
                 let visual = self.gfx.compositor.CreateContainerVisual()?;
                 visual.SetClip(&self.gfx.compositor.CreateInsetClip()?)?;
                 self.base.holder.Children()?.InsertAbove(&visual, &self.base.moving)?;
-                self.stages.insert(id, Stage { visual, compositor: self.gfx.compositor.clone(), size, scale: self.scale, c: self.c });
+                self.stages.insert(id, Stage { visual, compositor: self.gfx.compositor.clone(), gfx: self.gfx.clone(), motion: self.motion, size, scale: self.scale, c: self.c });
             }
             let s = self.stages.get_mut(id).unwrap();
             glide(&s.visual, at.0, at.1, None)?;
@@ -590,7 +718,11 @@ impl<A: App> Host<A> {
             let mut out = Out::default();
             let (app, c, active, fields, field) = (&self.app, self.c, self.active, &self.fields, self.field);
             let (w, row) = (l.area.w, l.row);
+            let plate = if let Some((Float::Plate(r), _)) = l.float { Some(r) } else { None };
             l.plane.layer.paint(w, ((want.1 - want.0) as f32 * row).max(1.0), k, |p| {
+                if let Some(r) = plate {
+                    p.stroke(p.area(), r, 1.0, c.line);
+                }
                 let mut ui = Ui { p, c, active, most: false, fields, field, out: &mut out };
                 for i in want.0..want.1 {
                     app.row(id, i, rect(0.0, (i - want.0) as f32 * row, w, row), &mut ui);
@@ -944,12 +1076,17 @@ impl<A: App> Host<A> {
             // The window itself can still be closed and moved out of the way.
             return base.filter(|b| matches!(b.1.act, Hit::Least | Hit::Most | Hit::Close));
         }
-        for (id, l) in &self.lists {
-            if l.area.contains(p.0, p.1) {
+        if let Some(id) = self.under(p) {
+            let l = &self.lists[id];
+            {
                 let top = l.now.map_or(0.0, |n| n.0 as f32 * l.row);
                 if let Some(s) = find(&l.plane.out, p.0 - l.area.x, p.1 - l.area.y + l.y.value(Instant::now()) - top) {
                     return Some((On::List(id), s));
                 }
+            }
+            if l.float.is_some() {
+                // Beside its buttons there is glass, and what lies under it is not meant.
+                return None;
             }
         }
         base
@@ -976,7 +1113,9 @@ impl<A: App> Host<A> {
         let text = matches!(hit, Some((_, Spot { act: Hit::Field(_), .. })));
         if p.is_some() {
             unsafe {
-                if let Ok(c) = LoadCursorW(None, if text { IDC_IBEAM } else { IDC_ARROW }) {
+                if self.unseen.is_some() {
+                    SetCursor(None);
+                } else if let Ok(c) = LoadCursorW(None, if text { IDC_IBEAM } else { IDC_ARROW }) {
                     SetCursor(Some(c));
                 }
             }
@@ -1056,7 +1195,16 @@ impl<A: App> Host<A> {
         self.scroll_to(id, share * most(l.rows, l.row, l.area.h), true);
     }
     fn moved(&mut self, p: (f32, f32)) {
+        // Windows also tells of a move when only what lies under the pointer has changed.
+        if self.unseen.is_some_and(|u| (p.0 - u.0).hypot(p.1 - u.1) < 2.0) {
+            return;
+        }
+        self.unseen = None;
+        let still = self.pointer.0 == Some(p);
         self.pointer = (Some(p), Instant::now());
+        if !still {
+            self.call_for(Paint::Nothing, |a, cx| a.moved(Some(p), cx));
+        }
         if self.held.is_some() {
             return self.pull(p);
         }
@@ -1102,7 +1250,7 @@ impl<A: App> Host<A> {
         if self.sheet.is_some() {
             return;
         }
-        if let Some((id, y)) = self.lists.iter().find(|l| l.1.area.contains(p.0, p.1)).map(|(id, l)| (*id, l.y.target())) {
+        if let Some((id, y)) = self.under(p).filter(|id| self.lists[id].float.is_none()).map(|id| (id, self.lists[id].y.target())) {
             self.scroll_to(id, y - by * NOTCH, false);
         } else {
             self.call(|a, cx| {
@@ -1204,8 +1352,9 @@ impl<A: App> Host<A> {
         match e {
             Ev::Move(x, y) => self.moved(self.at(x, y)),
             Ev::Leave => {
-                self.pointer.0 = None;
+                (self.pointer.0, self.unseen) = (None, None);
                 self.point(None);
+                self.call_for(Paint::Nothing, |a, cx| a.moved(None, cx));
             }
             Ev::Down(b, double, x, y) => self.down(b, double, self.at(x, y)),
             Ev::Up(b, x, y) => self.up(b, self.at(x, y)),
@@ -1262,8 +1411,12 @@ impl<A: App> Host<A> {
         if self.done {
             return;
         }
+        let gone = |l: &(Instant, ContainerVisual)| l.0 <= now;
+        for l in self.leaving.extract_if(.., |l| gone(l)) {
+            let _ = self.base.holder.Children().and_then(|c| c.Remove(&l.1));
+        }
         unsafe {
-            match self.timers.iter().map(|t| t.0).min() {
+            match self.timers.iter().map(|t| t.0).chain(self.leaving.iter().map(|l| l.0)).min() {
                 Some(t) => {
                     SetTimer(Some(hwnd(self.window)), TIMER, t.saturating_duration_since(Instant::now()).as_millis() as u32 + 1, None);
                 }
@@ -1323,6 +1476,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             push(Ev::Up(b, fx, fy));
         };
         match m {
+            // All of it is inside.
+            WM_NCCALCSIZE if FULL.get() => return LRESULT(0),
             WM_NCCALCSIZE if w.0 != 0 => {
                 // The frame stays at the sides, where the window is resized; the caption is ours.
                 let p = &mut *(l.0 as *mut NCCALCSIZE_PARAMS);
@@ -1331,6 +1486,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 p.rgrc[0].top = if IsZoomed(h).as_bool() { top + frame(h) } else { top };
                 return r;
             }
+            WM_NCHITTEST if FULL.get() => return LRESULT(HTCLIENT as isize),
             WM_NCHITTEST => {
                 let r = DefWindowProcW(h, m, w, l);
                 if r.0 != HTCLIENT as isize {
@@ -1571,6 +1727,9 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             base,
             caret,
             lists: HashMap::new(),
+            leaving: vec![],
+            before: None,
+            unseen: None,
             stages: HashMap::new(),
             filled: 0,
             sheet: None,
@@ -1648,6 +1807,10 @@ pub fn snapshot<A: App>(app: &A, size: (f32, f32), scale: f32, dark: bool, scrol
             let y = scroll.min(most(l.rows, l.row, l.area.h));
             let (a, b) = block(l.rows, l.row, l.area.h, y, None);
             p.clip(l.area);
+            if let Some(Float::Plate(r)) = l.float {
+                p.fill(l.area, r, c.solid.alpha(0.9));
+                p.stroke(l.area, r, 1.0, c.line);
+            }
             p.inner(rect(l.area.x, l.area.y - y, l.area.w, l.rows as f32 * l.row), |p| {
                 let mut rows = Out::default();
                 let mut ui = Ui { p, c, active: true, most: false, fields: &fields, field: None, out: &mut rows };

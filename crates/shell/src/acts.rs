@@ -461,6 +461,7 @@ impl App {
             Act::Quit => self.quit(),
             Act::Files => self.run_part("--files"),
             Act::Video => self.run_part("--video"),
+            Act::View => self.run_part("--view"),
             Act::Debloat => self.run_part("--debloat"),
             Act::Studio => self.run_part("--wallpaper"),
             Act::TakeFolders(on) => {

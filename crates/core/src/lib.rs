@@ -16,6 +16,7 @@ pub mod laptop;
 pub mod layout;
 pub mod looks;
 pub mod market;
+pub mod media;
 pub mod procs;
 pub mod profile;
 pub mod quickadd;
