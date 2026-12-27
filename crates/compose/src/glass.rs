@@ -84,7 +84,16 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
 pub struct Shape {
     pub rect: Rect,
     pub radius: f32,
+    /// How far it leans to the right, as a share of its height. It leans around its middle.
+    pub lean: f32,
 }
+
+/// What lies in the shape reaches as far to the sides as the shape leans. `l` counts in thousandths,
+/// so that a spring sees it move like the numbers that are pixels.
+const PLACE: &str = "Vector3(g.px - g.w * g.ax - g.l * g.h * 0.0005, g.py - g.h * g.ay, 0)";
+const EXTENT: &str = "Vector2(g.w + g.l * g.h * 0.001, g.h)";
+/// Sideways by the height above the middle.
+const SHEAR: &str = "Matrix3x2(1, 0, -g.l * 0.001, 1, g.l * 0.001 * (g.py - g.h * g.ay + g.h * 0.5), 0)";
 
 pub struct Glass {
     gfx: Rc<Gfx>,
@@ -99,16 +108,17 @@ pub struct Glass {
     /// Not clipped; its origin is the overlay's origin too.
     pub above: ContainerVisual,
     anchor: Cell<(f32, f32)>,
-    values: RefCell<[Animated; 5]>,
+    values: RefCell<[Animated; 6]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
+    bare: Cell<bool>,
     lifted: Cell<f32>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
 }
 
-const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
+const NAMES: [&HSTRING; 6] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r"), h!("l")];
 
 impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
@@ -124,7 +134,7 @@ impl Glass {
         };
         const POS: &str = "Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)";
         let pos2 = expr(&HSTRING::from(POS))?;
-        let pos3 = expr(&HSTRING::from("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?;
+        let (place, extent, shear) = (expr(&HSTRING::from(PLACE))?, expr(&HSTRING::from(EXTENT))?, expr(&HSTRING::from(SHEAR))?);
         let size = expr(h!("Vector2(g.w, g.h)"))?;
         let radius = expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?;
 
@@ -137,11 +147,13 @@ impl Glass {
         let shadow = c.CreateSpriteVisual()?;
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
-        body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+        let clip = c.CreateGeometricClipWithGeometry(&geo)?;
+        clip.StartAnimation(h!("TransformMatrix"), &shear)?;
+        body.SetClip(&clip)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
-            v.StartAnimation(h!("Offset"), &pos3)?;
-            v.StartAnimation(h!("Size"), &size)?;
+            v.StartAnimation(h!("Offset"), &place)?;
+            v.StartAnimation(h!("Size"), &extent)?;
             body.Children()?.InsertAtTop(v)?;
         }
         let content = c.CreateContainerVisual()?;
@@ -156,6 +168,7 @@ impl Glass {
         line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Min(g.r, g.h / 2) - 0.5, Min(g.r, g.h / 2) - 0.5)"))?)?;
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
+        shape.StartAnimation(h!("TransformMatrix"), &shear)?;
         rim.Shapes()?.Append(&shape)?;
 
         let kids = root.Children()?;
@@ -175,9 +188,10 @@ impl Glass {
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
-            values: RefCell::new([Animated::new(0.0); 5]),
+            values: RefCell::new([Animated::new(0.0); 6]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
+            bare: Cell::new(false),
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
@@ -188,8 +202,8 @@ impl Glass {
     /// without this the text underneath would shine through. Call it before `style`.
     pub fn over(&self) -> Result<()> {
         let v = self.gfx.compositor.CreateSpriteVisual()?;
-        v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-        v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(PLACE))?)?;
+        v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(EXTENT))?)?;
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
         Ok(())
@@ -237,8 +251,8 @@ impl Glass {
             self.backdrop.SetOffset(Vector3::default())?;
             self.backdrop.SetSize(self.rim.Size()?)?;
         } else {
-            self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-            self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+            self.backdrop.StartAnimation(h!("Offset"), &expr(&HSTRING::from(PLACE))?)?;
+            self.backdrop.StartAnimation(h!("Size"), &expr(&HSTRING::from(EXTENT))?)?;
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
@@ -256,6 +270,7 @@ impl Glass {
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
+        self.shadow.StartAnimation(h!("TransformMatrix"), &expr(&HSTRING::from(format!("Matrix4x4(1, 0, 0, 0, -g.l * 0.001, 1, 0, 0, 0, 0, 1, 0, g.l * 0.001 * (g.h * 0.5 + {r}), 0, 0, 1)")))?)?;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
@@ -275,9 +290,9 @@ impl Glass {
         v.StartAnimation(h!("Offset"), &x)
     }
 
-    fn numbers(&self, s: Shape) -> [f32; 5] {
+    fn numbers(&self, s: Shape) -> [f32; 6] {
         let (ax, ay) = self.anchor.get();
-        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
+        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius, s.lean * 1000.0]
     }
 
     /// Change the resting point without moving anything.
@@ -309,15 +324,15 @@ impl Glass {
     /// Where it is on screen right now.
     pub fn shape(&self, now: Instant) -> Shape {
         let v = self.values.borrow();
-        let [px, py, w, h, r] = [0, 1, 2, 3, 4].map(|i| v[i].value(now));
+        let [px, py, w, h, r, l] = [0, 1, 2, 3, 4, 5].map(|i| v[i].value(now));
         let (ax, ay) = self.anchor.get();
-        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
+        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r, lean: l / 1000.0 }
     }
     pub fn target(&self) -> Shape {
         let v = self.values.borrow();
-        let [px, py, w, h, r] = [0, 1, 2, 3, 4].map(|i| v[i].target());
+        let [px, py, w, h, r, l] = [0, 1, 2, 3, 4, 5].map(|i| v[i].target());
         let (ax, ay) = self.anchor.get();
-        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
+        Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r, lean: l / 1000.0 }
     }
     /// How long until nothing of it is more than a pixel from where it belongs.
     pub fn left(&self, now: Instant) -> Duration {
@@ -340,6 +355,20 @@ impl Glass {
         self.visible.set(false);
         self.fade_until.set(None);
         self.root.SetIsVisible(false)
+    }
+    /// Only its content, because it lies on glass that is there already.
+    pub fn bare(&self, on: bool, time: Duration) -> Result<()> {
+        if self.bare.replace(on) == on {
+            return Ok(());
+        }
+        let to = if on { 0.0 } else { 1.0 };
+        fade(&self.backdrop, None, to, time, Duration::ZERO)?;
+        fade(&self.tint, None, to, time, Duration::ZERO)?;
+        fade(&self.rim, None, to, time, Duration::ZERO)?;
+        fade(&self.shadow, None, to, time, Duration::ZERO)
+    }
+    pub fn is_bare(&self) -> bool {
+        self.bare.get()
     }
     /// Give way a little under the finger.
     pub fn press(&self, down: bool, on: Option<Spring>) -> Result<()> {

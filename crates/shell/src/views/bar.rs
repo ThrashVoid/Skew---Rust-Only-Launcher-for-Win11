@@ -11,9 +11,10 @@ use skew_core::feeds::Sky;
 use skew_core::i18n::{plural, span, tr, weekday_short};
 use skew_core::{rect, Rect};
 
-pub const H: f32 = 40.0;
-pub const PILL_H: f32 = 46.0;
-pub const SLOT: f32 = 42.0;
+/// All of the dock is this high. Only news in the pill needs more.
+pub const H: f32 = 48.0;
+pub const PILL_H: f32 = H;
+pub const SLOT: f32 = 46.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -71,7 +72,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
+        let s = ui.spot(a.inset(2.0, 4.0), &whole.0, 11.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
@@ -276,9 +277,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(9.0);
                 draw(f);
                 f.gap(9.0);
-                let r = rect(from, 4.0, f.x - from, f.h - 8.0);
+                let r = rect(from, 5.0, f.x - from, f.h - 10.0);
                 if let Some(ui) = &mut f.ui {
-                    let s = ui.spot(r, label, 16.0, act);
+                    let s = ui.spot(r, label, 11.0, act);
                     s.alt = Act::Open(What::Menu(Menu::Bar));
                     s.detail = detail;
                 }
@@ -313,8 +314,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let now = skew_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                f.gap(8.0);
+                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 16.0, 600, c.text);
             });
             f.gap(6.0);
             return;
@@ -461,7 +462,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let icon = st.cfg.bar.icon_size;
     f.gap(5.0);
     f.add(SLOT, |ui, r| {
-        let a = r.center(36.0, 32.0);
+        let a = r.center(42.0, 38.0);
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Power));
@@ -475,7 +476,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
+            let s = ui.spot(r.center(42.0, 38.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.tip = Some(name.clone());
             s.drag = Some(t.id.clone());
@@ -502,7 +503,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 4.0), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.5, w, 4.0), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }
@@ -510,7 +511,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SLOT, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
-            ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+            ui.spot(r.center(42.0, 38.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
     f.gap(5.0);
@@ -555,6 +556,8 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
+        // At rest the dock is only what is needed: the clock opens the home panel as well.
+        Pill::Idle if st.cfg.bar.floating_panels => {}
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
@@ -583,8 +586,8 @@ fn pill(f: &mut Flow, st: &State) {
                 if n > 1 {
                     return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
                 }
-                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
+                ui.text(&title, rect(r.x, 7.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(doing(a.phase), rect(r.x, 24.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
             });
             f.gap(18.0);
         }
@@ -603,7 +606,7 @@ fn pill(f: &mut Flow, st: &State) {
             let shown = w.clamp(60.0, 210.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 7.0, r.w, 18.0), Some(rect(r.x, 24.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((title, t.title.clone(), style));
@@ -689,8 +692,8 @@ fn pill(f: &mut Flow, st: &State) {
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(title, rect(r.x, 7.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(sub, rect(r.x, 24.0, r.w, 16.0), 11.5, 400, c.dim);
             });
             f.gap(20.0);
         }

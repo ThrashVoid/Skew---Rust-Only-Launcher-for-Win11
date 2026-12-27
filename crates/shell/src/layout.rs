@@ -20,7 +20,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    let grows = grown.is_some_and(|g| g.0 == Island::Pill);
+    items.retain(|i| i.w > 0.0 || i.kind == Island::Apps || i.kind == Island::Pill && grows);
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -74,6 +75,20 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
     placed.into_iter().map(place).collect()
+}
+
+/// The one piece of glass all islands at rest lie on. It leans past the first and the last of them.
+pub fn dock(st: &State, ctx: Ctx, places: &[(Island, Rect)]) -> Option<Rect> {
+    let mut row = places.iter().filter(|(i, r)| !cornered(ctx, *i, *r)).map(|p| p.1);
+    let first = row.next()?;
+    let (x, end) = row.fold((first.x, first.right()), |a, r| (a.0.min(r.x), a.1.max(r.right())));
+    let y = if st.cfg.bar.edge == Edge::Bottom { ctx.h - MARGIN - bar::H } else { MARGIN };
+    Some(rect(x - OVER, y, end - x + 2.0 * OVER, bar::H))
+}
+const OVER: f32 = 4.0;
+/// Whether this is the button for the desktop, in a corner of its own.
+pub fn cornered(ctx: Ctx, i: Island, r: Rect) -> bool {
+    i == Island::ShowDesktop && r.right() > ctx.w - MARGIN - 1.0
 }
 
 /// Keep the whole row clear, even when a notification makes the pill taller.
@@ -149,10 +164,11 @@ mod tests {
     fn neighbours_make_room_for_an_open_panel() {
         let sh = shared();
         for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0), (1080.0, 1920.0)] {
+            // At rest there is nothing in the pill, and it is not there.
             for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
                 let (mut ctx, st) = screen(w, h);
                 let v = islands(&st, &sh, &mut ctx, grown);
-                assert!(v.iter().any(|i| i.0 == Island::Pill));
+                assert!(v.iter().any(|i| i.0 == Island::Apps));
                 if let Some((i, s)) = grown {
                     let r = v.iter().find(|x| x.0 == i).unwrap().1;
                     assert_eq!((r.w, r.h), s);
@@ -232,7 +248,7 @@ mod tests {
         for w in [1920.0, 1366.0, 1080.0, 800.0] {
             let mut ctx = screen(w, 900.0).0;
             let v = islands(&st, &sh, &mut ctx, None);
-            for must in [Island::Pill, Island::Status, Island::Apps] {
+            for must in [Island::Status, Island::Apps] {
                 assert!(v.iter().any(|i| i.0 == must), "{must:?} on {w}");
             }
             let (first, last) = (v[0].1, v[v.len() - 1].1);

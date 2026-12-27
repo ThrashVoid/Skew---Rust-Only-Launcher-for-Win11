@@ -1,0 +1,231 @@
+//! `--measure`: Skew uses itself for half a minute and writes down how long everything took and what it cost.
+//! The same run guards the limits in every build and tells the truth about a computer nobody here has seen.
+
+use crate::app::{App, Tick};
+use crate::state::{Page, Quick, What};
+use skew_core::config::Edge;
+use std::fmt::Write;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use windows::core::Result;
+use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Graphics::Dwm::DwmFlush;
+use windows::Win32::System::ProcessStatus::*;
+use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
+use windows::Win32::System::Threading::*;
+
+/// How often every panel opens.
+const ROUNDS: usize = 8;
+/// How long nothing happens for the measurement at rest.
+const REST: u64 = 30_000;
+/// Milliseconds that are worth a note.
+const SLOW: f64 = 16.0;
+
+const PANELS: [(&str, What); 5] = [("start", What::Start), ("home", What::Home), ("store", What::Market), ("quick", What::Quick(Quick::Main)), ("settings", What::Settings(Page::General))];
+
+const ABOUT: &str = "Times in milliseconds, memory in MB, idle in percent of one processor core.
+start: from starting the program to the first picture of the dock.
+drawn: from the request to everything being painted. shown: until Windows had it on its way to the screen.
+frame: from one picture of the desktop to the next while panels move. late: percent of them that came too late.
+blocked: the longest time during which a click would have had to wait.
+";
+
+enum Step {
+    /// Everything that starts with the bar has settled.
+    Begin,
+    Open(usize),
+    Close(usize),
+    Move(usize),
+    Rest,
+    End,
+}
+
+pub struct Measure {
+    file: Option<PathBuf>,
+    step: Step,
+    /// What was just asked for, and when.
+    asked: Option<(&'static str, Instant)>,
+    /// Name, milliseconds until all of it was drawn and sent, milliseconds until Windows had taken it over.
+    drawn: Vec<(&'static str, f64)>,
+    shown: Arc<Mutex<Vec<(&'static str, f64)>>>,
+    /// The first panels also fetch what is kept from then on.
+    first: f64,
+    start: f64,
+    before: usize,
+    rest: Option<(Instant, f64)>,
+    /// The time from one picture of the desktop to the next, while something moves.
+    pace: Arc<Mutex<Vec<f64>>>,
+    moving: Arc<AtomicBool>,
+    longest: f64,
+    /// What took long while panels moved, and all that happened at rest.
+    notes: Vec<String>,
+}
+
+fn ticks(t: FILETIME) -> u64 {
+    (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+}
+/// When this process began, in milliseconds before now, and the processor time it has used.
+fn times() -> (f64, f64) {
+    let (mut born, mut end, mut kernel, mut user) = Default::default();
+    unsafe {
+        let _ = GetProcessTimes(GetCurrentProcess(), &mut born, &mut end, &mut kernel, &mut user);
+        ((ticks(GetSystemTimePreciseAsFileTime()).saturating_sub(ticks(born))) as f64 / 1e4, (ticks(kernel) + ticks(user)) as f64 / 1e4)
+    }
+}
+/// Memory that belongs to this process alone, in bytes.
+fn private() -> usize {
+    let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
+    unsafe {
+        let _ = GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut _ as *mut _, c.cb);
+    }
+    c.PrivateUsage
+}
+/// The value that this share of all values does not exceed.
+fn share(v: &mut [f64], p: f64) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v.get(((v.len() as f64 * p).ceil() as usize).saturating_sub(1)).copied().unwrap_or(0.0)
+}
+
+impl Measure {
+    pub fn new(file: Option<PathBuf>) -> Measure {
+        let pace = Arc::new(Mutex::new(vec![]));
+        let moving = Arc::new(AtomicBool::new(false));
+        let (p, m) = (pace.clone(), moving.clone());
+        std::thread::spawn(move || {
+            let mut last = None::<Instant>;
+            // The strong count falls when the measuring is over.
+            while Arc::strong_count(&p) > 1 {
+                if !m.load(Relaxed) {
+                    last = None;
+                    std::thread::sleep(Duration::from_millis(4));
+                    continue;
+                }
+                if unsafe { DwmFlush() }.is_err() {
+                    return;
+                }
+                let now = Instant::now();
+                if let Some(t) = last.replace(now) {
+                    p.lock().unwrap().push((now - t).as_secs_f64() * 1e3);
+                }
+            }
+        });
+        Measure { file, step: Step::Begin, asked: None, drawn: vec![], shown: Default::default(), first: 0.0, start: 0.0, before: 0, rest: None, pace, moving, longest: 0.0, notes: vec![] }
+    }
+    fn report(&mut self) -> String {
+        let mut s = String::new();
+        let mb = |b: usize| b as f64 / (1 << 20) as f64;
+        let _ = writeln!(s, "start {:.1}\nfirst {:.1}", self.start, self.first);
+        let mut shown = self.shown.lock().unwrap().clone();
+        for (what, v) in [("drawn", &mut self.drawn), ("shown", &mut shown)] {
+            for name in PANELS.iter().map(|p| p.0).chain(["edge"]) {
+                let mut of: Vec<f64> = v.iter().filter(|x| x.0 == name).map(|x| x.1).collect();
+                let _ = writeln!(s, "{what}.{name} {:.1}", share(&mut of, 0.5));
+            }
+            let mut all: Vec<f64> = v.iter().filter(|x| x.0 != "edge").map(|x| x.1).collect();
+            let _ = writeln!(s, "{what}.most {:.1}\n{what}.worst {:.1}", share(&mut all, 0.95), share(&mut all, 1.0));
+        }
+        let mut pace = self.pace.lock().unwrap().clone();
+        let usual = share(&mut pace, 0.5);
+        let late = pace.iter().filter(|t| **t > usual * 1.5).count() as f64 / pace.len().max(1) as f64 * 100.0;
+        let _ = writeln!(s, "frame {usual:.2}\nframe.most {:.2}\nframe.late {late:.1}\nblocked {:.1}", share(&mut pace, 0.99), self.longest);
+        let (at, used) = self.rest.unwrap_or((Instant::now(), 0.0));
+        let _ = writeln!(s, "idle {:.3}", (times().1 - used) / at.elapsed().as_secs_f64().max(0.001) / 10.0);
+        let _ = writeln!(s, "memory.start {:.1}\nmemory {:.1}", mb(self.before), mb(private()));
+        for n in &self.notes {
+            let _ = writeln!(s, "{n}");
+        }
+        s
+    }
+}
+
+impl App {
+    /// This was done, in the time since then.
+    pub fn took(&mut self, since: Instant, what: Option<String>) {
+        let (Some(m), Some(what)) = (&mut self.measure, what) else { return };
+        let ms = since.elapsed().as_secs_f64() * 1e3;
+        if m.notes.len() < 60 && (m.rest.is_some() || ms > SLOW && m.moving.load(Relaxed)) {
+            let what: String = what.chars().take(60).collect();
+            m.notes.push(format!("# {} {ms:.1} {what}", if m.rest.is_some() { "at rest" } else { "slow" }));
+        }
+    }
+    /// Something was painted, or nothing had to be. `since`: when the loop woke up.
+    pub fn measured(&mut self, since: Instant) {
+        let Some(m) = &mut self.measure else { return };
+        if m.start == 0.0 {
+            m.start = times().0;
+            self.after(Tick::Measure, 5000);
+            return;
+        }
+        if m.moving.load(Relaxed) {
+            m.longest = m.longest.max(since.elapsed().as_secs_f64() * 1e3);
+        }
+        let Some((name, at)) = m.asked.take() else { return };
+        let ms = at.elapsed().as_secs_f64() * 1e3;
+        if m.first == 0.0 {
+            m.first = ms;
+            return;
+        }
+        if ms > SLOW {
+            m.notes.push(format!("# slow {ms:.1} to draw {name} (awake for {:.1})", since.elapsed().as_secs_f64() * 1e3));
+        }
+        m.drawn.push((name, ms));
+        let shown = m.shown.clone();
+        let _ = (|| -> Result<()> {
+            self.gfx.compositor.RequestCommitAsync()?.when(move |_| {
+                shown.lock().unwrap().push((name, at.elapsed().as_secs_f64() * 1e3));
+            })
+        })();
+    }
+    pub fn measure(&mut self) {
+        let Some(m) = &mut self.measure else { return };
+        let ask = |m: &mut Measure, name| m.asked = Some((name, Instant::now()));
+        let (next, wait) = match m.step {
+            Step::Begin => {
+                m.before = private();
+                m.moving.store(true, Relaxed);
+                (Step::Open(0), 100)
+            }
+            Step::Open(n) => {
+                let (name, what) = PANELS[n % PANELS.len()].clone();
+                ask(m, name);
+                self.open(what, None, None);
+                (Step::Close(n), 420)
+            }
+            Step::Close(n) => {
+                self.close(false);
+                (if n + 1 < ROUNDS * PANELS.len() { Step::Open(n + 1) } else { Step::Move(0) }, 260)
+            }
+            Step::Move(n) => {
+                // The last move brings the dock back to where it was.
+                ask(m, "edge");
+                self.set(|c| c.bar.edge = if c.bar.edge == Edge::Bottom { Edge::Top } else { Edge::Bottom });
+                (if n < 5 { Step::Move(n + 1) } else { Step::Rest }, 700)
+            }
+            Step::Rest if m.moving.swap(false, Relaxed) => (Step::Rest, 6000),
+            Step::Rest => {
+                m.rest = Some((Instant::now(), times().1));
+                (Step::End, REST)
+            }
+            Step::End => {
+                let text = m.report();
+                match m.file.take() {
+                    Some(f) => drop(std::fs::write(f, text)),
+                    None => {
+                        let f = skew_platform::util::data_dir().join("numbers.txt");
+                        if std::fs::write(&f, format!("{ABOUT}\n{text}")).is_ok() {
+                            let _ = std::process::Command::new("notepad.exe").arg(f).spawn();
+                        }
+                    }
+                }
+                self.quit = true;
+                return;
+            }
+        };
+        if let Some(m) = &mut self.measure {
+            m.step = next;
+        }
+        self.after(Tick::Measure, wait);
+    }
+}

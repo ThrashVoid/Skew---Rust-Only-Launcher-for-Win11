@@ -50,7 +50,7 @@ jobs:
       - name: Draw every view
         run: |
           mkdir views | Out-Null
-          foreach ($v in "bar","home","start","search","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-about","welcome0","welcome1","welcome2","welcome3") {
+          foreach ($v in "scene","bar","bar-full","home","start","search","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-about","welcome0","welcome1","welcome2","welcome3") {
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
           exit 0
@@ -76,6 +76,10 @@ jobs:
         with:
           name: skew-x64
           path: bin
+      # A fresh machine covers everything with its questions about privacy, and asks again when they are closed.
+      - run: |
+          New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+        shell: pwsh
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
       - uses: actions/upload-artifact@v4

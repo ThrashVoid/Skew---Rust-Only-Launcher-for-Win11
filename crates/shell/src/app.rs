@@ -84,6 +84,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// The next thing `--measure` does.
+    Measure,
 }
 
 struct TrayMenu {
@@ -157,6 +159,7 @@ pub struct App {
     pub st: State,
     pub motion: Motion,
     pub run: Run,
+    pub measure: Option<crate::measure::Measure>,
     pub link: Link,
     rx: Receiver<Msg>,
     host: isize,
@@ -234,7 +237,7 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
-    quit: bool,
+    pub quit: bool,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -281,6 +284,7 @@ impl App {
             st,
             motion: Motion::default(),
             run,
+            measure: None,
             link,
             rx,
             host,
@@ -388,8 +392,10 @@ impl App {
     }
 
     pub fn main_loop(&mut self) {
+        let mut woke = Instant::now();
         while !self.quit {
             let next = self.settle();
+            self.measured(woke);
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
             unsafe {
@@ -401,6 +407,7 @@ impl App {
                     if !GetMessageW(&mut m, None, 0, 0).as_bool() {
                         self.quit = true;
                     }
+                    woke = Instant::now();
                     // Without this the key that wakes us up types nothing.
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
@@ -414,17 +421,23 @@ impl App {
                 }
             }
             while let Some(e) = win::next() {
+                let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{e:?}")));
                 self.event(e);
+                self.took(t, name);
             }
             self.link.awake();
             while let Ok(m) = self.rx.try_recv() {
+                let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("message {:?}", std::mem::discriminant(&m))));
                 self.message(m);
+                self.took(t, name);
             }
             let now = Instant::now();
             let due: Vec<Tick> = self.timers.iter().filter(|t| t.1 <= now).map(|t| t.0).collect();
             for t in due {
                 self.cancel(t);
+                let (at, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{t:?}")));
                 self.tick(t);
+                self.took(at, name);
             }
         }
         self.leave();
@@ -699,11 +712,13 @@ impl App {
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
+            Tick::Measure => self.measure(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
+                    self.drop_shots();
                     self.gfx.trim();
                     util::give_back();
                 }
@@ -1642,16 +1657,18 @@ impl App {
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
+            // At rest there is no pill, and the clock is the button for it.
+            _ if self.screen(monitor).is_none_or(|s| s.island(Island::Pill).is_none()) => Island::Status,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
-                return s.island(island).or_else(|| s.island(Island::Pill));
+                return s.island(island).or_else(|| s.island(Island::Status));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
+            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Status)))?;
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -2258,14 +2275,16 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 }
 
 /// Start the interface and stay in it until the end.
-pub fn start(run: Run) -> Result<()> {
+pub fn start(run: Run, measure: Option<crate::measure::Measure>) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     // Animations need it for as long as the thread runs.
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
     // For dragging things onto the bar.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
-    App::new(run)?.main_loop();
+    let mut app = App::new(run)?;
+    app.measure = measure;
+    app.main_loop();
     Ok(())
 }
 

@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use skew_core::config::{Bar, Island};
+use skew_core::config::{Bar, Edge, Island};
 use skew_core::edit::{Move, TextBox};
 use skew_core::i18n::tr;
 use skew_core::layout::{drop_index, move_item};
@@ -145,7 +145,7 @@ impl App {
                         self.squeeze(n, Slot::Bar(i), false);
                         self.feel(n, Slot::Bar(i), place, None);
                         self.grab = Grab::Island(i);
-                        self.drag_island(n, i, x);
+                        self.drag_island(n, i, x, y);
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
@@ -174,7 +174,7 @@ impl App {
             Grab::App(..) => self.drag_app(n, x),
             Grab::Island(i) => {
                 let i = *i;
-                self.drag_island(n, i, x);
+                self.drag_island(n, i, x, y);
             }
             Grab::Window => {}
         }
@@ -589,7 +589,18 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
-    fn drag_island(&mut self, n: usize, i: Island, x: f32) {
+    fn drag_island(&mut self, n: usize, i: Island, x: f32, y: f32) {
+        // Far enough away from its edge the whole dock goes over to the other one.
+        let edge = if y < self.screens[n].ctx.h * 0.4 {
+            Edge::Top
+        } else if y > self.screens[n].ctx.h * 0.6 {
+            Edge::Bottom
+        } else {
+            self.st.cfg.bar.edge
+        };
+        if edge != self.st.cfg.bar.edge {
+            return self.set(|c| c.bar.edge = edge);
+        }
         self.shown.held = Some((i, x));
         self.dirty |= topic::VIEW;
         // The first island to the right of the pointer comes after it.
@@ -872,7 +883,7 @@ impl App {
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
-        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
+        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill).or_else(|| s.island(Island::Status))).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
@@ -1240,10 +1251,10 @@ impl App {
                 self.last = (sx, sy);
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].desktop_point(sx, sy);
-                let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
+                let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill | Island::Status), _)));
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
-                    if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
+                    if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill).or_else(|| self.screens[n].island(Island::Status))) {
                         self.open_soft(What::Home, m, r);
                     }
                 }

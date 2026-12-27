@@ -147,12 +147,13 @@ pub struct Palette {
 
 impl Palette {
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
-        let (h, _, _) = accent.hsl();
+        // The glass is a cool ink of its own; only what is lit takes the accent.
+        let h = 230.0;
         let strength = strength.clamp(0.3, 0.95);
         let on_accent = if accent.contrast(rgb(0x101014)) >= accent.contrast(Color::WHITE) { rgb(0x101014) } else { Color::WHITE };
         if dark {
-            let base = Color::from_hsl(h, 0.16, 0.075);
-            let deep = Color::from_hsl(h, 0.20, 0.055);
+            let base = Color::from_hsl(h, 0.30, 0.095);
+            let deep = Color::from_hsl(h, 0.36, 0.07);
             Self {
                 dark,
                 text: rgb(0xf6f6f8),
@@ -168,7 +169,7 @@ impl Palette {
                 on_accent,
                 tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
                 solid: Color::from_hsl(h, 0.10, 0.09),
-                rim: Color::WHITE.alpha(0.16),
+                rim: Color::WHITE.alpha(0.28),
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),

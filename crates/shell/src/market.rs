@@ -182,14 +182,17 @@ impl App {
     pub fn look_closer(&mut self, a: Option<&'static str>) {
         let m = &mut self.st.market;
         (m.open, m.shot, m.big) = (a, 1, false);
-        // A screenshot takes some megabytes, an icon next to nothing.
-        self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(crate::icons::STORE).is_none_or(|k| !k.contains('-')));
+        self.drop_shots();
         if self.panel() != Some(&What::Market) {
             // From the results in Start.
             return self.open(What::Market, None, None);
         }
         self.set_field(a.is_none().then_some(Field::Market));
         self.dirty |= topic::MARKET;
+    }
+    /// A screenshot takes some megabytes, an icon next to nothing.
+    pub fn drop_shots(&mut self) {
+        self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(crate::icons::STORE).is_none_or(|k| !k.contains('-')));
     }
     pub fn shot(&mut self, n: usize, big: bool) {
         (self.st.market.shot, self.st.market.big) = (n, big);
