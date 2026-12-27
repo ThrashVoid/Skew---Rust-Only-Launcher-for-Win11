@@ -45,12 +45,19 @@ jobs:
           name: skew-x64
           path: target/release/skew.exe
           if-no-files-found: error
+      # The window the bigger parts share, with nothing behind it. Tried on a real desktop like Skew itself.
+      - run: cargo build --profile fast --locked -p skew-window --example gallery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery
+          path: target/fast/examples/gallery.exe
       - name: Draw every view
         run: |
           mkdir views | Out-Null
           foreach ($v in "scene","bar","bar-full","home","start","search","quick","settings-general","settings-look","settings-bar","settings-about","welcome0","welcome1","welcome2","welcome3") {
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
+          foreach ($t in "dark","light") { .\target\fast\examples\gallery.exe "views\gallery-$t.png" $t 2>&1 | Write-Host }
           exit 0
       - uses: actions/upload-artifact@v4
         with:
@@ -74,9 +81,12 @@ jobs:
         with:
           name: skew-x64
           path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: gallery
+          path: bin
       # A fresh machine covers everything with its questions about privacy, and asks again when they are closed.
-      - run: |
-          New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+      - run: reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
         shell: pwsh
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
