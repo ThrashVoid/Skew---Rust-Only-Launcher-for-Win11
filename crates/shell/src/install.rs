@@ -94,6 +94,7 @@ pub fn install() -> Done {
     for (k, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
         util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
+    skew_view::kinds::offer(&to);
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
@@ -113,6 +114,8 @@ pub fn refresh() {
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
+    // Newer versions may know more kinds of files.
+    util::thread("kinds of files", move || skew_view::kinds::offer(&to));
 }
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.
@@ -144,6 +147,7 @@ pub fn uninstall(how: &[String]) -> Done {
     skew_window::close_all();
     skew_desktop::run(&["--quit".into()]);
     skew_files::takeover::give_back();
+    skew_view::kinds::withdraw();
     std::thread::sleep(Duration::from_millis(1500));
     skew_platform::saving::restore();
     taskbar::restore();

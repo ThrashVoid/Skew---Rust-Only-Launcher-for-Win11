@@ -21,6 +21,7 @@ skew-desktop = { path = "crates/desktop" }
 skew-cut = { path = "crates/cut" }
 skew-play = { path = "crates/play" }
 skew-video = { path = "crates/video" }
+skew-view = { path = "crates/view" }
 skew-debloat = { path = "crates/debloat" }
 skew-tasks = { path = "crates/tasks" }
 serde = { version = "1", features = ["derive"] }

@@ -24,6 +24,11 @@ fn kind(path: &Path) -> &'static HSTRING {
         Some("mov" | "qt") => h!("video/quicktime"),
         Some("mkv") => h!("video/x-matroska"),
         Some("webm") => h!("video/webm"),
+        Some("avi") => h!("video/avi"),
+        Some("wmv" | "asf") => h!("video/x-ms-wmv"),
+        Some("mpg" | "mpeg" | "m2v") => h!("video/mpeg"),
+        Some("ts" | "m2ts" | "mts") => h!("video/vnd.dlna.mpeg-tts"),
+        Some("3gp" | "3gpp" | "3g2") => h!("video/3gpp"),
         _ => h!("video/mp4"),
     }
 }

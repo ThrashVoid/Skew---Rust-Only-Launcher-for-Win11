@@ -53,6 +53,12 @@ jobs:
         with:
           name: gallery
           path: target/fast/examples/gallery.exe
+      # Says that a song is playing, for the test of the lyrics.
+      - run: cargo build --profile fast --locked -p skew-platform --example player
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player
+          path: target/fast/examples/player.exe
       - run: cargo build --profile fast --locked -p skew-tasks --example tasks
       - uses: actions/upload-artifact@v4
         with:
@@ -66,6 +72,11 @@ jobs:
           path: |
             target/fast/examples/video.exe
             target/fast/examples/cut.exe
+      - run: cargo build --profile fast --locked -p skew-view --example view
+      - uses: actions/upload-artifact@v4
+        with:
+          name: view
+          path: target/fast/examples/view.exe
       - run: cargo build --profile fast --locked -p skew-debloat --example debloat
       - uses: actions/upload-artifact@v4
         with:
@@ -79,7 +90,7 @@ jobs:
       - name: Draw every view
         run: |
           mkdir views | Out-Null
-          foreach ($v in "scene","bar","bar-full","home","start","start-compact","search","search-compact","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-laptop","settings-voidpad","voidpad-held","voidpad-app","voidpad-mouse","pill-next","settings-search","settings-keys","crop","settings-about","power","welcome0","welcome1","welcome2","welcome3") {
+          foreach ($v in "scene","bar","bar-full","home","home-lyrics","lyrics","start","start-compact","search","search-compact","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-laptop","settings-voidpad","voidpad-held","voidpad-app","voidpad-mouse","pill-next","settings-search","settings-keys","crop","settings-about","power","welcome0","welcome1","welcome2","welcome3") {
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
           foreach ($t in "dark","light") { .\target\fast\examples\gallery.exe "views\gallery-$t.png" $t 2>&1 | Write-Host }
@@ -89,6 +100,9 @@ jobs:
           foreach ($t in "dark","light") { .\target\fast\examples\video.exe --picture "views\video-$t.png" crates\video\tests\valley.mp4 $t saved 2>&1 | Write-Host }
           .\target\fast\examples\video.exe --picture "views\video-empty-dark.png" none empty 2>&1 | Write-Host
           foreach ($l in "de","ru") { .\target\fast\examples\video.exe --picture "views\video-small-$l.png" crates\video\tests\valley.mp4 $l small 2>&1 | Write-Host }
+          foreach ($t in "dark","light") { foreach ($v in "photo","film") { .\target\fast\examples\view.exe --picture "views\view-$v-$t.png" crates\video\tests\valley.mp4 $v $t 2>&1 | Write-Host } }
+          foreach ($v in "empty","bad") { .\target\fast\examples\view.exe --picture "views\view-$v-de.png" none $v de 2>&1 | Write-Host }
+          foreach ($v in "photo","film") { .\target\fast\examples\view.exe --picture "views\view-$v-small-ru.png" crates\video\tests\valley.mp4 $v ru small 2>&1 | Write-Host }
           foreach ($t in "dark","light") { foreach ($v in "main","review","apps","undo") { .\target\fast\examples\debloat.exe --picture "views\debloat-$v-$t.png" $t $v 2>&1 | Write-Host } }
           foreach ($l in "de","ru") { .\target\fast\examples\debloat.exe --picture "views\debloat-main-$l.png" $l small 2>&1 | Write-Host }
           foreach ($v in "folds","ridges","snow","ink","choose","sound","turns","widgets","sheet") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v.png" $v 2>&1 | Write-Host }
@@ -104,9 +118,12 @@ jobs:
           $env:SKEW_SKIN = "pixel"
           .\target\fast\examples\tasks.exe --picture "views\tasks-main-pixel.png" dark main 2>&1 | Write-Host
           .\target\fast\examples\video.exe --picture "views\video-pixel.png" crates\video\tests\valley.mp4 dark saved 2>&1 | Write-Host
+          .\target\fast\examples\view.exe --picture "views\view-film-pixel.png" crates\video\tests\valley.mp4 film dark 2>&1 | Write-Host
           .\target\fast\examples\debloat.exe --picture "views\debloat-main-pixel.png" dark main 2>&1 | Write-Host
           exit 0
       - run: .\scripts\show-pictures.ps1 views *pixel*.png
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 views view-*.png
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
@@ -121,7 +138,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        part: [basics, blocks, shortcuts, kill, laptop, install]
+        part: [basics, blocks, shortcuts, lyrics, kill, laptop, install]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -134,10 +151,14 @@ jobs:
         with:
           name: gallery
           path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
+          path: bin
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 desktop
-        if: ${{ always() && contains(fromJSON('["blocks", "shortcuts"]'), matrix.part) }}
+        if: ${{ always() && contains(fromJSON('["blocks", "shortcuts", "lyrics"]'), matrix.part) }}
         shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -189,6 +210,32 @@ jobs:
         if: always()
         with:
           name: desktop-${{ matrix.os }}-video
+          path: desktop
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # The viewer: goes through a folder of pictures, zooms, deletes and brings back, and plays a film with subtitles.
+  view:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: view
+          path: bin
+      - run: .\scripts\view-test.ps1 -Exe bin\view.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-view
           path: desktop
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()
@@ -251,7 +298,7 @@ jobs:
 
   # Pictures for the README and for whoever reviews a change. Only when the commit asks for it with [pictures].
   pictures:
-    needs: [build, desktop, tasks, video, debloat, wallpaper]
+    needs: [build, desktop, tasks, video, view, debloat, wallpaper]
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: ubuntu-latest
     permissions:

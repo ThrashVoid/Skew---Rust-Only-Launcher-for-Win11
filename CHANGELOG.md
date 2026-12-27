@@ -22,8 +22,10 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - `--measure` writes how fast Skew is on a computer and what it costs. Every build has to stay within limits.
 - Debloat tools: 30 changes to Windows with a page that shows each value first, undo for all of them, and removing preinstalled apps.
 - A video editor that cuts and joins MP4 and MOV without encoding them again. The original is never written to.
+- A window for pictures and videos, `skew.exe --view`: zoom, turn, slide show and full screen, subtitles, speed and sound tracks, and films go on where they were stopped. The file manager opens them in it, and Windows offers it under Open with.
 - VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.
 - Moving wallpapers, videos, GIFs and pictures behind the icons, and widgets on top of them, in a process of their own that stands still when nobody can see it.
 - A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.
 - Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. The home panel, the to-do list, Settings and the power menu can have some too, and have none until you choose them.
 - Start can be compact: a narrow list with the pinned apps as icons above it. The switch is in Settings, under Search.
+- Synced lyrics in the home panel, and a panel of their own where a click on a line goes there. SkewPlay's are used as they are; for other players a switch under Privacy allows asking LRCLIB. It is off at first.

@@ -168,7 +168,8 @@ Check "not a single frame is drawn" ((Ask).frames -eq $a)
 $ms = Until { (Ask).asleep } 15
 Check "after a while it sleeps" ($null -ne $ms)
 Start-Sleep 6
-$l = Load 10; $mb = Memory
+# Windows counts in steps of 15.6 ms: in 10 seconds two of them were already 0.31 %. In 30 seconds the limit is five.
+$l = Load 30; $mb = Memory
 Check ("asleep it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.away * $slow)) ($l -le $limits.away * $slow)
 Check ("asleep it takes {0:n1} MB, at most {1}" -f $mb, ($limits.asleep * $slow)) ($mb -le $limits.asleep * $slow)
 $a = (Ask).frames; $cover.Kill()
@@ -208,6 +209,8 @@ Say "Files"
 Clear-Desk
 foreach ($f in "clip.mp4", "clip.gif") {
   Settings "$media\$f"; Change; Start-Sleep 3
+  # Windows on ARM has to translate all it has for videos first, which now and then takes longer.
+  $first = (Ask).frames; $null = Until { $x = Ask; $x.frames -gt $first -or $x.error -ne "none" } 15
   $a = Ask; Start-Sleep 2; $b = Ask
   # Windows Server comes without the parts that play videos.
   $server = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1

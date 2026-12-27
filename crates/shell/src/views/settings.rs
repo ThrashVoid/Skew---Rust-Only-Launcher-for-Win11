@@ -231,6 +231,9 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.switch(tr("Open folders with Skew"), tr("Also drives and Win+E, instead of File Explorer"), st.folders, Act::TakeFolders(!st.folders));
+            l.toggle(tr("Open pictures and videos with Skew"), tr("From Skew's file manager. Everywhere else, Windows offers Skew under Open with"), cfg.general.view_media, |c| {
+                c.general.view_media ^= true
+            });
             l.button(tr("Debloat"), tr("Turn off ads and clutter in Windows, and take it back at any time"), tr("Open"), Act::Debloat);
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
@@ -556,6 +559,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.toggle(tr("Look up lyrics"), tr("Sends title, artist and length of a song to LRCLIB while you look at it"), cfg.feeds.lyrics, |c| c.feeds.lyrics ^= true);
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(skew_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

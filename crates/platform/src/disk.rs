@@ -185,6 +185,20 @@ fn number(h: HRESULT) -> Error {
     }
 }
 
+/// The path without shortened names such as `RUNNER~1`, which older programs still hand over.
+pub fn whole_name(p: &Path) -> PathBuf {
+    let from = HSTRING::from(p);
+    let mut b = vec![0u16; 1024];
+    let mut n = unsafe { GetLongPathNameW(&from, Some(&mut b)) } as usize;
+    if n > b.len() {
+        b.resize(n, 0);
+        n = unsafe { GetLongPathNameW(&from, Some(&mut b)) } as usize;
+    }
+    if n == 0 || n > b.len() {
+        return p.into();
+    }
+    PathBuf::from(String::from_utf16_lossy(&b[..n]))
+}
 /// Into the Recycle Bin. Where there is none, nothing happens and the answer is `Unsupported`.
 pub fn recycle(items: &[PathBuf]) -> Vec<Fate> {
     // The shell wants a thread that nothing else has made plans with.
@@ -199,6 +213,8 @@ pub fn recycle(items: &[PathBuf]) -> Vec<Fate> {
 unsafe fn recycle_here(items: &[PathBuf]) -> Vec<Fate> {
     let fates: Rc<RefCell<Vec<(String, Fate)>>> = Default::default();
     let mut early: Vec<Option<Error>> = vec![];
+    // Windows tells of them by their whole names. Afterwards there is nothing left to ask for one.
+    let names: Vec<String> = items.iter().map(|p| short(&whole_name(p)).to_string_lossy().to_lowercase()).collect();
     let all = (|| -> windows::core::Result<()> {
         unsafe {
             let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -220,11 +236,11 @@ unsafe fn recycle_here(items: &[PathBuf]) -> Vec<Fate> {
     items
         .iter()
         .zip(early)
-        .map(|(p, early)| {
+        .zip(names)
+        .map(|((p, early), name)| {
             if let Some(e) = early {
                 return Err(e);
             }
-            let name = short(p).to_string_lossy().to_lowercase();
             let told = fates.iter().position(|f| f.0 == name).map(|i| fates.swap_remove(i).1);
             // What counts in the end is whether it is still there.
             let there = std::fs::symlink_metadata(p).is_ok();

@@ -191,6 +191,8 @@ pub struct General {
     pub tasks_key: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
+    /// Our file manager opens pictures and videos in our own window.
+    pub view_media: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
@@ -337,6 +339,8 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+    /// Ask LRCLIB for the words of the song that plays.
+    pub lyrics: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -454,6 +458,7 @@ impl Default for General {
             tasks_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
+            view_media: true,
             welcomed: false,
             updates: true,
         }
@@ -539,7 +544,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, lyrics: false }
     }
 }
 

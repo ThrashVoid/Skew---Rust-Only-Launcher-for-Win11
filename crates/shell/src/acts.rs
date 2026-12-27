@@ -186,6 +186,13 @@ impl App {
                 }
                 let _ = self.to.media.send(c);
             }
+            Act::Seek(to) => {
+                if let Some(t) = &mut self.st.track {
+                    (t.position, t.at) = (to, Instant::now());
+                    let _ = self.to.media.send(media::Cmd::Seek(to));
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Act::Timer(s) => self.timer(s, false),
             Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
             Act::TimerPause => {
@@ -461,6 +468,7 @@ impl App {
             Act::Quit => self.quit(),
             Act::Files => self.run_part("--files"),
             Act::Video => self.run_part("--video"),
+            Act::View => self.run_part("--view"),
             Act::Debloat => self.run_part("--debloat"),
             Act::Studio => self.run_part("--wallpaper"),
             Act::TakeFolders(on) => {

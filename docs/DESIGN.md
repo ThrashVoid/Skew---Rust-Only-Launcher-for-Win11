@@ -376,7 +376,24 @@ unpacked, so none gets worse, and it is as fast as copying. It knows nothing of 
 `cargo test -p skew-cut -- --include-ignored` cuts a dozen kinds of video and has FFmpeg compare every picture with the source. Skew itself has no FFmpeg.
 
 `crates/play` shows videos with what Windows has. The pictures go from the graphics card to the compositor without passing through the program, and
-the line over the strip is moved by the compositor. It is made for the editor and for a player later. `crates/video` is the editor, a process of its own.
+the line over the strip is moved by the compositor. The editor and the viewer share it. `crates/video` is the editor, a process of its own.
+
+## Looking at pictures and videos
+
+`skew.exe --view [files]` shows pictures and plays videos, in one window and a process of its own. One file brings the others of its folder along, in the
+order the file manager has; several files are shown as they are. `crates/view` holds it all.
+
+- Windows unpacks the files, so every kind it knows works, and what an add-on from its store teaches it as well. If one is missing, the window offers it.
+- A picture is unpacked in the size of the window, in the colours it was taken in, the right way up. Zoomed in further, the visible part is read again
+  with all its points, so a photo of 100 megapixels costs no more memory than a small one. The next and the previous picture are read ahead.
+- Zooming, moving and changing to the next picture are movements of the compositor. The window paints nothing for them.
+- The buttons float over the picture on a plate of glass and go when the pointer rests. Then nothing runs at all, except a film.
+- Films get their subtitles from an SRT or VTT file with the same name. Where somebody stopped in one of five minutes or more is kept in `watched.json`,
+  for the last films only, and goes when Skew is removed.
+- Deleting always means the Recycle Bin, and Undo brings the file back. Where there is no bin, nothing is deleted.
+- Skew offers itself under *Open with*, and in the page of Windows for default apps. It never makes itself the default: only the person can, over there.
+
+`scripts/view-test.ps1` does all of that on a real desktop.
 
 ## The file manager
 

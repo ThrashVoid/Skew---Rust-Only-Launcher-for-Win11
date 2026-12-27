@@ -35,6 +35,14 @@ pub(crate) struct ListAt {
     pub area: Rect,
     pub row: f32,
     pub rows: usize,
+    pub float: Option<Float>,
+}
+/// How a part that floats over the stages looks from outside.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Float {
+    Bare,
+    /// A plate of glass with corners this round.
+    Plate(f32),
 }
 pub(crate) struct Out<A> {
     pub spots: Vec<Spot<A>>,
@@ -128,7 +136,13 @@ impl<A: Clone + PartialEq> Ui<'_, '_, A> {
     }
     /// Rows of the same height that scroll. [`App::row`](crate::App::row) draws them.
     pub fn list(&mut self, id: Id, area: Rect, row: f32, rows: usize) {
-        self.out.lists.push(ListAt { id, area, row, rows });
+        self.out.lists.push(ListAt { id, area, row, rows, float: None });
+    }
+    /// A small part that lies over the stages, on a plate of glass with this `radius` or on nothing. It fades in when it is
+    /// announced for the first time and out when it no longer is. [`App::row`](crate::App::row) draws it, as the only row
+    /// of a list, and [`Cx::only_rows`](crate::Cx::only_rows) paints it alone.
+    pub fn float(&mut self, id: Id, area: Rect, radius: Option<f32>) {
+        self.out.lists.push(ListAt { id, area, row: area.h, rows: 1, float: Some(radius.map_or(Float::Bare, Float::Plate)) });
     }
     /// A place for pictures that move by themselves, such as a film. [`App::staged`](crate::App::staged) fills it.
     /// It covers what is drawn there, and clicks go to the spots under it.
