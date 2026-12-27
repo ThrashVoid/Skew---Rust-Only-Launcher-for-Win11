@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::Result;
 
 const SIZE: (f32, f32) = (860.0, 660.0);
@@ -23,6 +23,8 @@ const LIST: &str = "processes";
 const FIND: &str = "find";
 /// How often everything is looked at.
 const TURN: Duration = Duration::from_millis(1000);
+/// Names and pictures found within this time appear together.
+const TOGETHER: Duration = Duration::from_millis(300);
 /// As long as the pointer has moved this short a time ago, rows stay where they are.
 const HOLD: Duration = Duration::from_secs(3);
 
@@ -45,7 +47,7 @@ pub enum Msg {
     Looked(Vec<Proc>),
     Windows(HashMap<u32, Windows>),
     Read(Reading),
-    Known(String, String, Option<Pixels>),
+    Known(Vec<(String, String, Option<Pixels>)>),
     Ended(Outcome),
     /// Come to the front.
     Front,
@@ -330,9 +332,11 @@ impl App for Tasks {
                 self.m.read(r);
                 cx.still();
             }
-            Msg::Known(path, name, icon) => {
-                self.icons.insert(path.clone(), icon.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
-                self.m.named(path, name);
+            Msg::Known(all) => {
+                for (path, name, icon) in all {
+                    self.icons.insert(path.clone(), icon.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
+                    self.m.named(path, name);
+                }
             }
             Msg::Ended(o) => self.m.ended(o),
             Msg::Front => {
@@ -537,9 +541,19 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     });
     let link = l.clone();
     util::thread("names", move || {
-        for path in names {
-            let icon = procs::icon(&path, 40);
-            if !link.send(Msg::Known(path.clone(), wins::describe(&path), icon)) {
+        // Several at once: each message paints the window anew, and fifty paintings in a row make Direct3D hold on to 20 MB.
+        let (mut found, mut since) = (vec![], Instant::now());
+        loop {
+            let next = if found.is_empty() { names.recv().ok() } else { names.try_recv().ok() };
+            if found.is_empty() {
+                since = Instant::now();
+            }
+            let more = next.is_some();
+            if let Some(path) = next {
+                let icon = procs::icon(&path, 40);
+                found.push((path.clone(), wins::describe(&path), icon));
+            }
+            if found.is_empty() || (!more || since.elapsed() > TOGETHER) && !link.send(Msg::Known(std::mem::take(&mut found))) {
                 return;
             }
         }
