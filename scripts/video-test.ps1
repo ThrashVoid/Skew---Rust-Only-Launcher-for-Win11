@@ -49,7 +49,15 @@ function Load($p, $seconds) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
   ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
 }
-function Keys($k, $wait = 500) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+# Windows 11 on ARM offers to install Linux in the middle of it, in a window that takes any key for a yes.
+function Ours {
+  $w = Get-Process wsl -ErrorAction SilentlyContinue
+  if ($w) { Say "      closing wsl"; $w | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+  if ($script:p -and -not $script:p.HasExited -and [Win]::Front() -ne $script:p.Id -and [Win]::Title() -notin "Search", "Start") {
+    $null = [Win]::SetForegroundWindow([Win]::Of($script:p.Id)); Start-Sleep -Milliseconds 500
+  }
+}
+function Keys($k, $wait = 500) { Ours; [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
 # How many points differ between two pictures, in a hundred, looking at every fourth one.
 function Differ($a, $b) {
   $n = 0; $all = 0
