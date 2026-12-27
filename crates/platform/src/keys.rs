@@ -195,8 +195,9 @@ impl Machine {
         let was = std::mem::replace(&mut self.down[i], down);
         let used = self.used;
         let mut out = self.decide(vk, down, was, on, now);
-        if down && was && self.eaten[i] && !out.swallow {
+        if down && was && self.win && self.eaten[i] && !out.swallow {
             // Held for longer than what it was for: Windows has not seen the press, and must not take this for one.
+            // Once Win is let go it is only a letter, and is typed.
             self.used = used;
             out = Verdict { swallow: true, ..Default::default() };
         }
