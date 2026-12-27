@@ -36,6 +36,8 @@ pub enum Grab {
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
     Text(Field, Slot),
+    /// The picture whose part is being chosen: where the pointer was, and the size of the frame.
+    Picture(f32, f32, f32),
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
@@ -166,6 +168,11 @@ impl App {
             Grab::Slide(s, r, thick) => {
                 let (s, r, thick) = (s.clone(), *r, *thick);
                 self.slide(&s, r, thick, x);
+            }
+            Grab::Picture(px, py, frame) => {
+                let (by, frame) = (((x - px) / frame, (y - py) / frame), *frame);
+                self.grab = Grab::Picture(x, y, frame);
+                self.push_picture(by);
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
@@ -373,7 +380,7 @@ impl App {
             self.keep_open(h);
         }
         // Back from another window to one of ours that stayed open.
-        if slot == Slot::Sheet && matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) && wins::foreground() != h {
+        if slot == Slot::Sheet && matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_) | What::Crop)) && wins::foreground() != h {
             self.keep_open(h);
         }
         win::capture(Some(h));
@@ -383,6 +390,7 @@ impl App {
                 self.slide(s, r, thick, x);
                 Grab::Slide(s.clone(), r, thick)
             }
+            (Act::PushPicture, Button::Left) => Grab::Picture(x, y, crate::views::crop::FRAME),
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
                 self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
@@ -511,7 +519,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Picture(..) => {}
         }
     }
 
@@ -549,8 +557,21 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Slide::Zoom => {
+                if let Some(c) = &mut self.st.crop {
+                    c.view = c.view.at_level(c.whole.w, c.whole.h, v);
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
+        }
+    }
+    /// Move the picture in its frame, by parts of the frame.
+    fn push_picture(&mut self, by: (f32, f32)) {
+        if let Some(c) = &mut self.st.crop {
+            c.view = c.view.pushed(c.whole.w, c.whole.h, by);
+            self.dirty |= topic::VIEW;
         }
     }
     fn slide_end(&mut self, s: &Slide) {
@@ -618,6 +639,10 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        if slot == Slot::Sheet && self.panel() == Some(&What::Crop) {
+            let level = self.st.crop.as_ref().map_or(0.0, |c| c.view.level());
+            return self.slide_to(&Slide::Zoom, (level + delta as f32 / 120.0 * 0.08).clamp(0.0, 1.0));
+        }
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if bar {
             // Fine wheels send many small steps.
@@ -810,6 +835,7 @@ impl App {
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
+            VK_ESCAPE if self.panel() == Some(&What::Crop) => return self.end_crop(false),
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
@@ -849,6 +875,8 @@ impl App {
                 } else if let Some(What::Welcome(n)) = self.panel() {
                     let next = if *n < crate::views::welcome::LAST { Act::Open(What::Welcome(n + 1)) } else { Act::Close };
                     self.act(next, self.keyboard());
+                } else if self.panel() == Some(&What::Crop) {
+                    self.end_crop(true);
                 }
                 return;
             }
@@ -869,6 +897,16 @@ impl App {
         }
         match k {
             VK_LEFT | VK_RIGHT if self.nudge(if k == VK_LEFT { -0.05 } else { 0.05 }) => {}
+            // The arrows go the way the picture does.
+            VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if self.panel() == Some(&What::Crop) && self.focus.is_none() => {
+                let step = if shift { 0.1 } else { 0.02 };
+                self.push_picture(match k {
+                    VK_LEFT => (-step, 0.0),
+                    VK_RIGHT => (step, 0.0),
+                    VK_UP => (0.0, -step),
+                    _ => (0.0, step),
+                });
+            }
             VK_LEFT => self.go(-1.0, 0.0),
             VK_RIGHT => self.go(1.0, 0.0),
             VK_UP => self.go(0.0, -1.0),

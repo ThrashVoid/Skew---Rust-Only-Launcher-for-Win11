@@ -13,5 +13,8 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - The bar starts with only what it needs. The meters are one choice away in the welcome.
 - The dock is one floating plate of glass with everything on it. It can be dragged to the other edge of the screen by a group on it.
 - Start has its search at the bottom, next to the dock, and home does without cards.
+- Start lists apps, then games. Uninstallers, manuals, links, tools of Windows and shortcuts to nowhere are left out, unless "Show all apps" is on in Settings. Any app can be hidden from Start.
+- An app whose shortcut has lost its icon gets the one of its program. A pin that Windows cannot name or start is not shown.
+- The picture of the profile is moved and zoomed in its frame, and can be cut anew at any time.
 - Ctrl+Shift+Esc opens Skew's own task manager, in a process of its own. A switch gives the keys back to Windows.
 - `--measure` writes how fast Skew is on a computer and what it costs. Every build has to stay within limits.

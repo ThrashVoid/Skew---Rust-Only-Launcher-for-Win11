@@ -401,7 +401,8 @@ impl App {
             woke = Instant::now();
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
-            let mut name = None;
+            let mut slowest = (0, Duration::ZERO);
+            let busy = if self.measure.is_some() { crate::measure::own_time() } else { Duration::ZERO };
             unsafe {
                 let mut m = MSG::default();
                 let due = next.is_some_and(|t| t <= Instant::now());
@@ -412,20 +413,29 @@ impl App {
                         self.quit = true;
                     }
                     woke = Instant::now();
-                    name = self.measure.as_ref().map(|_| format!("window message {:#x}", m.message));
+                    slowest.0 = m.message;
                     // Without this the key that wakes us up types nothing.
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
+                    slowest.1 = woke.elapsed();
                 }
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                     if m.message == WM_QUIT {
                         self.quit = true;
                     }
+                    let t = Instant::now();
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
+                    if t.elapsed() > slowest.1 {
+                        slowest = (m.message, t.elapsed());
+                    }
                 }
             }
-            self.took(woke, name.filter(|_| woke.elapsed().as_millis() > 0));
+            if self.measure.is_some() && woke.elapsed().as_millis() > 0 {
+                // Whether it was our own work or somebody else let us wait.
+                let own = crate::measure::own_time().saturating_sub(busy).as_millis();
+                self.took(woke, Some(format!("window messages, {own} own, {} in {:#x}", slowest.1.as_millis(), slowest.0)));
+            }
             while let Some(e) = win::next() {
                 let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{e:?}")));
                 self.event(e);
@@ -765,7 +775,7 @@ impl App {
                     if here(&self.shown.menu) {
                         self.close_menu();
                     }
-                    if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
+                    if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_) | What::Crop)) {
                         // What is typed now goes elsewhere.
                         self.set_field(None);
                     }
@@ -1189,9 +1199,19 @@ impl App {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
             Msg::ChosenPicture(None) => self.say(tr("That picture could not be read"), ""),
-            Msg::ChosenPicture(Some(name)) => {
-                profile::keep_picture(&st.profile, &name);
-                self.set(move |c| c.general.picture = name.clone());
+            Msg::Whole(None) => self.say(tr("That picture could not be read"), ""),
+            Msg::Whole(Some((name, p, view))) => {
+                let back = match self.panel() {
+                    Some(w @ (What::Settings(_) | What::Welcome(_))) => w.clone(),
+                    _ => What::Settings(Page::General),
+                };
+                let back = self.st.crop.take().map_or(back, |c| c.back);
+                self.st.crop = Some(Crop { view: view.within(p.w, p.h), whole: Bitmap::new(p.w, p.h, p.bgra), name, back });
+                self.open(What::Crop, None, None);
+            }
+            Msg::ChosenPicture(Some((name, whole, part))) => {
+                self.set(move |c| (c.general.picture, c.general.picture_whole, c.general.picture_part) = (name.clone(), whole.clone(), part));
+                self.sweep_pictures();
             }
             Msg::Picked(p) => self.picked(p),
         }
@@ -1403,7 +1423,7 @@ impl App {
         self.apps_again = vec![10_000, 4000];
         self.later(Tick::Apps, ms);
     }
-    fn refresh_search(&mut self) {
+    pub fn refresh_search(&mut self) {
         if self.panel() != Some(&What::Start) {
             return;
         }
@@ -1413,6 +1433,24 @@ impl App {
         }
         self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
         self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
+    }
+
+    /// Take away the pictures of the profile that nothing needs any more.
+    pub fn sweep_pictures(&self) {
+        let g = &self.st.cfg.general;
+        let open = self.st.crop.as_ref().map_or("", |c| c.name.as_str());
+        profile::keep_pictures(&self.st.profile, &[&g.picture, &g.picture_whole, open]);
+    }
+    /// Leave the choice of a part, and go back to where it was asked for.
+    pub fn end_crop(&mut self, take: bool) {
+        let Some(c) = self.st.crop.take() else { return self.close(true) };
+        let monitor = self.shown.panel.as_ref().map(|p| p.monitor);
+        self.open(c.back, monitor, None);
+        if take {
+            jobs::cut_picture(&self.link, self.st.profile.clone(), c.name, c.view);
+        } else {
+            self.sweep_pictures();
+        }
     }
 
     /// Exchange pins that cannot be started for the apps they stand for.
@@ -1445,7 +1483,7 @@ impl App {
             owner.insert(w.hwnd, id);
         }
         let pairs: Vec<(isize, String)> = list.iter().map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
-        let pins = st.pins().to_vec();
+        let pins: Vec<String> = st.pins().iter().filter(|p| st.startable(p)).cloned().collect();
         if st.cfg.bar.pins.is_none() && self.pins_were != pins {
             // The taskbar's pins arrive after the first look at the windows, and again with better ids. An arrangement
             // of one's own is in the settings.
@@ -1796,6 +1834,10 @@ impl App {
         self.commit_field();
         self.set_field(None);
         self.forget_password();
+        if p.what == What::Crop {
+            self.st.crop = None;
+            self.sweep_pictures();
+        }
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }

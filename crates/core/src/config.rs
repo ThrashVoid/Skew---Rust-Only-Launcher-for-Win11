@@ -152,6 +152,9 @@ pub struct General {
     pub name: String,
     /// A file in the folder of the profile; empty shows the first letter of the name.
     pub picture: String,
+    /// The picture as it was chosen, and which part of it is shown.
+    pub picture_whole: String,
+    pub picture_part: crate::profile::View,
     pub size: Size,
     pub replace_taskbar: bool,
     pub win_key: bool,
@@ -273,6 +276,10 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// Also what is no app anybody looks for, and what was hidden.
+    pub everything: bool,
+    /// Apps the user does not want to see in Start.
+    pub hidden: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -327,6 +334,8 @@ impl Default for General {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
             picture: String::new(),
+            picture_whole: String::new(),
+            picture_part: Default::default(),
             size: Size::Normal,
             replace_taskbar: true,
             win_key: true,
@@ -395,7 +404,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, everything: false, hidden: vec![] }
     }
 }
 impl Default for Alerts {
@@ -474,6 +483,9 @@ impl Config {
         }
         if !crate::profile::is_picture(&self.general.picture) {
             self.general.picture.clear();
+        }
+        if !crate::profile::is_whole(&self.general.picture_whole) {
+            self.general.picture_whole.clear();
         }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));

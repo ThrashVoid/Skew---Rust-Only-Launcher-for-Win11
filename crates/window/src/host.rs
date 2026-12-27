@@ -327,7 +327,10 @@ struct Look {
 fn look(dark: Option<bool>) -> Look {
     let cfg = Config::load(&profile::settings(&util::data_dir()));
     let sys = util::system_look();
-    i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
+    // A picture in a given look comes in the language that was set before.
+    if dark.is_none() {
+        i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
+    }
     let dark = dark.unwrap_or(match cfg.look.theme {
         Theme::Dark => true,
         Theme::Light => false,

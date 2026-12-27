@@ -101,7 +101,7 @@ function Changed($a, $b) {
   $n / $all
 }
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
-function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks)" } | Select-Object -First 1 }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|apps)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
@@ -194,6 +194,29 @@ if ($m) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 20; $p.Refresh()
   Say ("      processor at rest {0:n2} % of one core" -f (($p.TotalProcessorTime.TotalMilliseconds - $a) / 200))
 }
+
+Say "What Start lists"
+$menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
+$shell = New-Object -ComObject WScript.Shell
+$made = @{ "Skewprobe" = "$env:SystemRoot\System32\charmap.exe"; "Uninstall Skewprobe" = "$env:SystemRoot\System32\cleanmgr.exe"; "Skewprobe lost" = "$env:SystemDrive\nowhere\lost.exe" }
+foreach ($name in $made.Keys) { $l = $shell.CreateShortcut("$menu\$name.lnk"); $l.TargetPath = $made[$name]; $l.Save() }
+$list = @()
+foreach ($i in 1..10) {
+  Start-Sleep 2
+  Run @("--apps", "`"$Out\apps.txt`"")
+  $list = @(Get-Content "$Out\apps.txt" -Encoding utf8 -ErrorAction SilentlyContinue | ForEach-Object { $k, $icon, $name, $id, $target = $_ -split "`t"; [pscustomobject]@{ Kind = $k; Icon = $icon; Name = $name; Id = $id; Target = $target } })
+  if (@($list | Where-Object Name -match "Skewprobe").Count -eq 3) { break }
+}
+$list | ForEach-Object { Say "      $($_.Kind), $($_.Icon): $($_.Name)   [$($_.Id)]" }
+$kind = { param($n) ($list | Where-Object Name -eq $n | Select-Object -First 1).Kind }
+Check "apps are listed" (@($list | Where-Object Kind -eq "app").Count -gt 3)
+Check "a new program is one of them" ((& $kind "Skewprobe") -eq "app")
+Check "its uninstaller is not" ((& $kind "Uninstall Skewprobe") -eq "extra")
+Check "a shortcut to nowhere is not" ((& $kind "Skewprobe lost") -eq "extra")
+Check "each has a name" (@($list | Where-Object { -not "$($_.Name)".Trim() }).Count -eq 0)
+$bare = @($list | Where-Object { $_.Kind -eq "app" -and $_.Icon -ne "icon" })
+Check "each app has an icon ($($bare.Name -join ', '))" ($bare.Count -eq 0)
+$made.Keys | ForEach-Object { Remove-Item "$menu\$_.lnk" -Force }
 
 Say "Its own task manager"
 $tasks = { Copies | Where-Object { $_.CommandLine -match "--tasks" } | Select-Object -First 1 }
