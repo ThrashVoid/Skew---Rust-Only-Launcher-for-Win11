@@ -302,24 +302,120 @@ pub fn is_place(p: &Path) -> bool {
     matches!(p.components().next(), Some(std::path::Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_) | Prefix::UNC(..) | Prefix::VerbatimDisk(_) | Prefix::VerbatimUNC(..)))
 }
 
-/// Tells when something in a folder has changed, from a thread of its own, until `on` says `false`.
-pub fn watch(folder: &Path, mut on: impl FnMut() -> bool) -> Result<()> {
+/// Tells when something in a folder has changed, for as long as it is kept.
+pub struct Watch(isize);
+impl Watch {
+    /// `on` runs on a thread of its own, which sleeps until there is something to tell.
+    pub fn new(folder: &Path, on: impl Fn() + Send + 'static) -> Result<Watch> {
+        use windows::Win32::System::Threading::*;
+        unsafe {
+            let what = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_ATTRIBUTES;
+            let change = FindFirstChangeNotificationW(&long(folder), false, what).map_err(|_| Error::last_os_error())?.0 as isize;
+            let Ok(stop) = CreateEventW(None, true, false, None) else {
+                let _ = FindCloseChangeNotification(HANDLE(change as _));
+                return Err(Error::last_os_error());
+            };
+            let stop = stop.0 as isize;
+            crate::util::thread("folder", move || {
+                let (change, stop) = (HANDLE(change as _), HANDLE(stop as _));
+                while WaitForMultipleObjects(&[stop, change], false, INFINITE).0 == WAIT_OBJECT_0.0 + 1 {
+                    on();
+                    if FindNextChangeNotification(change).is_err() {
+                        break;
+                    }
+                }
+                let _ = FindCloseChangeNotification(change);
+                // Whoever keeps the watch may still want to end it.
+                WaitForSingleObject(stop, INFINITE);
+                let _ = CloseHandle(stop);
+            });
+            Ok(Watch(stop))
+        }
+    }
+}
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let _ = unsafe { windows::Win32::System::Threading::SetEvent(HANDLE(self.0 as _)) };
+    }
+}
+/// A drive that can be pulled out. Watching a folder on it would keep Windows from letting go of it.
+pub fn leaves(p: &Path) -> bool {
+    volume(p).is_none_or(|v| unsafe { GetDriveTypeW(&HSTRING::from(v)) } != 3)
+}
+
+/// Icons and previews come from parts of the shell that want a thread like this one.
+pub fn shell_thread(name: &str, f: impl FnOnce() + Send + 'static) {
+    crate::util::thread(name, move || unsafe {
+        // The thread began as another kind.
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        f();
+        CoUninitialize();
+    });
+}
+
+fn shell_items(items: &[PathBuf]) -> windows::core::Result<IShellItemArray> {
     unsafe {
-        let what = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_ATTRIBUTES;
-        let h = FindFirstChangeNotificationW(&long(folder), false, what).map_err(|_| Error::last_os_error())?;
-        loop {
-            // Looks up now and then whether anybody still listens. That costs nothing worth measuring.
-            let r = windows::Win32::System::Threading::WaitForSingleObject(h, 5_000);
-            if r == WAIT_FAILED || !(if r == WAIT_OBJECT_0 { on() } else { true }) {
-                break;
-            }
-            if r == WAIT_OBJECT_0 && FindNextChangeNotification(h).is_err() {
-                break;
+        let ids: Vec<_> = items.iter().map(|p| ILCreateFromPathW(&short(p))).collect();
+        let refs: Vec<*const Common::ITEMIDLIST> = ids.iter().map(|i| *i as *const _).collect();
+        let r = if refs.iter().any(|r| r.is_null()) { Err(E_FAIL.into()) } else { SHCreateShellItemArrayFromIDLists(&refs) };
+        ids.iter().for_each(|i| ILFree(Some(*i)));
+        r
+    }
+}
+/// Hand the files to the mouse, for other programs. Comes back when they were let go.
+pub fn drag(window: isize, items: &[PathBuf]) -> windows::core::Result<()> {
+    use windows::Win32::System::Ole::*;
+    unsafe {
+        let data: IDataObject = shell_items(items)?.BindToHandler(None, &BHID_DataObject)?;
+        // Nobody may take the files away: a program that wants to move them gets a copy.
+        SHDoDragDrop(Some(crate::util::hwnd(window)), &data, None, DROPEFFECT_COPY | DROPEFFECT_LINK).map(|_| ())
+    }
+}
+
+/// The menu Windows and other programs have for these files, at a point of the screen.
+pub fn windows_menu(window: isize, items: &[PathBuf], at: (i32, i32)) -> windows::core::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    const FIRST: u32 = 1;
+    unsafe {
+        let h = crate::util::hwnd(window);
+        let menu: IContextMenu = shell_items(items)?.BindToHandler(None, &BHID_SFUIObject)?;
+        let m = CreatePopupMenu()?;
+        menu.QueryContextMenu(m, 0, FIRST, 0x7fff, CMF_NORMAL | CMF_EXPLORE).ok()?;
+        // Submenus such as "Send to" are filled when they open, by messages that arrive at our window.
+        let more: Box<Option<IContextMenu2>> = Box::new(windows::core::Interface::cast(&menu).ok());
+        let more = Box::into_raw(more);
+        let _ = SetWindowSubclass(h, Some(menu_messages), 77, more as usize);
+        let chosen = TrackPopupMenuEx(m, (TPM_RETURNCMD | TPM_RIGHTBUTTON).0, at.0, at.1, h, None).0 as u32;
+        let _ = RemoveWindowSubclass(h, Some(menu_messages), 77);
+        drop(Box::from_raw(more));
+        let r = if chosen >= FIRST {
+            let verb = windows::core::PCSTR((chosen - FIRST) as usize as *const u8);
+            let i = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, hwnd: h, lpVerb: verb, nShow: SW_SHOWNORMAL.0, ..Default::default() };
+            menu.InvokeCommand(&i)
+        } else {
+            Ok(())
+        };
+        let _ = DestroyMenu(m);
+        r
+    }
+}
+unsafe extern "system" fn menu_messages(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, more: usize) -> LRESULT {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        if matches!(m, WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM) {
+            if let Some(c) = &*(more as *const Option<IContextMenu2>) {
+                if c.HandleMenuMsg(m, w, l).is_ok() {
+                    return LRESULT(0);
+                }
             }
         }
-        let _ = FindCloseChangeNotification(h);
-        Ok(())
+        DefSubclassProc(h, m, w, l)
     }
+}
+/// The window of Windows with everything about a file.
+pub fn properties(window: isize, p: &Path) -> bool {
+    unsafe { SHObjectProperties(Some(crate::util::hwnd(window)), SHOP_FILEPATH, &short(p), None) }.as_bool()
 }
 
 /// The icon Windows gives to a folder or to files with this ending. No file is touched.
@@ -348,4 +444,33 @@ pub fn kind_name(name: &str, folder: bool) -> String {
 /// Tell every program that what opens a kind of file or folder is another one now.
 pub fn kinds_changed() {
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) }
+}
+/// A moment as Windows is set to write it: the time today, else the date with the time.
+pub fn when(secs: i64) -> String {
+    use windows::Win32::Globalization::*;
+    use windows::Win32::System::Time::FileTimeToSystemTime;
+    let local = crate::util::to_local(secs);
+    let ticks = ((local + 11_644_473_600).max(0) as u64) * 10_000_000;
+    let f = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+    let mut t = SYSTEMTIME::default();
+    let (mut day, mut time) = ([0u16; 80], [0u16; 80]);
+    unsafe {
+        if FileTimeToSystemTime(&f, &mut t).is_err() {
+            return String::new();
+        }
+        GetDateFormatEx(PCWSTR::null(), DATE_SHORTDATE, Some(&t), PCWSTR::null(), Some(&mut day), PCWSTR::null());
+        GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(&t), PCWSTR::null(), Some(&mut time));
+    }
+    let (day, time) = (crate::util::text(&day), crate::util::text(&time));
+    if local.div_euclid(86_400) == crate::util::local_now().div_euclid(86_400) {
+        time
+    } else {
+        format!("{day}  {time}")
+    }
+}
+/// The question of Windows which program should open a file.
+pub fn open_with(p: &Path) {
+    let i = OPENASINFO { pcszFile: PCWSTR::null(), pcszClass: PCWSTR::null(), oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_EXEC };
+    let path = short(p);
+    let _ = unsafe { SHOpenWithDialog(None, &OPENASINFO { pcszFile: PCWSTR(path.as_ptr()), ..i }) };
 }

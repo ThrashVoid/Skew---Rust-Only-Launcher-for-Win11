@@ -14,5 +14,6 @@ serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 skew-platform.workspace = true
+skew-compose.workspace = true
 skew-window.workspace = true
 windows.workspace = true

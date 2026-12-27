@@ -8,4 +8,14 @@ pub mod trail;
 pub mod undo;
 
 #[cfg(windows)]
+mod app;
+#[cfg(windows)]
 pub mod disk;
+#[cfg(windows)]
+mod icons;
+#[cfg(windows)]
+mod view;
+#[cfg(windows)]
+mod window;
+#[cfg(windows)]
+pub use window::{picture, run};
