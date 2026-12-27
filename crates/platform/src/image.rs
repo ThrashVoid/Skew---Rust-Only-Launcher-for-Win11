@@ -45,10 +45,14 @@ impl Pixels {
         }
         Pixels { w, h, bgra: out }
     }
-    /// The middle of it, as wide as it is high.
-    pub fn square(&self) -> Pixels {
-        let s = self.w.min(self.h);
-        let (x, y) = ((self.w - s) / 2, (self.h - s) / 2);
+    /// Nothing to see at all.
+    pub fn blank(&self) -> bool {
+        self.bgra.as_chunks::<4>().0.iter().all(|p| p[3] <= 12)
+    }
+    /// A square of it, `s` wide, from `x`, `y`.
+    pub fn cut(&self, x: u32, y: u32, s: u32) -> Pixels {
+        let s = s.min(self.w).min(self.h);
+        let (x, y) = (x.min(self.w - s), y.min(self.h - s));
         let row = |r: u32| &self.bgra[((r * self.w + x) * 4) as usize..][..s as usize * 4];
         Pixels { w: s, h: s, bgra: (y..y + s).flat_map(row).copied().collect() }
     }
@@ -296,7 +300,7 @@ mod tests {
         assert_eq!(of(p.clone().turned(3)), (3, vec![6, 5, 4, 3, 2, 1]));
         assert_eq!(of(p.clone().turned(6)), (2, vec![4, 1, 5, 2, 6, 3]));
         assert_eq!(of(p.clone().turned(8)), (2, vec![3, 6, 2, 5, 1, 4]));
-        assert_eq!(of(p.square()), (2, vec![1, 2, 4, 5]));
+        assert_eq!(of(p.cut(1, 0, 2)), (2, vec![1, 2, 4, 5]));
     }
     #[test]
     fn blur_keeps_brightness() {

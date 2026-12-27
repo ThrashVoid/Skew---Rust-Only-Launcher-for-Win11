@@ -102,10 +102,37 @@ impl App {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
             }
+            Act::HideInStart(id, hide) => {
+                self.set(|c| {
+                    c.search.hidden.retain(|h| *h != id);
+                    if hide {
+                        c.search.hidden.push(id);
+                    }
+                });
+                self.refresh_search();
+                self.dirty |= topic::APPS | topic::SEARCH;
+            }
+            Act::PushPicture => {}
+            Act::CropDone => self.end_crop(true),
+            Act::CropCancel => self.end_crop(false),
+            Act::AdjustPicture => {
+                let g = &self.st.cfg.general;
+                let name = if g.picture_whole.is_empty() { &g.picture } else { &g.picture_whole };
+                if g.picture.is_empty() {
+                    jobs::choose_picture(&self.link, self.st.profile.clone());
+                } else {
+                    // Without the whole one, the picture itself is all there is, and it is shown completely.
+                    let part = if g.picture_whole.is_empty() { Default::default() } else { g.picture_part };
+                    jobs::open_picture(&self.link, self.st.profile.clone(), name.clone(), part);
+                }
+            }
             Act::ChoosePicture => jobs::choose_picture(&self.link, self.st.profile.clone()),
             Act::RemovePicture => {
-                skew_core::profile::keep_picture(&self.st.profile, "");
-                self.set(|c| c.general.picture.clear());
+                self.set(|c| {
+                    c.general.picture.clear();
+                    c.general.picture_whole.clear();
+                });
+                self.sweep_pictures();
             }
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);
@@ -416,6 +443,11 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::Tasks => {
+                self.expect();
+                self.close(false);
+                skew_tasks::open();
+            }
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();

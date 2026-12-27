@@ -165,6 +165,8 @@ dependencies = [
  "skew-core",
  "skew-motion",
  "skew-platform",
+ "skew-tasks",
+ "skew-window",
  "windows",
  "windows-core",
  "windows-numerics",
@@ -191,6 +193,7 @@ dependencies = [
  "skew-motion",
  "skew-platform",
  "windows",
+ "windows-core",
  "windows-numerics",
 ]
 

@@ -20,6 +20,8 @@ shapes   colours, palettes, rectangles       ├ MIT or Apache-2.0, usable on th
 compose  glass, text, small moving parts     ┘
 core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
+window   the window of the bigger parts: frame, lists, fields, menus, screen readers
+tasks    the task manager
 shell    state, views, input, and the loop that ties them together
 tasks    the task manager, a process of its own
 ```
@@ -39,7 +41,26 @@ Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
 
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
 
+## Bigger parts
+
+The task manager and others like it are crates with a `run(args)`, started as `skew.exe --tasks`: the same file, another process. One that
+crashes takes nothing along, one that is closed gives all its memory back, and the task manager comes up when the dock hangs. For the same
+reason the keyboard hook starts it and not the loop.
+
+They share `window`. An `App` draws everything anew when something has changed and announces its lists by the number of their rows; the window
+paints only the rows near the view and leaves scrolling to the compositor. What screen readers see is built only once one has asked.
+
+## Fast by measurement
+
+`shell/measure.rs` opens every panel eight times, moves the dock and then rests, and writes down times, memory and what was slow.
+`scripts/desktop-test.ps1` holds the limits. They go down when Skew gets better, and up only for a reason that is worth its price.
+
+Found that way: DirectWrite loads the font of a script when its first sign is measured, a tenth of a second for a list of languages. So what
+needs many scripts is loaded beside the painting (`painter::foresee`).
+
 ## Glass
+
+All islands stand on one plate (`overlay::Dock`), which leans a little, and have no glass of their own. A panel is a glass by itself.
 
 A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
 set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
