@@ -165,9 +165,16 @@ $there = "(Get-AppxPackage).PackageFullName | Sort-Object"
 function Packages { @(powershell -NoProfile -Command $there) }
 powershell -NoProfile -Command "Add-AppxPackage -Register '$fake\AppxManifest.xml'"
 $before2 = Packages
-Start-Sleep 2
-$null = Skew "--packages `"$Out\packages.txt`""
-$here = @(Get-Content "$Out\packages.txt" -ErrorAction SilentlyContinue | ForEach-Object { ($_ -split "`t")[0] })
+Say "      registered: $($before2 -like 'Clipchamp*')"
+# Start takes a while to list what is new.
+foreach ($i in 1..15) {
+  Start-Sleep 2
+  $null = Skew "--packages `"$Out\packages.txt`""
+  $here = @(Get-Content "$Out\packages.txt" -ErrorAction SilentlyContinue | ForEach-Object { ($_ -split "`t")[0] })
+  if ($here -like "Clipchamp*") { break }
+}
+Say "      after $($i * 2) s"
+Say "      in Start: $((powershell -NoProfile -Command "(Get-StartApps | Where-Object AppID -like 'Clipchamp*').AppID"))"
 Say "      offered here: $($here -join ', ')"
 $one = $here | Where-Object { $_ -like "Clipchamp.Clipchamp_*" } | Select-Object -First 1
 Check "the stand-in is offered" ($null -ne $one)
