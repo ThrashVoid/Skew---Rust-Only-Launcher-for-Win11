@@ -1030,3 +1030,5 @@ Usual shortcuts = Atalhos habituais
 Always the same = Sempre iguais
 Start, the apps on the bar and the shortcuts below = Iniciar, as aplicações na barra e os atalhos abaixo
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Clique num e prima Win e outra tecla. Backspace deixa-o sem teclas, Esc não altera nada.
+Compact Start = Iniciar compacto
+A narrow list, with the pinned apps as icons above it = Uma lista estreita, com as aplicações afixadas como ícones por cima

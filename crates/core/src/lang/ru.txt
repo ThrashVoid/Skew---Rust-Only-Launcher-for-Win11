@@ -1026,3 +1026,5 @@ Usual shortcuts = Обычные сочетания
 Always the same = Всегда одинаковые
 Start, the apps on the bar and the shortcuts below = Пуск, приложения на панели и сочетания ниже
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Щёлкните одно и нажмите Win и другую клавишу. Backspace оставит его без клавиш, Esc ничего не изменит.
+Compact Start = Компактный Пуск
+A narrow list, with the pinned apps as icons above it = Узкий список, над ним закреплённые приложения в виде значков

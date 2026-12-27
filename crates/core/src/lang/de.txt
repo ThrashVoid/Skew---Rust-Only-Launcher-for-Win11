@@ -1027,3 +1027,5 @@ Usual shortcuts = Übliche Tastenkürzel
 Always the same = Immer gleich
 Start, the apps on the bar and the shortcuts below = Start, die Apps in der Leiste und die Tastenkürzel unten
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Klicke eines an und drücke Win und eine weitere Taste. Rücktaste lässt es ohne Tasten, Esc ändert nichts.
+Compact Start = Kompakter Start
+A narrow list, with the pinned apps as icons above it = Eine schmale Liste, darüber die angehefteten Apps als Symbole

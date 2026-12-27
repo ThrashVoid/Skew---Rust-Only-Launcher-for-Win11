@@ -110,7 +110,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
-        "search" => {
+        "start-compact" => {
+            st.cfg.search.compact = true;
+            What::Start
+        }
+        "search" | "search-compact" => {
+            st.cfg.search.compact = name == "search-compact";
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
             st.results = crate::search::results(st, "no");

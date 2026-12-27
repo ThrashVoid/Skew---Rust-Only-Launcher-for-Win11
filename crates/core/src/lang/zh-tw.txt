@@ -1029,3 +1029,5 @@ Usual shortcuts = 常用快速鍵
 Always the same = 固定不變
 Start, the apps on the bar and the shortcuts below = 開始、列上的應用程式和下面的快速鍵
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = 點選其中一個，然後按 Win 和另一個鍵。Backspace 使其沒有按鍵，Esc 不做變更。
+Compact Start = 精簡的開始
+A narrow list, with the pinned apps as icons above it = 窄清單，上方以圖示顯示釘選的應用程式
