@@ -31,7 +31,7 @@ pub struct Sheets {
     pub cover: isize,
 }
 
-type Ask = (Vec<RECT>, Sender<Option<Vec<Sheets>>>);
+type Ask = (Vec<RECT>, Sender<Result<Vec<Sheets>>>);
 pub struct Behind {
     thread: u32,
     asks: Arc<Mutex<Vec<Ask>>>,
@@ -44,12 +44,12 @@ impl Behind {
         std::thread::Builder::new().name("behind".into()).spawn(move || pump(theirs, tx)).map_err(|_| Error::from(E_FAIL))?;
         Ok(Behind { thread: rx.recv().map_err(|_| Error::from(E_FAIL))?, asks })
     }
-    /// Take down what is there, and put up windows for these screens. `None` while Explorer has no desktop.
-    pub fn arrange(&self, screens: Vec<RECT>) -> Option<Vec<Sheets>> {
+    /// Take down what is there, and put up windows for these screens. An error while Explorer has no desktop.
+    pub fn arrange(&self, screens: Vec<RECT>) -> Result<Vec<Sheets>> {
         let (tx, rx): (_, Receiver<_>) = channel();
         self.asks.lock().unwrap_or_else(|e| e.into_inner()).push((screens, tx));
-        unsafe { PostThreadMessageW(self.thread, WORK, WPARAM(0), LPARAM(0)).ok()? };
-        rx.recv_timeout(std::time::Duration::from_secs(8)).ok().flatten()
+        unsafe { PostThreadMessageW(self.thread, WORK, WPARAM(0), LPARAM(0))? };
+        rx.recv_timeout(std::time::Duration::from_secs(8)).map_err(|_| Error::from(E_PENDING))?
     }
 }
 
@@ -82,7 +82,7 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
                     if let Ok(v) = &r {
                         up.clone_from(v);
                     }
-                    let _ = tx.send(r.ok());
+                    let _ = tx.send(r);
                 }
                 continue;
             }

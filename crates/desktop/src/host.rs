@@ -119,6 +119,9 @@ struct Host {
     sampler: stats::Sampler,
     weather_at: Option<Instant>,
     looking: bool,
+    /// How often in vain, and why.
+    tries: u32,
+    trouble: String,
 }
 
 /// Another copy that runs already.
@@ -185,6 +188,8 @@ pub fn run(with: Option<u32>) -> Result<()> {
             sampler: Default::default(),
             weather_at: None,
             looking: false,
+            tries: 0,
+            trouble: String::new(),
         };
         host.load();
         host.minute();
@@ -207,7 +212,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
         PUMP.set(None);
         let mut host = host.borrow_mut();
         host.wall.ask(Ask::Quit);
-        host.behind.arrange(vec![]);
+        let _ = host.behind.arrange(vec![]);
         host.items.drain(..).for_each(drop);
         Ok(())
     }
@@ -334,7 +339,7 @@ impl Host {
                 SAMPLE => self.sample(),
                 RETRY => {
                     self.timer(RETRY, None);
-                    self.arrange(true);
+                    self.arrange(false);
                 }
                 TRIM => {
                     self.timer(TRIM, None);
@@ -362,8 +367,8 @@ impl Host {
                 self.repaint(&[Kind::Battery]);
                 self.look();
             }
-            // A new resolution, a new screen, a new Explorer.
             Ev::Hub(WM_SETTINGCHANGE, what, _) if what as u32 != SPI_SETWORKAREA.0 => self.soon(),
+            // A new resolution, a new screen, a new Explorer.
             Ev::Hub(..) => {
                 self.sheets.clear();
                 self.timer(RETRY, Some(400));
@@ -436,16 +441,19 @@ impl Host {
     /// Windows for every screen, and what belongs into them.
     fn arrange(&mut self, widgets: bool) {
         let now = util::monitors();
+        let widgets = widgets || now != self.monitors;
         let whole = now != self.monitors || self.sheets.len() != now.len() || !self.sheets.iter().all(Sheets::stand);
         self.monitors = now;
         if whole {
             let rects = self.monitors.iter().map(|m| RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h }).collect();
             match self.behind.arrange(rects) {
-                Some(s) => self.sheets = s,
-                None => {
-                    // Explorer is on its way.
+                Ok(s) => (self.sheets, self.tries, self.trouble) = (s, 0, String::new()),
+                Err(e) => {
+                    // Explorer is on its way. If it takes long, there may be none at all.
                     self.sheets.clear();
-                    self.timer(RETRY, Some(2000));
+                    self.trouble = format!("{:08x} {}", e.code().0, e.message());
+                    self.tries += 1;
+                    self.timer(RETRY, Some(if self.tries < 30 { 2000 } else { 30_000 }));
                 }
             }
         }
@@ -461,7 +469,7 @@ impl Host {
         self.wall.ask(Ask::Show(self.monitors.iter().zip(&self.sheets).map(spec).collect()));
         self.paces.clear();
         self.look();
-        if !widgets && !whole {
+        if !widgets {
             return;
         }
         if let Err(e) = self.place() {
@@ -819,7 +827,7 @@ impl Host {
         util::thread("weather", move || l.send(Msg::Weather(skew_platform::web::get(&url).ok().and_then(|j| skew_core::feeds::weather(&j)))));
     }
     fn report(&self) {
-        let mut s = format!("pid {}\nraised {}\nstands {}\n", std::process::id(), RAISED.get(), !self.sheets.is_empty() && self.sheets.iter().all(Sheets::stand));
+        let mut s = format!("pid {}\nraised {}\nstands {}\ntrouble {}\n", std::process::id(), RAISED.get(), !self.sheets.is_empty() && self.sheets.iter().all(Sheets::stand), self.trouble);
         for (i, m) in self.monitors.iter().enumerate() {
             s += &format!("screen {} {}x{} at {},{} scale {} seen {:.2}\n", m.name, m.w, m.h, m.x, m.y, m.scale, self.seen.get(i).unwrap_or(&-1.0));
         }
