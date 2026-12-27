@@ -693,6 +693,10 @@ impl App for Files {
         }
         let cols = view::columns(self.grid, cx.size.0) as isize;
         let page = view::page(self.grid, cx.size.1) as isize * cols;
+        // Any other key ends the name that is being typed.
+        if m.ctrl || m.alt || !matches!(k.code, 0x30..=0x39 | 0x41..=0x5A) {
+            self.typed.0.clear();
+        }
         match (code, m.ctrl, m.shift, m.alt) {
             (VK_LEFT, _, _, true) | (VK_BROWSER_BACK, ..) => self.hit(Act::Back, cx),
             (VK_RIGHT, _, _, true) | (VK_BROWSER_FORWARD, ..) => self.hit(Act::Forward, cx),
