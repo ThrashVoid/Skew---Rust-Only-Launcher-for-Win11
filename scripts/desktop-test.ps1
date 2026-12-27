@@ -128,11 +128,8 @@ if ((Taskbar) -eq "none") {
   Start-Sleep 10
 }
 # A new machine may still ask its first questions, on a page that covers everything. Without it gone nothing can be seen or measured.
-Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object {
-  Say "closing $($_.ProcessName)"
-  Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-}
-# Explorer may build its taskbar anew once that page is gone, so it has to stay for a while. Sometimes it needs a nudge.
+function Pages { @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue) }
+# Explorer may build its taskbar anew once that page is gone, so it has to stay for a while.
 function Lasting($seconds) {
   $t = [Diagnostics.Stopwatch]::StartNew(); $since = 0
   while ($t.Elapsed.TotalSeconds -lt $seconds) {
@@ -142,12 +139,21 @@ function Lasting($seconds) {
   }
   $false
 }
-if (-not (Lasting 40)) {
-  Say "no taskbar yet ($(Taskbar)), starting Explorer again"
-  Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep 3
-  if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-  Lasting 60 | Out-Null
+# A new Explorer brings the page back once, so this takes more than one round.
+foreach ($round in 1..5) {
+  Pages | ForEach-Object {
+    Say "closing $($_.ProcessName)"
+    Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+  }
+  $there = Lasting 15
+  if ($there -and -not (Get-Process WWAHost -ErrorAction SilentlyContinue)) { break }
+  if (-not $there) {
+    Say "no taskbar yet ($(Taskbar)), starting Explorer again"
+    Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 3
+    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+    Lasting 30 | Out-Null
+  }
 }
 Say "in front: $([Desk]::Front())"
 Say "taskbar before: $(Taskbar)"

@@ -92,9 +92,6 @@ jobs:
         with:
           name: gallery
           path: bin
-      # A fresh machine covers everything with its questions about privacy, and asks again when they are closed.
-      - run: reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
-        shell: pwsh
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
       - uses: actions/upload-artifact@v4
