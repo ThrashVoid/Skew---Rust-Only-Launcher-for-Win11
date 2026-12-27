@@ -102,6 +102,7 @@ jobs:
           path: new/desktop
       - name: Make them small and commit them
         run: |
+          command -v convert || { sudo apt-get update -q && sudo apt-get install -qy imagemagick; }
           rm -rf docs/images && mkdir -p docs/images
           for f in new/*/*.png; do
             convert "$f" -background '#26242e' -flatten -quality 82 "docs/images/$(basename "$f" .png).jpg"
