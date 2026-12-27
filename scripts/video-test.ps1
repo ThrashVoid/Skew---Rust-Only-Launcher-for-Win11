@@ -2,7 +2,7 @@
 #   pwsh scripts/video-test.ps1 -Exe target\fast\examples\video.exe -Cut target\fast\examples\cut.exe -Out shots
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Cut, [string]$Out = "video-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
-$limits = @{ open = 1200; memory = 160; idle = 0.5 }
+$limits = @{ open = 1200; memory = 160; idle = 0.5; answer = 200 }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path; $Cut = (Resolve-Path $Cut).Path
@@ -27,6 +27,20 @@ public static class Win {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   public static string Title() { var s = new System.Text.StringBuilder(256); GetWindowText(GetForegroundWindow(), s, 256); return s.ToString(); }
   public static uint Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
+}
+"@
+Add-Type @"
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
+// Asks a window again and again whether it is there, and keeps the longest time it took to answer.
+public static class Asking {
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr r);
+  static volatile bool on; static long worst; static Thread t; public static int When;
+  public static void Start(IntPtr h) {
+    on = true; worst = 0; When = 0;
+    t = new Thread(() => { var all = Stopwatch.StartNew(); while (on) { var s = Stopwatch.StartNew(); IntPtr r; SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 30000, out r); if (s.ElapsedMilliseconds > worst) { worst = s.ElapsedMilliseconds; When = (int)(all.ElapsedMilliseconds - worst); } Thread.Sleep(3); } });
+    t.IsBackground = true; t.Start();
+  }
+  public static object Finish() { on = false; t.Join(); return (int)worst; }
 }
 "@
 $failed = @()
@@ -76,9 +90,18 @@ Copy-Item crates\video\tests\valley.mp4 $film
 $sum = (Get-FileHash $film).Hash
 
 Say "Coming up"
+# The very first start ever, without a video: on ARM Windows translates the program and what it paints with. That is not about videos.
+$p = Start-Process $Exe -PassThru
+$null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
+[Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3
+Say "      the first start, without a video: the window answered at the latest after $([Asking]::Finish()) ms"
+$p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
-Start-Sleep 3; $p.Kill(); $p.WaitForExit()
+# The first video since the computer was started: Windows loads all it has for them, and the window must not wait for that.
+[Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3; $ms = [Asking]::Finish()
+Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
+$p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $ms = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 Check "open after $ms ms, at most $($limits.open * $slow)" ($null -ne $ms -and $ms -le $limits.open * $slow)

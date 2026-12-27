@@ -2,7 +2,7 @@
 #   pwsh scripts/view-test.ps1 -Exe target\fast\examples\view.exe -Out shots
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "view-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
-$limits = @{ open = 1200; memory = 160; idle = 0.5 }
+$limits = @{ open = 1200; memory = 160; idle = 0.5; answer = 200 }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
@@ -34,6 +34,20 @@ public static class Win {
   public static string TitleOf(IntPtr h) { var s = new System.Text.StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
   public static string Title() { return TitleOf(GetForegroundWindow()); }
   public static uint Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
+}
+"@
+Add-Type @"
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
+// Asks a window again and again whether it is there, and keeps the longest time it took to answer.
+public static class Asking {
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr r);
+  static volatile bool on; static long worst; static Thread t; public static int When;
+  public static void Start(IntPtr h) {
+    on = true; worst = 0; When = 0;
+    t = new Thread(() => { var all = Stopwatch.StartNew(); while (on) { var s = Stopwatch.StartNew(); IntPtr r; SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 30000, out r); if (s.ElapsedMilliseconds > worst) { worst = s.ElapsedMilliseconds; When = (int)(all.ElapsedMilliseconds - worst); } Thread.Sleep(3); } });
+    t.IsBackground = true; t.Start();
+  }
+  public static object Finish() { on = false; t.Join(); return (int)worst; }
 }
 "@
 $failed = @()
@@ -78,7 +92,13 @@ function Open($file) {
   Start-Sleep 2; Ours
   $ms
 }
-function Close { $null = $script:p.CloseMainWindow(); Check "it closes" ($script:p.WaitForExit(5000)); if (-not $script:p.HasExited) { $script:p.Kill() } }
+function Close {
+  $h = [Win]::Of($script:p.Id); $null = $script:p.CloseMainWindow()
+  $ms = Until { [Win]::Of($script:p.Id) -ne $h } 10
+  Check "its window goes after $ms ms, at most $(2 * $limits.answer * $slow)" ($null -ne $ms -and $ms -le 2 * $limits.answer * $slow)
+  Check "it closes" ($script:p.WaitForExit(5000)); 
+  if (-not $script:p.HasExited) { $script:p.Kill() }
+}
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 # A name with everything that has a meaning somewhere.
@@ -184,8 +204,12 @@ Say "Not a picture"
 $null = Open "$work\zero.jpg"
 $null = Shot "9-view-bad"
 Check "it says so and lives on" (-not $p.HasExited)
+# The first film since the computer was started: Windows loads all it has for them, and the window must not wait for that.
+[Asking]::Start([Win]::Of($p.Id))
 Keys "{LEFT}" 1500
 Check "the film comes before it" (Shows "valley ü.mp4")
+$ms = [Asking]::Finish()
+Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
 Close
 
 Say "A film"
@@ -194,6 +218,7 @@ $a = Shot
 # Windows on ARM takes its time to translate all it has for videos, the first time.
 $t = [Diagnostics.Stopwatch]::StartNew()
 do { Start-Sleep 1; $b = Shot "9-view-film"; $d = Differ $a $b } while ($d -lt 5 -and $t.Elapsed.TotalSeconds -lt 20)
+Say ("      the film was there after {0:n1} s" -f $t.Elapsed.TotalSeconds)
 $a = $b; Start-Sleep 2; $d = Differ $a (Shot)
 Check ("it plays by itself: {0:n1} % of it is different" -f $d) ($d -gt 5)
 Start-Sleep 2

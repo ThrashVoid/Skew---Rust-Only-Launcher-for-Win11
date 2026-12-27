@@ -55,8 +55,7 @@ fn it_opens_jumps_and_plays() {
     let (tx, news) = channel();
     let mut p = Player::new(move |n| {
         let _ = tx.send(n);
-    })
-    .unwrap();
+    });
     p.volume(0.0);
     p.open(&small());
     assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
@@ -82,8 +81,7 @@ fn a_film_can_be_watched() {
     let (tx, news) = channel();
     let mut p = Player::film(move |n| {
         let _ = tx.send(n);
-    })
-    .unwrap();
+    });
     p.volume(0.0);
     p.open(&small());
     assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
@@ -96,4 +94,30 @@ fn a_film_can_be_watched() {
     let since = std::time::Instant::now();
     wait(&news, |n| n == News::Ended);
     assert!(since.elapsed() < Duration::from_millis(2900), "{:?}", since.elapsed());
+}
+
+/// Whoever holds a window must never wait for Windows to get ready for its first video.
+#[test]
+fn nobody_waits_for_it() {
+    let (tx, news) = channel();
+    let since = std::time::Instant::now();
+    let mut p = Player::film(move |n| {
+        let _ = tx.send(n);
+    });
+    // The first two are not wanted any more when their turn comes, and nothing may be heard of them.
+    for f in [Path::new("nothing.mp4"), Path::new("neither.mp4"), &small()] {
+        p.open(f);
+        p.seek(1.0);
+        p.play();
+    }
+    assert_eq!((p.position(), p.length()), (0.0, 0.0));
+    let took = since.elapsed();
+    assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
+    println!("asking took {took:?}, the film {:?}", since.elapsed());
+    assert!(took < Duration::from_millis(100), "{took:?}");
+    // One that is loading can be left at once as well.
+    p.open(&small());
+    let since = std::time::Instant::now();
+    drop(p);
+    assert!(since.elapsed() < Duration::from_millis(100), "{:?}", since.elapsed());
 }

@@ -238,11 +238,10 @@ struct Editor {
 
 impl Editor {
     fn new(link: Option<Link<Msg>>) -> Editor {
-        let player = link.clone().and_then(|l| {
+        let player = link.clone().map(|l| {
             Player::new(move |n| {
                 l.send(Msg::Player(n));
             })
-            .ok()
         });
         Editor {
             m: Model::new(),
