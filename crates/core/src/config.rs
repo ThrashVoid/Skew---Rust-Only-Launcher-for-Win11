@@ -227,12 +227,14 @@ impl Bar {
 impl Bar {
     /// Only what the bar cannot do without.
     pub const SIMPLE: &'static [Island] = &[Island::Status, Island::Pill, Island::Apps];
+    /// The meters too.
+    pub const FULL: &'static [Island] = &[Island::Disk, Island::Memory, Island::Cpu, Island::Status, Island::Pill, Island::Apps, Island::Network];
     pub fn simple(&self) -> bool {
         self.order.iter().all(|i| i.fixed() || *i == Island::Tray)
     }
-    /// Start over with few islands or with all the usual ones. Pinned tray icons are the user's own and stay.
+    /// Start over with few islands or with the meters as well. Pinned tray icons are the user's own and stay.
     pub fn arrange(&mut self, simple: bool) {
-        self.order = if simple { Self::SIMPLE.to_vec() } else { Bar::default().order };
+        self.order = if simple { Self::SIMPLE } else { Self::FULL }.to_vec();
         if !self.tray_pins.is_empty() {
             let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
             self.order.insert(at, Island::Tray);
@@ -345,7 +347,7 @@ impl Default for Look {
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
-            speed: MotionSpeed::Normal,
+            speed: MotionSpeed::Snappy,
             marquee: true,
             album_colour: true,
         }
@@ -353,10 +355,9 @@ impl Default for Look {
 }
 impl Default for Bar {
     fn default() -> Self {
-        use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: Bar::SIMPLE.to_vec(),
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -547,7 +548,7 @@ mod tests {
     #[test]
     fn few_islands_or_many() {
         let mut c = Config::default();
-        assert!(!c.bar.simple());
+        assert!(c.bar.simple());
         c.bar.toggle_tray_pin("guid:1");
         c.bar.arrange(true);
         assert!(c.bar.simple());

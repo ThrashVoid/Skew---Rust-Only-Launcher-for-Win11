@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use windows::core::*;
 use windows::UI::Composition::*;
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::{Matrix3x2, Vector2, Vector3};
 
 fn v2(x: f32, y: f32) -> Vector2 {
     Vector2 { X: x, Y: y }
@@ -69,6 +69,10 @@ impl Frame {
         } else {
             self.shape.SetFillBrush(&b)
         }
+    }
+    /// Lean to the right by this share of the height, around the line `y`.
+    pub fn lean(&self, by: f32, y: f32) -> Result<()> {
+        self.shape.SetTransformMatrix(Matrix3x2 { M11: 1.0, M12: 0.0, M21: -by, M22: 1.0, M31: by * y, M32: 0.0 })
     }
     pub fn at(&self) -> Option<Rect> {
         self.at.get()

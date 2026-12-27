@@ -21,7 +21,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
     let next = foot.cut_right(140.0);
     match step {
         0 => {
-            mark(ui, rect(a.x, a.y, 44.0, 44.0));
+            mark(ui.p, &c, rect(a.x, a.y, 44.0, 44.0));
             a.cut_top(62.0);
             ui.text(&tr("This is {}").replace("{}", skew_core::APP), a.cut_top(36.0), 26.0, 600, c.text);
             a.cut_top(6.0);
@@ -123,13 +123,5 @@ pub fn name(ui: &mut Ui, r: Rect) {
     ui.field(r, Field::Name, &hint, None, 14.0);
     if let Some(s) = ui.out.spots.last_mut() {
         s.detail = tr("What to call you").into();
-    }
-}
-/// The mark of the app: four drops around a point.
-pub fn mark(ui: &Ui, r: Rect) {
-    let c = ui.c;
-    let (s, gap) = (r.w * 0.46, r.w * 0.08);
-    for (i, col) in [c.accent, c.accent.mix(c.text, 0.55), c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {
-        ui.p.fill(rect(r.x + (i % 2) as f32 * (s + gap), r.y + (i / 2) as f32 * (s + gap), s, s), s * 0.38, col);
     }
 }

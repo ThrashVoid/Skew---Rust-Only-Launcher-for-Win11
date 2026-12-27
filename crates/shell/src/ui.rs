@@ -415,16 +415,20 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
-        Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        // Four drops around a point.
-        Drawn::Mark => {
-            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                let s = r.h * 0.285;
-                let q = rect(r.cx() + if dx < 0.0 { -s - 1.0 } else { 1.0 }, r.cy() + if dy < 0.0 { -s - 1.0 } else { 1.0 }, s, s);
-                p.fill(q, s * 0.38, if dx * dy > 0.0 { c.accent } else { c.accent.mix(c.text, 0.55) });
-            }
-        }
+        Drawn::Dot(col) => p.slant(r, LEAN, r.h * 0.25, *col),
+        Drawn::Mark => mark(p, c, r.center(r.h * 0.84, r.h * 0.84)),
     }
+}
+
+/// How far everything of ours leans, as a share of its height.
+pub const LEAN: f32 = 0.34;
+
+/// The mark of Skew: two leaning blocks that have slid past each other.
+pub fn mark(p: &Painter, c: &Palette, r: Rect) {
+    let (w, h, gap) = (r.w * 0.8, r.h * 0.44, r.h * 0.12);
+    let radius = r.h * 0.1;
+    p.slant(rect(r.right() - w, r.y, w, h), LEAN, radius, c.accent);
+    p.slant(rect(r.x, r.y + h + gap, w, h), LEAN, radius, c.accent.mix(c.text, 0.6));
 }
 
 /// `1,5 GB` style, short.

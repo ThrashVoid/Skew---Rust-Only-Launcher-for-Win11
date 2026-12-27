@@ -15,9 +15,10 @@ A desktop shell for Windows 11, written entirely in Rust. No Electron, no Chromi
 | 4 | Our own task manager, and debloating that can be undone |
 | 5 | File manager |
 | 6 | Video cutter |
-| 7 | Skew as the whole shell, for those who want it |
+| 7 | An app store of checked, popular Rust programs |
+| 8 | Skew as the whole shell, for those who want it |
 
-Windows 11 on x64 comes first. Windows 10 and Linux come later, which is why everything that can be decided without Windows is kept
+The order may change, and some of these are made side by side. Windows 11 on x64 comes first. Windows 10 and Linux come later, which is why everything that can be decided without Windows is kept
 apart from it.
 
 ## Trying it

@@ -1,6 +1,5 @@
 //! Settings. Each page is a list of rows; every change applies at once.
 use super::bar::{limit, utc};
-use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use skew_core::config::*;
@@ -39,7 +38,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
     let mut top = nav.cut_top(46.0);
     top.cut_left(8.0);
-    mark(ui, top.cut_left(22.0).center(20.0, 20.0));
+    mark(ui.p, &c, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(skew_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);

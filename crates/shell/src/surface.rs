@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui, LEAN};
 use crate::views;
 use skew_compose::glass::{fade, go, scale, zoom};
 use skew_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
@@ -467,7 +467,8 @@ impl Page {
                     if live.sprite.draw != s.draw {
                         d.color(cx.gfx, *col)?;
                     }
-                    d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
+                    d.lean(LEAN, r.y + q)?;
+                    d.go(r, q * 0.5, cx.motion.follow(), cx.motion.content_in())?;
                 }
                 _ => {
                     let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
