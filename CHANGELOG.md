@@ -19,3 +19,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - The picture of the profile is moved and zoomed in its frame, and can be cut anew at any time.
 - Ctrl+Shift+Esc opens Skew's own task manager, in a process of its own. A switch gives the keys back to Windows.
 - `--measure` writes how fast Skew is on a computer and what it costs. Every build has to stay within limits.
+- A video editor that cuts and joins MP4 and MOV without encoding them again. The original is never written to.
