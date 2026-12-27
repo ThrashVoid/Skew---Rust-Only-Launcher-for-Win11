@@ -182,7 +182,17 @@ if ($one) {
   Check "without a test nothing is removed from outside" ((Skew "--remove $one") -ne 0 -and $one -in (Packages))
   $env:SKEW_TEST = 1; $r = Skew "--remove $one"; $env:SKEW_TEST = $null
   $after = Packages
-  Check "it is gone, and only that: $($before2.Count) -> $($after.Count)" ($r -eq 0 -and $one -notin $after -and $after.Count -eq $before2.Count - 1)
+  # Windows may install or update something of its own meanwhile, so the lists are compared by name.
+  $names = { param($l) @($l | Where-Object { $_ -ne $one } | ForEach-Object { ($_ -split "_")[0] + "_" + ($_ -split "_")[-1] } | Sort-Object -Unique) }
+  $lost = @((& $names $before2) | Where-Object { $_ -notin (& $names $after) })
+  Say "      new meanwhile: $(@($after | Where-Object { $_ -notin $before2 }) -join ', ')"
+  if ($one -in $after) {
+    Start-Sleep 10
+    Say "      still there; 10 s later: $($one -in (Packages))"
+    powershell -NoProfile -Command "Get-AppxPackage 'Clipchamp.Clipchamp' | Format-List PackageFullName, Status, SignatureKind, IsDevelopmentMode, NonRemovable; Get-AppxLog | Select-Object -First 25 | Format-Table -Wrap TimeCreated, Id, Message | Out-String -Width 220" | Out-Host
+  }
+  Check "it is gone ($r)" ($r -eq 0 -and $one -notin $after)
+  Check "and nothing else: $($lost -join ', ')" ($lost.Count -eq 0)
   Check "Skew remembers its name" ((Get-Item "HKCU:\Software\Skew\Removed").GetValueNames().Count -eq 1)
 }
 Remove-Item $fake -Recurse -Force -ErrorAction SilentlyContinue
