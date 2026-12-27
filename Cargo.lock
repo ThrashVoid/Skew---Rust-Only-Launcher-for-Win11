@@ -181,6 +181,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-window"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-motion",
+ "skew-platform",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"

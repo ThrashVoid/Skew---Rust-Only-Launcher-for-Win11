@@ -396,6 +396,7 @@ impl App {
         while !self.quit {
             let next = self.settle();
             self.measured(woke);
+            woke = Instant::now();
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
             unsafe {
