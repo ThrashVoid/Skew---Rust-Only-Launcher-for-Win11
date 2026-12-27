@@ -380,6 +380,7 @@ Your data = Dữ liệu của bạn
 Open folder = Mở thư mục
 Version = Phiên bản
 Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft. = Phần mềm tự do theo giấy phép GPL 3.0. Dự án độc lập, không liên quan đến Microsoft.
+Based on Smooth 0.6.0 by the Smooth contributors, changed since 27 December 2026. Smooth's makers have no part in Skew. = Dựa trên Smooth 0.6.0 của những người đóng góp cho Smooth, được sửa đổi từ ngày 27 tháng 12 năm 2026. Tác giả của Smooth không tham gia Skew.
 The Windows taskbar comes back at once = Thanh tác vụ Windows trở lại ngay lập tức
 Accent = Màu nhấn
 As in Windows = Như trong Windows

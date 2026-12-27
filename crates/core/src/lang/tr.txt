@@ -379,6 +379,7 @@ Your data = Verileriniz
 Open folder = Klasörü aç
 Version = Sürüm
 Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft. = GPL 3.0 lisanslı özgür yazılım. Microsoft ile bağlantısı olmayan bağımsız bir projedir.
+Based on Smooth 0.6.0 by the Smooth contributors, changed since 27 December 2026. Smooth's makers have no part in Skew. = Smooth katkıcılarının Smooth 0.6.0 sürümünü temel alır, 27 Aralık 2026'dan beri değiştirilmektedir. Smooth'un yapımcıları Skew'de yer almaz.
 The Windows taskbar comes back at once = Windows görev çubuğu hemen geri gelir
 Accent = Vurgu rengi
 As in Windows = Windows ile aynı

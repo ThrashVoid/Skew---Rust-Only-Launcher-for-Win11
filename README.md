@@ -68,7 +68,8 @@ a build: every run of the [ci workflow](../../actions/workflows/ci.yml) has a `s
 ## Credits and licence
 
 Skew started from [Smooth](https://github.com/fursonek/smooth) 0.6.0 by the Smooth contributors, whose bar, Start, pill and rescue guard it
-builds on. Skew is a separate project, and its mistakes are its own.
+builds on. Skew is a modified version: its files have been changed since 27 December 2026, and [CHANGELOG.md](CHANGELOG.md) and the commit
+history say how. It is a separate project that Smooth's makers have no part in, and its mistakes are its own.
 
 Free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used under MIT or Apache 2.0, as in Smooth.
 Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Windows is a trademark of Microsoft, which has nothing to do with this project.
