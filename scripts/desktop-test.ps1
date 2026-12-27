@@ -258,13 +258,11 @@ Clean
 if ($Part -in "", "blocks") {
 $settings = "$env:SKEW_HOME\profiles\main\config.toml"
 $before = Get-Content $settings -Raw
-# Try out: whether the first measurement on a fresh machine is a slow one, whatever the look.
-Say "Glass, on a machine that has just started"
-Start-Process $Exe "--measure", "`"$Out\first.txt`"" -Wait
-Get-Content "$Out\first.txt" | Where-Object { $_ -match "slow|^blocked|worst|^start" } | ForEach-Object { Say "      $_" }
-Clean
 Set-Content $settings "$before`n[look]`nskin = `"pixel`""
 Say "The blocky look"
+# First of all, while Windows has nothing of it in memory yet: as after turning the computer on. It has to keep to the
+# same limits as glass.
+Measured
 Start-Process $Exe
 Check "it comes up" ($null -ne (Until "hidden" 20))
 Start-Sleep 5
@@ -281,8 +279,6 @@ foreach ($w in "tasks", "files", "debloat") {
   if (-not $p.HasExited) { $p.Kill() }
 }
 Clean
-# It has to keep to the same limits as glass.
-Measured
 Set-Content $settings $before
 }
 

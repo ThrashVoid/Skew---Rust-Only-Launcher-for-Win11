@@ -84,6 +84,8 @@ pub enum Tick {
     Restyle,
     Display,
     Trim,
+    /// Have Windows load what the first panel needs, before somebody waits for it.
+    Warm,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
@@ -245,6 +247,8 @@ pub struct App {
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
+    /// The first panel has nothing left to load.
+    warm: bool,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// About updates, from one run to the next.
@@ -356,6 +360,7 @@ impl App {
             taking: None,
             reveal: false,
             apps_at: None,
+            warm: false,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
@@ -380,6 +385,7 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
+        a.after(Tick::Warm, 3000);
         a.wallpaper();
         if !run.hands_off {
             jobs::desktop();
@@ -767,6 +773,7 @@ impl App {
             Tick::Measure => self.measure(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
+            Tick::Warm => self.warm(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -1122,6 +1129,10 @@ impl App {
                 self.windows();
                 self.refresh_search();
                 self.dirty |= topic::APPS | topic::SEARCH;
+                if !self.warm {
+                    // Start has something to show now.
+                    self.later(Tick::Warm, 400);
+                }
             }
             Msg::AppsChanged => {
                 if self.panel() == Some(&What::Market) {
@@ -1933,6 +1944,18 @@ impl App {
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
+    }
+    /// Paint Start once where nobody sees it. The first panel after the computer was turned on makes Windows read
+    /// fonts and parts of its graphics from the disk, which was measured to take up to 0.8 seconds. The dock stands
+    /// still by now, and whoever clicks later gets an answer at once.
+    fn warm(&mut self) {
+        if std::mem::replace(&mut self.warm, true) || self.shown.panel.is_some() || self.game {
+            return;
+        }
+        let Some(i) = self.screens.iter().position(|s| s.m.id == self.here()) else { return };
+        if self.screens[i].warm(&self.st, self.motion).is_ok() {
+            self.later(Tick::Trim, 5000);
+        }
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
