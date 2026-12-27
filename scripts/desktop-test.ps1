@@ -227,9 +227,20 @@ if (Test-Path $gallery) {
   Start-Sleep 2
   foreach ($k in 1..3) { [Windows.Forms.SendKeys]::SendWait("{DOWN 5}"); Start-Sleep -Milliseconds 300 }
   Shot "7-window"
-  [Windows.Forms.SendKeys]::SendWait("{DELETE}"); Start-Sleep -Milliseconds 500
-  Shot "7-window-asks"
-  [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep -Milliseconds 300
+  # As a screen reader does it: find the button by its name and press it.
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $p.Refresh()
+    $w = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+    $named = { param($t) $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $t)) }
+    $press = { param($t) (& $named $t).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
+    Check "a screen reader finds the rows" ($null -ne (& $named "Row 18"))
+    & $press "Reset"
+    Shot "7-window-asks"
+    Check "it can answer the sheet, and only that" (($null -ne (& $named "Keep")) -and ($null -eq (& $named "Row 18")))
+    & $press "Keep"
+    Check "the sheet goes" (($null -eq (& $named "Keep")) -and ($null -ne (& $named "Row 18")))
+  } catch { Check "a screen reader can use the window: $_" $false }
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh()
   Say ("      private memory {0} MB, at rest {1:n2} % of one core" -f [int]($p.PrivateMemorySize64 / 1MB), (($p.TotalProcessorTime.TotalMilliseconds - $a) / 100))
   $null = $p.CloseMainWindow()

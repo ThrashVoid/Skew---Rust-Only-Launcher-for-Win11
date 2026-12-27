@@ -5,6 +5,7 @@
 //! Slow work goes to a thread, which answers through a [`Link`]. See `examples/gallery.rs`.
 mod host;
 mod ui;
+mod uia;
 
 pub use host::{run, snapshot, Cx, Link};
 pub use ui::{Kind, Spot, Ui, EASE, LEAN};
@@ -47,7 +48,7 @@ pub trait App: Sized + 'static {
     fn act(&mut self, act: Self::Act, how: How, cx: &mut Cx<Self>);
     /// The mouse is dragged with the left button held.
     fn drag(&mut self, _d: Drag<Self::Act>, _cx: &mut Cx<Self>) {}
-    /// A key that no field wanted. `true` when it meant something.
+    /// A key that no field wanted. `true` when it meant something. Tab goes through buttons and fields by itself.
     fn key(&mut self, _k: Key, _cx: &mut Cx<Self>) -> bool {
         false
     }
