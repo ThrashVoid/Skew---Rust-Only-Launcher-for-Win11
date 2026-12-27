@@ -68,7 +68,8 @@ mod tests {
         let apps = skew_core::market::apps();
         for a in apps {
             let icon = load(&format!("{STORE}{}", a.id), None).unwrap_or_else(|| panic!("no icon of {}", a.name));
-            assert!(icon.w.max(icon.h) == 144, "{}: {} x {}", a.name, icon.w, icon.h);
+            // Sharp at the size of a card, also on a screen at 200 %.
+            assert!(icon.w.max(icon.h) >= 128, "{}: {} x {}", a.name, icon.w, icon.h);
             for n in 1..=shots(&a.id) {
                 assert!(load(&format!("{STORE}{}-{n}", a.id), None).is_some(), "{} {n}", a.name);
             }

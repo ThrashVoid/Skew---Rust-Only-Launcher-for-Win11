@@ -622,4 +622,3 @@ Pictures from its makers = Görseller yapımcılarından
 Screenshot of {} = {} ekran görüntüsü
 Read, mark up and fill in PDF files = PDF dosyalarını okuyun, işaretleyin ve doldurun
 Write notes and documents in Markdown = Markdown ile not ve belge yazın
-Look at pictures and touch them up = Resimlere bakın ve rötuş yapın

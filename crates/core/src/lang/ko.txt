@@ -621,4 +621,3 @@ Pictures from its makers = 제작자가 제공한 그림
 Screenshot of {} = {} 스크린샷
 Read, mark up and fill in PDF files = PDF 파일 읽기, 표시하기, 채우기
 Write notes and documents in Markdown = Markdown으로 메모와 문서 쓰기
-Look at pictures and touch them up = 사진을 보고 손질하기

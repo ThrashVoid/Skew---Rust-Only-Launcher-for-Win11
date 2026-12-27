@@ -619,4 +619,3 @@ Pictures from its makers = Obrazy od twórców
 Screenshot of {} = Zrzut ekranu: {}
 Read, mark up and fill in PDF files = Czytanie, zaznaczanie i wypełnianie plików PDF
 Write notes and documents in Markdown = Pisanie notatek i dokumentów w Markdownie
-Look at pictures and touch them up = Oglądanie i poprawianie obrazów

@@ -11,4 +11,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A profile with a name and a picture. Its settings are in `profiles/main`, ready for more profiles later.
 - A look of its own: the leaning mark, leaning signs under open apps, tighter corners, and quicker movement.
 - The bar starts with only what it needs. The meters are one choice away in the welcome.
-- A store with 24 popular Rust apps, each fetched from its makers and checked before it starts, with their icons and screenshots.
+- A store with 26 popular Rust apps, each fetched from its makers and checked before it starts, with their icons and screenshots.

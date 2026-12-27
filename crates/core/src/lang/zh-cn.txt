@@ -622,4 +622,3 @@ Pictures from its makers = 图片来自其开发者
 Screenshot of {} = {} 的屏幕截图
 Read, mark up and fill in PDF files = 阅读、标注和填写 PDF 文件
 Write notes and documents in Markdown = 用 Markdown 写笔记和文档
-Look at pictures and touch them up = 查看图片并稍作修饰

@@ -619,4 +619,3 @@ Pictures from its makers = Immagini dei suoi autori
 Screenshot of {} = Schermata di {}
 Read, mark up and fill in PDF files = Leggere, annotare e compilare file PDF
 Write notes and documents in Markdown = Scrivere note e documenti in Markdown
-Look at pictures and touch them up = Guardare immagini e ritoccarle

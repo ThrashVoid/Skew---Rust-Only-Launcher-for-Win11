@@ -622,4 +622,3 @@ Pictures from its makers = 画像は開発元のもの
 Screenshot of {} = {} のスクリーンショット
 Read, mark up and fill in PDF files = PDF を読み、書き込み、記入する
 Write notes and documents in Markdown = Markdown でメモや文書を書く
-Look at pictures and touch them up = 画像を見て手直しする

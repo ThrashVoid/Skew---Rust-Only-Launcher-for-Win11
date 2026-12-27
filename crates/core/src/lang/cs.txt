@@ -620,4 +620,3 @@ Pictures from its makers = Obrázky od jeho tvůrců
 Screenshot of {} = Snímek obrazovky aplikace {}
 Read, mark up and fill in PDF files = Čtení, poznámky a vyplňování souborů PDF
 Write notes and documents in Markdown = Psaní poznámek a dokumentů v Markdownu
-Look at pictures and touch them up = Prohlížení a drobné úpravy obrázků

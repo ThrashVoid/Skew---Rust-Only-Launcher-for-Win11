@@ -233,16 +233,6 @@ file = "nu-*-x86_64-pc-windows-msvc.msi"
 winget = "Nushell.Nushell"
 
 [[app]]
-id = "oculante"
-name = "Oculante"
-about = "Look at pictures and touch them up"
-group = "tools"
-repo = "woelper/oculante"
-licence = "MIT"
-file = "oculante_setup.exe"
-quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-
-[[app]]
 id = "rustdesk"
 name = "RustDesk"
 about = "See and control another computer from this one"
