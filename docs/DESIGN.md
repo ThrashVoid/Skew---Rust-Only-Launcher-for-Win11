@@ -23,7 +23,6 @@ platform windows, keys, sound, media, network, notifications, taskbar, tray
 window   the window of the bigger parts: frame, lists, fields, menus, screen readers
 tasks    the task manager
 shell    state, views, input, and the loop that ties them together
-tasks    the task manager, a process of its own
 ```
 
 `compose` knows nothing about the shell, `platform` draws nothing, and `core` has no Windows in it.
