@@ -88,13 +88,15 @@ pub enum Page {
     Search,
     Alerts,
     Keys,
+    /// Only where there is a battery or a touchpad.
+    Laptop,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -423,6 +425,9 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    pub touchpad: bool,
+    /// What laptop mode does right now. Worked out from the settings and the power source, never saved.
+    pub laptop: skew_core::laptop::Now,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -516,6 +521,8 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            touchpad: false,
+            laptop: Default::default(),
             screens: vec![],
             mode: None,
             plans: vec![],

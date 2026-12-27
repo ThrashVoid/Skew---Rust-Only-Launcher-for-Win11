@@ -23,6 +23,7 @@ use skew_core::usage::{self, Turn};
 use skew_core::{rect, Rect};
 use skew_motion::{Motion, Speed, Style};
 use skew_platform as os;
+use skew_platform::pad::Pad;
 use skew_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -348,6 +349,8 @@ impl App {
         a.build()?;
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
+        a.st.touchpad = os::pad::present();
+        a.laptop();
         a.take_over();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
@@ -557,7 +560,7 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        let dance = self.visible && !self.game && !self.st.laptop.light && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
         let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
         if player != self.listening {
             self.listening = player.clone();
@@ -812,6 +815,13 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::Refresh);
                 self.power();
                 self.refresh_power();
+                // A keyboard cover with a touchpad may have come or gone.
+                let touchpad = os::pad::present();
+                if touchpad != self.st.touchpad {
+                    self.st.touchpad = touchpad;
+                    self.take_keys();
+                    self.dirty |= topic::POWER;
+                }
             }
             Ev::Visible(on) => {
                 self.screen_time();
@@ -951,6 +961,7 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Pad(p) => self.pad(p),
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
@@ -1256,7 +1267,7 @@ impl App {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
+        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && (self.st.laptop.light || !util::win11()))
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();
@@ -1371,10 +1382,16 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
+        let pad = on && !self.run.hands_off && self.st.touchpad && self.st.cfg.laptop.gestures;
+        if pad {
+            os::pad::start(&self.st.cfg.laptop, || self.link.post(Msg::Pad));
+        } else {
+            os::pad::stop();
+        }
         // Also in a game: a game that hangs is what the task manager is for.
         let tasks = !self.run.trial && g.tasks_key;
         keys::TASKS.store(tasks, Relaxed);
-        if win_only || alt_tab || tasks || on && (g.win_key || g.media_keys || clips) {
+        if win_only || alt_tab || tasks || on && (g.win_key || g.media_keys || clips || pad) {
             let post = self.link.post(Msg::Key);
             keys::start(std::sync::Arc::new(move |k| {
                 // From here, because it has to work when everything else hangs, Skew included.
@@ -1657,7 +1674,34 @@ impl App {
             self.st.battery = b;
             self.dirty |= topic::POWER;
         }
+        self.laptop();
         power_source_changed(before, b)
+    }
+    /// Turn laptop mode on or off when the power source or the settings say so.
+    fn laptop(&mut self) {
+        let now = if self.run.trial || self.run.hands_off { Default::default() } else { skew_core::laptop::now(&self.st.cfg.laptop, self.st.battery.map(|b| b.plugged)) };
+        let was = std::mem::replace(&mut self.st.laptop, now);
+        if was == now {
+            return;
+        }
+        if was.save != now.save {
+            let _ = self.to.power.send(power::Pick::Save(now.save));
+        }
+        if was.light != now.light {
+            self.wallpaper();
+            self.after(Tick::Restyle, 25);
+        }
+        self.dirty |= topic::POWER;
+    }
+    /// What fingers on the touchpad asked for.
+    fn pad(&mut self, p: Pad) {
+        match p {
+            Pad::Previous => self.act(Act::Media(media::Cmd::Prev), self.keyboard()),
+            Pad::Next => self.act(Act::Media(media::Cmd::Next), self.keyboard()),
+            Pad::Toggle => self.act(Act::Media(media::Cmd::Toggle), self.keyboard()),
+            Pad::Mute => self.key(keys::Key::Mute),
+            Pad::Volume(steps) => self.volume(steps),
+        }
     }
     fn refresh_power(&mut self) {
         let _ = self.to.power.send(power::Pick::Refresh);
@@ -2230,6 +2274,10 @@ impl App {
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
         }
+        if was.laptop != now.laptop {
+            self.laptop();
+            self.take_keys();
+        }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
             self.st.towns.clear();
@@ -2305,6 +2353,8 @@ impl App {
         self.screen_time();
         self.save();
         audio::stop_listening();
+        os::pad::stop();
+        os::saving::finish();
         keys::stop();
         tray::stop();
         self.screens.clear();

@@ -24,7 +24,7 @@ mod update;
 mod views;
 mod win;
 
-use skew_platform::{taskbar, util};
+use skew_platform::{saving, taskbar, util};
 use std::panic::AssertUnwindSafe;
 use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
@@ -76,7 +76,10 @@ fn main() {
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
-        "--restore" => taskbar::restore(),
+        "--restore" => {
+            saving::restore();
+            taskbar::restore()
+        }
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {
@@ -109,7 +112,8 @@ fn run(trial: bool, measure: Option<measure::Measure>) {
     let screens = var("SKEW_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
     let how = app::Run { trial, hands_off: measure.is_some() || var("SKEW_TEST").is_some(), screens };
     if !trial {
-        // A copy that did not end properly may have left the taskbar hidden.
+        // A copy that did not end properly may have left the taskbar hidden, and Windows saving energy.
+        saving::restore();
         taskbar::give_back(PATIENCE);
         guard::start();
     }
@@ -122,11 +126,13 @@ fn run(trial: bool, measure: Option<measure::Measure>) {
     match std::panic::catch_unwind(AssertUnwindSafe(|| app::start(how, measure))) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
+            saving::finish();
             taskbar::give_back(PATIENCE);
             install::failed(&e);
             std::process::exit(1);
         }
         Err(_) => {
+            saving::finish();
             taskbar::give_back(PATIENCE);
             std::process::exit(guard::PANIC as i32);
         }
