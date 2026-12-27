@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Security::Cryptography::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::*;
@@ -311,6 +312,31 @@ pub fn process_path(pid: u32) -> Option<String> {
         let _ = CloseHandle(p);
         r.ok()?;
         Some(String::from_utf16_lossy(&b[..n as usize]))
+    }
+}
+/// SHA-256 of something that arrives in pieces.
+pub struct Sum(BCRYPT_HASH_HANDLE);
+impl Sum {
+    pub fn new() -> Result<Sum> {
+        let mut h = BCRYPT_HASH_HANDLE::default();
+        unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut h, None, None, 0).ok()? };
+        Ok(Sum(h))
+    }
+    pub fn add(&mut self, b: &[u8]) -> Result<()> {
+        unsafe { BCryptHashData(self.0, b, 0).ok() }
+    }
+    /// In small hexadecimal letters.
+    pub fn end(self) -> Result<String> {
+        let mut sum = [0u8; 32];
+        unsafe { BCryptFinishHash(self.0, &mut sum, 0).ok()? };
+        Ok(sum.iter().map(|b| format!("{b:02x}")).collect())
+    }
+}
+impl Drop for Sum {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = BCryptDestroyHash(self.0);
+        }
     }
 }
 /// SHA-256 in small hexadecimal letters; empty if Windows cannot say.

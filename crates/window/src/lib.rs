@@ -36,6 +36,13 @@ pub trait App: Sized + 'static {
     fn draw(&self, ui: &mut Ui<Self::Act>);
     /// Draw one row of a list. Called for those in sight and a few around them.
     fn row(&self, _list: Id, _row: usize, _r: skew_core::Rect, _ui: &mut Ui<Self::Act>) {}
+    /// A stage announced with [`Ui::stage`] is there, has another size or other colours, or lost what was on it with
+    /// the graphics card. `None`: it is gone.
+    fn staged(&mut self, _id: Id, _on: Option<&Stage>) {}
+    /// The wheel over something that is no list, `by` notches, away from the person above zero. `true` when it meant something.
+    fn wheel(&mut self, _by: f32, _at: (f32, f32), _mods: Mods, _cx: &mut Cx<Self>) -> bool {
+        false
+    }
     /// A question or a form over the window, by its size, for as long as there is one. Everything behind it waits.
     fn sheet(&self) -> Option<(f32, f32)> {
         None
@@ -137,6 +144,17 @@ impl<A> Item<A> {
             other => other,
         }
     }
+}
+
+/// A place in the window where the app puts visuals of its own, cut off at its edges. It lies over what is drawn, and
+/// under sheets and menus.
+pub struct Stage {
+    pub visual: windows::UI::Composition::ContainerVisual,
+    pub compositor: windows::UI::Composition::Compositor,
+    /// In pixels.
+    pub size: (f32, f32),
+    pub scale: f32,
+    pub c: skew_core::color::Palette,
 }
 
 /// Which rows to paint for a view of `h` that has scrolled to `y`: those in sight and half a view on both sides.

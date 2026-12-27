@@ -11,6 +11,7 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A profile with a name and a picture. Its settings are in `profiles/main`, ready for more profiles later.
 - A look of its own: the leaning mark, leaning signs under open apps, tighter corners, and quicker movement.
 - The bar starts with only what it needs. The meters are one choice away in the welcome.
+- A store with 26 popular Rust apps, each fetched from its makers and checked before it starts, with their icons and screenshots.
 - The dock is one floating plate of glass with everything on it. It can be dragged to the other edge of the screen by a group on it.
 - Start has its search at the bottom, next to the dock, and home does without cards.
 - Start lists apps, then games. Uninstallers, manuals, links, tools of Windows and shortcuts to nowhere are left out, unless "Show all apps" is on in Settings. Any app can be hidden from Start.

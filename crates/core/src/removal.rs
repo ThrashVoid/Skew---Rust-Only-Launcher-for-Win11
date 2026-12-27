@@ -49,7 +49,7 @@ fn shared(folder: &str) -> bool {
     v.len() < 2 || v.len() == 3 && v[1] == "users" || all.contains(v.last().unwrap()) || v[1] == "windows"
 }
 /// The name without what changes from version to version: `7-Zip 24.08 (x64)` → `7-zip`.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let (mut s, mut depth) = (String::new(), 0);
     for c in name.chars() {
         match c {
