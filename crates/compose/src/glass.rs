@@ -4,9 +4,9 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
 use crate::gfx::Gfx;
-use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Palette};
-use smooth_shapes::{rect, Rect};
+use skew_motion::{Animated, Spring};
+use skew_shapes::color::{Color, Palette};
+use skew_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};

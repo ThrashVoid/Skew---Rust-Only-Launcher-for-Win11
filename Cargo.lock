@@ -115,56 +115,56 @@ dependencies = [
 ]
 
 [[package]]
-name = "smooth-compose"
-version = "0.6.0"
+name = "skew-compose"
+version = "0.1.0"
 dependencies = [
- "smooth-motion",
- "smooth-shapes",
+ "skew-motion",
+ "skew-shapes",
  "windows",
  "windows-core",
  "windows-numerics",
 ]
 
 [[package]]
-name = "smooth-core"
-version = "0.6.0"
+name = "skew-core"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "smooth-shapes",
+ "skew-shapes",
  "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
-name = "smooth-motion"
-version = "0.6.0"
+name = "skew-motion"
+version = "0.1.0"
 
 [[package]]
-name = "smooth-platform"
-version = "0.6.0"
+name = "skew-platform"
+version = "0.1.0"
 dependencies = [
- "smooth-core",
+ "skew-core",
  "windows",
  "windows-collections",
  "windows-core",
 ]
 
 [[package]]
-name = "smooth-shapes"
-version = "0.6.0"
+name = "skew-shapes"
+version = "0.1.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
-name = "smooth-shell"
-version = "0.6.0"
+name = "skew-shell"
+version = "0.1.0"
 dependencies = [
  "serde_json",
- "smooth-compose",
- "smooth-core",
- "smooth-motion",
- "smooth-platform",
+ "skew-compose",
+ "skew-core",
+ "skew-motion",
+ "skew-platform",
  "windows",
  "windows-core",
  "windows-numerics",

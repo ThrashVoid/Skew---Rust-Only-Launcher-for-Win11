@@ -1,0 +1,191 @@
+# Runs Skew on a real desktop and checks the promises that matter most:
+# the Windows taskbar always comes back, and uninstalling leaves nothing behind.
+# It hides the taskbar of whoever runs it, so it is meant for a build machine.
+#   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
+param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test")
+$ErrorActionPreference = "Stop"
+$Exe = (Resolve-Path $Exe).Path
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Desk {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  // The taskbars of one process: "seen" or "hidden" for each.
+  public static string[] Bars(uint of) {
+    var v = new List<string>();
+    EnumWindows((h, l) => {
+      var s = new StringBuilder(64); GetClassName(h, s, 64); uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid == of && (s.ToString() == "Shell_TrayWnd" || s.ToString() == "Shell_SecondaryTrayWnd")) v.Add(IsWindowVisible(h) ? "seen" : "hidden");
+      return true;
+    }, IntPtr.Zero);
+    return v.ToArray();
+  }
+  public static int Windows(uint of) {
+    int n = 0;
+    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == of && IsWindowVisible(h)) n++; return true; }, IntPtr.Zero);
+    return n;
+  }
+}
+"@
+
+$failed = @()
+$report = [ordered]@{}
+function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
+function Check($name, $ok) {
+  Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name)
+  if (-not $ok) { $script:failed += $name }
+}
+function Bars { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { [Desk]::Bars($_.Id) }) }
+function Taskbar { $b = Bars; if ($b.Count -eq 0) { "none" } elseif ($b -contains "seen") { "seen" } else { "hidden" } }
+# Milliseconds until the taskbar is in this state, or $null.
+function Until($state, $seconds) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt $seconds) {
+    if ((Taskbar) -eq $state) { return [int]$t.ElapsedMilliseconds }
+    Start-Sleep -Milliseconds 20
+  }
+  $null
+}
+function Shot($name) {
+  try {
+    $b = [Windows.Forms.SystemInformation]::VirtualScreen
+    $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+    $g = [Drawing.Graphics]::FromImage($i)
+    $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+    $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
+  } catch { Say "no picture of ${name}: $_" }
+}
+function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch)" } | Select-Object -First 1 }
+function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
+function Clean {
+  & $Exe --quit | Out-Null
+  Get-Process skew -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Process $Exe --restore -Wait
+  if ($null -eq (Until "seen" 10)) { Say "the taskbar did not come back while cleaning up" }
+}
+
+$os = Get-CimInstance Win32_OperatingSystem
+Say "$($os.Caption) $($os.Version) $env:PROCESSOR_ARCHITECTURE, screen $([Windows.Forms.SystemInformation]::VirtualScreen.Size), session $((Get-Process -Id $PID).SessionId)"
+if ((Taskbar) -eq "none") {
+  Start-Process explorer.exe
+  Start-Sleep 10
+}
+Say "taskbar before: $(Taskbar)"
+Shot "0-before"
+if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing can be tested."; exit 3 }
+
+# A data folder of its own, with the welcome already seen.
+$env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-desktop-test"
+Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $env:SKEW_HOME | Out-Null
+Set-Content "$env:SKEW_HOME\config.toml" "[general]`nwelcomed = true`nupdates = false"
+
+Say "`n--try changes nothing"
+Start-Process $Exe --try
+Start-Sleep 6
+Shot "1-try"
+Check "it runs" ($null -ne (Main))
+Check "the taskbar stays" ((Taskbar) -eq "seen")
+Clean
+
+Say "`nReplacing the taskbar"
+Start-Process $Exe
+$ms = Until "hidden" 20
+Check "the taskbar is hidden" ($null -ne $ms)
+Say "      after $ms ms"
+Start-Sleep 5
+Shot "2-running"
+$m = Main
+Check "it runs" ($null -ne $m)
+Check "the guard runs" ($null -ne (Guard))
+if ($m) {
+  $p = Get-Process -Id $m.ProcessId
+  Say "      private memory $([int]($p.PrivateMemorySize64 / 1MB)) MB, windows $([Desk]::Windows($p.Id))"
+  Start-Sleep 15
+  $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 20; $p.Refresh()
+  Say ("      processor at rest {0:n2} % of one core" -f (($p.TotalProcessorTime.TotalMilliseconds - $a) / 200))
+}
+
+Say "`nA normal end"
+& $Exe --quit | Out-Null
+$ms = Until "seen" 15
+Check "the taskbar is back after --quit" ($null -ne $ms)
+Say "      after $ms ms"
+Start-Sleep 3
+Check "no process is left" ((Copies).Count -eq 0)
+Clean
+
+Say "`nKilled at any moment"
+foreach ($wait in 0, 50, 100, 200, 300, 400, 600, 800, 1200, 2000, 4000) {
+  $p = Start-Process $Exe -PassThru
+  Start-Sleep -Milliseconds $wait
+  $was = Taskbar
+  taskkill /F /T /PID $p.Id 2>&1 | Out-Null
+  # It may still be on its way out of sight, so wait for a moment before looking.
+  Start-Sleep -Milliseconds 700
+  $ms = Until "seen" 20
+  Start-Sleep 3
+  Check "killed with its tree after $wait ms (taskbar was $was)" (($null -ne $ms) -and (Taskbar) -eq "seen")
+  Check "      nothing is left to restore" (-not (Test-Path "$env:SKEW_HOME\taskbar.txt"))
+  Clean
+}
+
+Say "`nBoth processes killed"
+Start-Process $Exe
+if ($null -eq (Until "hidden" 20)) { Check "the taskbar is hidden" $false }
+Start-Sleep 3
+Copies | Sort-Object { $_.CommandLine -notmatch "--watch" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep 2
+Say "      taskbar now: $(Taskbar)"
+Start-Process $Exe --restore -Wait
+Check "--restore brings it back" ($null -ne (Until "seen" 10))
+Clean
+
+Say "`nExplorer restarts"
+Start-Process $Exe
+Until "hidden" 20 | Out-Null
+Start-Sleep 3
+Get-Process explorer | Stop-Process -Force
+Start-Sleep 4
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+Start-Sleep 10
+Shot "3-explorer-restarted"
+Check "it still runs" ($null -ne (Main))
+Check "the new taskbar is hidden too" ((Taskbar) -eq "hidden")
+$m = Main
+if ($m) { Stop-Process -Id $m.ProcessId -Force }
+Check "and comes back when Skew is killed" ($null -ne (Until "seen" 20))
+Clean
+
+Say "`nInstalling and removing"
+Remove-Item Env:SKEW_HOME
+$traces = {
+  @("$env:LOCALAPPDATA\Skew", "$env:LOCALAPPDATA\Programs\Skew", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Skew.lnk",
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Skew") | Where-Object { Test-Path $_ }
+  foreach ($k in "Run", "Explorer\StartupApproved\Run") {
+    if ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\$k" -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains "Skew") { $k }
+  }
+}
+Check "nothing is there before" (@(& $traces).Count -eq 0)
+Start-Process $Exe --install -Wait
+Start-Sleep 6
+Shot "4-first-start"
+Check "installed" (Test-Path "$env:LOCALAPPDATA\Programs\Skew\skew.exe")
+Start-Process "$env:LOCALAPPDATA\Programs\Skew\skew.exe" "--uninstall --quiet --purge" -Wait
+Start-Sleep 8
+$left = @(& $traces)
+Check "removed without a trace $left" ($left.Count -eq 0)
+Check "the taskbar is there" ((Taskbar) -eq "seen")
+Check "no process is left" ((Copies).Count -eq 0)
+Shot "5-after"
+
+Say "`n$($failed.Count) failed"
+exit [int]($failed.Count -gt 0)
