@@ -10,6 +10,7 @@ pub mod settings;
 pub mod start;
 pub mod switcher;
 pub mod update;
+pub mod voidpad;
 pub mod welcome;
 pub mod widgets;
 
@@ -45,6 +46,7 @@ pub mod topic {
     pub const UPDATE: u32 = 1 << 23;
     pub const PLAYERS: u32 = 1 << 24;
     pub const MARKET: u32 = 1 << 25;
+    pub const PAD: u32 = 1 << 26;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -105,7 +107,16 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE | if matches!(w, What::Settings(Page::Laptop)) { POWER } else { 0 },
+        What::Settings(_) | What::Welcome(_) => {
+            VIEW | EDIT
+                | ICONS
+                | UPDATE
+                | match w {
+                    What::Settings(Page::Laptop) => POWER,
+                    What::Settings(Page::VoidPad) => PAD,
+                    _ => 0,
+                }
+        }
     }
 }
 

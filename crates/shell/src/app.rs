@@ -5,7 +5,7 @@ use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
-use crate::surface::{Place, Poke, LEAP};
+use crate::surface::{Cx, Page as Paper, Place, Poke, LEAP};
 use crate::update::Answer;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
@@ -24,7 +24,7 @@ use skew_core::usage::{self, Turn};
 use skew_core::{rect, Rect};
 use skew_motion::{Motion, Speed, Style};
 use skew_platform as os;
-use skew_platform::pad::Pad;
+use skew_platform::pad::{Action, Pad};
 use skew_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -371,6 +371,7 @@ impl App {
         // in build would queue a strip helper per screen ahead of that request.
         a.st.touchpad = os::pad::present();
         a.laptop();
+        a.look_for_voidpad();
         a.take_over();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
@@ -573,9 +574,11 @@ impl App {
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
+        // Every movement of a finger is only told while the picture of the touchpad is there to show it.
+        os::pad::watch(self.visible && self.panel() == Some(&What::Settings(Page::VoidPad)));
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.volume_until, self.st.pad.did.map(|d| d.1), self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -840,7 +843,7 @@ impl App {
                 if touchpad != self.st.touchpad {
                     self.st.touchpad = touchpad;
                     self.take_keys();
-                    self.dirty |= topic::POWER;
+                    self.dirty |= topic::PAD;
                 }
             }
             Ev::Visible(on) => {
@@ -1407,11 +1410,16 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        let pad = on && !self.run.hands_off && self.st.touchpad && self.st.cfg.laptop.gestures;
+        let pad = on && !self.run.hands_off && self.st.cfg.voidpad.on(self.st.touchpad);
         if pad {
-            os::pad::start(&self.st.cfg.laptop, || self.link.post(Msg::Pad));
+            os::pad::start(&self.st.cfg.voidpad, || self.link.post(Msg::Pad));
         } else {
             os::pad::stop();
+        }
+        let theirs = pad && os::pad::app_running();
+        if theirs != self.st.pad.theirs {
+            self.st.pad.theirs = theirs;
+            self.dirty |= topic::PAD;
         }
         // Also in a game: a game that hangs is what the task manager is for.
         let tasks = !self.run.trial && g.tasks_key;
@@ -1665,7 +1673,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || st.pad.did.is_some_and(|d| d.1 > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1718,14 +1726,77 @@ impl App {
         }
         self.dirty |= topic::POWER;
     }
-    /// What fingers on the touchpad asked for.
+    /// The first time, begin with what the VoidPad app was set to.
+    fn look_for_voidpad(&mut self) {
+        if self.run.trial || self.run.hands_off {
+            return;
+        }
+        self.st.pad.app = os::pad::from_app();
+        if self.st.cfg.voidpad.looked {
+            return;
+        }
+        let v = self.st.pad.app.clone().unwrap_or_else(|| os::pad::fresh(&self.st.cfg.voidpad));
+        self.st.cfg.voidpad = v;
+        self.unsaved.config = true;
+        self.after(Tick::Save, 3000);
+    }
+    /// What VoidPad has to say.
     fn pad(&mut self, p: Pad) {
         match p {
-            Pad::Previous => self.act(Act::Media(media::Cmd::Prev), self.keyboard()),
-            Pad::Next => self.act(Act::Media(media::Cmd::Next), self.keyboard()),
-            Pad::Toggle => self.act(Act::Media(media::Cmd::Toggle), self.keyboard()),
-            Pad::Mute => self.key(keys::Key::Mute),
-            Pad::Volume(steps) => self.volume(steps),
+            Pad::Fired { gesture, action, steps } => {
+                self.fingers(|page, cx| page.lit(cx, gesture));
+                self.gesture(action, steps as i32);
+            }
+            Pad::Fingers => {
+                if let Some(f) = os::pad::fingers() {
+                    self.fingers(|page, cx| page.fingers(cx, &f));
+                }
+            }
+            Pad::Held(on) => {
+                self.st.pad.held = on;
+                self.dirty |= topic::PAD;
+                if !on {
+                    self.fingers(|page, cx| page.fingers(cx, &Default::default()));
+                }
+            }
+            Pad::Active(on) => {
+                self.st.pad.theirs = !on && os::pad::app_running();
+                self.st.pad.app = os::pad::from_app();
+                self.st.pad.held = false;
+                self.dirty |= topic::PAD;
+            }
+            Pad::Touchpad(on) => {
+                self.st.touchpad = on;
+                self.dirty |= topic::PAD;
+            }
+        }
+    }
+    /// The picture of the touchpad, if it is on show. It moves without being painted.
+    fn fingers(&mut self, f: impl Fn(&mut Paper, &Cx) -> windows::core::Result<()>) {
+        let Some(m) = self.shown.panel.as_ref().filter(|p| p.what == What::Settings(Page::VoidPad)).map(|p| p.monitor) else { return };
+        for s in self.screens.iter_mut().filter(|s| s.m.id == m) {
+            s.with(&self.st, self.motion, Slot::Sheet, |cx, s| {
+                let _ = f(&mut s.page, cx);
+            });
+        }
+    }
+    fn gesture(&mut self, a: Action, steps: i32) {
+        let quiet = !self.st.cfg.voidpad.feedback;
+        let pill = self.st.volume_until;
+        match a {
+            Action::Previous => self.act(Act::Media(media::Cmd::Prev), self.keyboard()),
+            Action::Next => self.act(Act::Media(media::Cmd::Next), self.keyboard()),
+            Action::PlayPause => self.act(Act::Media(media::Cmd::Toggle), self.keyboard()),
+            Action::Mute => self.key(keys::Key::Mute),
+            Action::VolumeUp => self.volume(steps),
+            Action::VolumeDown => self.volume(-steps),
+        }
+        if quiet {
+            self.st.volume_until = pill;
+        } else if matches!(a, Action::Previous | Action::Next | Action::PlayPause) {
+            self.st.volume_until = None;
+            self.st.pad.did = Some((a, Instant::now() + Duration::from_millis(1100)));
+            self.dirty |= topic::PILL;
         }
     }
     fn refresh_power(&mut self) {
@@ -2302,6 +2373,8 @@ impl App {
         }
         if was.laptop != now.laptop {
             self.laptop();
+        }
+        if was.voidpad != now.voidpad {
             self.take_keys();
         }
         if was.weather.town != now.weather.town {

@@ -11,12 +11,16 @@ use skew_core::color::Color;
 use skew_core::config::Edge;
 use skew_core::{rect, Rect};
 use skew_motion::{Motion, Spring};
+use skew_platform::pad::{Gesture, PadFrame};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
+
+/// As many as a touchpad tells about.
+const FINGERS: usize = 5;
 
 /// What painting needs to know.
 pub struct Cx<'a> {
@@ -260,7 +264,17 @@ pub struct Page {
     tilt: Option<(f32, f32)>,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
+    fingers: Option<Fingers>,
     pub out: Out,
+}
+
+/// What moves on the picture of the touchpad.
+struct Fingers {
+    dots: Vec<Frame>,
+    /// Lights up at the place of a gesture, on its way or done.
+    glow: Frame,
+    /// Which one is lit because of what the fingers are doing.
+    leaning: Option<Gesture>,
 }
 
 impl Page {
@@ -288,6 +302,7 @@ impl Page {
             turned: false,
             tilt: None,
             held: None,
+            fingers: None,
             out: Out::default(),
         })
     }
@@ -320,6 +335,7 @@ impl Page {
             for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
                 self.drop_part(&f.visual);
             }
+            self.drop_fingers();
         }
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
@@ -330,6 +346,9 @@ impl Page {
         self.out = out;
         self.parts(cx)?;
         self.sprites(cx)?;
+        if self.out.pad.is_none() {
+            self.drop_fingers();
+        }
         match self.out.body {
             Some((area, total)) => {
                 if swap || self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
@@ -621,6 +640,65 @@ impl Page {
         if let Some(w) = &self.wave {
             let _ = w.2.set(v, time);
         }
+    }
+    fn drop_fingers(&mut self) {
+        if let Some(f) = self.fingers.take() {
+            f.dots.iter().chain([&f.glow]).for_each(|d| self.drop_part(&d.visual));
+        }
+    }
+    /// Made when the first finger comes, and only on the page that has the picture.
+    fn pad(&mut self, cx: &Cx) -> Result<Option<(Rect, &mut Fingers)>> {
+        let Some(at) = self.out.pad else { return Ok(None) };
+        if self.fingers.is_none() {
+            let (kids, c) = (self.root.Children()?, cx.st.pal.accent);
+            let area = (self.size.w, self.size.h);
+            let new = |col: Color| -> Result<Frame> {
+                let f = Frame::new(cx.gfx, area, 0.0, col)?;
+                kids.InsertAtTop(&f.visual)?;
+                Ok(f)
+            };
+            let glow = new(c.alpha(0.24))?;
+            let dots = (0..FINGERS).map(|_| new(c.alpha(0.6))).collect::<Result<_>>()?;
+            self.fingers = Some(Fingers { dots, glow, leaning: None });
+        }
+        Ok(self.fingers.as_mut().map(|f| (at, f)))
+    }
+    /// Fingers glide on the picture of the touchpad. Nothing is painted for that.
+    pub fn fingers(&mut self, cx: &Cx, now: &PadFrame) -> Result<()> {
+        if now.count == 0 && self.fingers.is_none() {
+            return Ok(());
+        }
+        let (k, m) = (cx.scale, cx.motion);
+        let Some((pad, f)) = self.pad(cx)? else { return Ok(()) };
+        let points = now.points();
+        for (i, d) in f.dots.iter().enumerate() {
+            match points.get(i) {
+                Some(p) => d.go(px(views::voidpad::finger(pad, *p), k), views::voidpad::FINGER / 2.0 * k, m.feedback(), m.content_out())?,
+                None => d.hide(m.content_in())?,
+            }
+        }
+        // Halfway there it shows which song is coming.
+        let to = now.leaning.filter(|l| l.1 > 0.35).map(|l| l.0);
+        if to != f.leaning {
+            f.leaning = to;
+            match to {
+                Some(g) => {
+                    f.glow.hide(Duration::ZERO)?;
+                    f.glow.go(px(views::voidpad::cell(pad, g), k), views::voidpad::CELL * k, None, m.content_in())?;
+                }
+                None => f.glow.hide(m.content_in())?,
+            }
+        }
+        Ok(())
+    }
+    /// A gesture counted: its place lights up and goes dark again.
+    pub fn lit(&mut self, cx: &Cx, g: Gesture) -> Result<()> {
+        let (k, m) = (cx.scale, cx.motion);
+        let Some((pad, f)) = self.pad(cx)? else { return Ok(()) };
+        f.leaning = None;
+        f.glow.hide(Duration::ZERO)?;
+        f.glow.go(px(views::voidpad::cell(pad, g), k), views::voidpad::CELL * k, None, Duration::ZERO)?;
+        f.glow.hide(m.bloom().max(Duration::from_millis(240)))
     }
     pub fn has_wave(&self) -> bool {
         self.wave.is_some()

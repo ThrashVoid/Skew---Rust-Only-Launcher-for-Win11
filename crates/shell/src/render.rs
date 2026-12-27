@@ -6,7 +6,7 @@ use crate::{layout, views};
 use skew_compose::{Bitmap, Gfx, Painter};
 use skew_core::agents::{Agent, Phase};
 use skew_core::color::{rgb, Color, Palette};
-use skew_core::config::{Agents, Config, Island};
+use skew_core::config::{Agents, Config, Island, Listen, Tap, VoidPad};
 use skew_core::date::Date;
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Sky, Town, Weather};
@@ -158,6 +158,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(true);
             What::Settings(Page::About)
         }
+        "voidpad-held" => {
+            st.pad.held = true;
+            What::Settings(Page::VoidPad)
+        }
+        "voidpad-app" => {
+            (st.pad.theirs, st.pad.app) = (true, Some(VoidPad { tap: Tap::Next, ..Default::default() }));
+            What::Settings(Page::VoidPad)
+        }
+        "voidpad-mouse" => {
+            st.touchpad = false;
+            st.cfg.voidpad.listen = Listen::On;
+            What::Settings(Page::VoidPad)
+        }
         "newer" => {
             st.update = new_version(true);
             What::Home
@@ -255,6 +268,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
+                    "next" => st.pad.did = Some((os::pad::Action::Next, soon)),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }

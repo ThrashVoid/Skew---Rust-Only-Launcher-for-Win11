@@ -721,6 +721,15 @@ fn pill(f: &mut Flow, st: &State) {
             f.sized(&percent(v), "100%", 13.0, 600, c.text);
             f.gap(16.0);
         }
+        Pill::Did(a) => {
+            // While a song changes its title is not there yet, so it says what was done.
+            let (glyph, what) = super::voidpad::action(a);
+            f.gap(16.0);
+            f.icon(glyph, 16.0, c.accent);
+            f.gap(12.0);
+            f.text(what, 13.5, 600, c.text);
+            f.gap(18.0);
+        }
         Pill::Next(start, title) => {
             let min = (start - st.now + 59) / 60;
             f.gap(16.0);

@@ -35,6 +35,9 @@ impl HoldKey {
             HoldKey::CapsLock => "Caps Lock",
             HoldKey::RightCtrl => "Ctrl →",
             HoldKey::RightAlt => "Alt →",
+            HoldKey::RightShift => "Shift →",
+            HoldKey::LeftCtrl => "← Ctrl",
+            HoldKey::LeftAlt => "← Alt",
         }
     }
 }

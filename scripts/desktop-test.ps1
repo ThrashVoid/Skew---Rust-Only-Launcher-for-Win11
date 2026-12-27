@@ -431,6 +431,33 @@ if ($can) {
 }
 Remove-Item Env:SKEW_BATTERY
 
+Say "VoidPad"
+$app = "$env:APPDATA\VoidPad"
+$config = "$env:SKEW_HOME\profiles\main\config.toml"
+if (Test-Path $app) { Say "      skipped: the VoidPad app has settings here" }
+else {
+  mkdir $app | Out-Null
+  Set-Content "$app\settings.ini" "enabled=1`nhold_key=ralt`nsensitivity=9`ntap=next"
+  Set-Content $config "[general]`nwelcomed = true`nupdates = false"
+  Start-Process $Exe
+  Until "hidden" 20 | Out-Null
+  $has = { param($what) (Get-Content $config -Raw) -match "(?ms)^\[voidpad\].*^$what" }
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt 20 -and -not (& $has 'looked = true')) { Start-Sleep -Milliseconds 300 }
+  Check "it takes over the settings of the app" ((& $has 'listen = "on"') -and (& $has 'key = "right-alt"') -and (& $has 'sensitivity = 9') -and (& $has 'tap = "next"'))
+  Clean
+  # What was chosen in Skew afterwards stays.
+  Set-Content $config "[general]`nwelcomed = true`nupdates = false`n[voidpad]`nlooked = true`nsensitivity = 3"
+  Start-Process $Exe
+  Until "hidden" 20 | Out-Null
+  Start-Sleep 5
+  Check "      but only once" (& $has 'sensitivity = 3')
+  Check "it listens without trouble" ($null -ne (Main))
+  Clean
+  Remove-Item $app -Recurse
+  Set-Content $config "[general]`nwelcomed = true`nupdates = false"
+}
+
 }
 if ($Part -in "", "install") {
 Say "Installing and removing"

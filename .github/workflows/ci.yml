@@ -61,7 +61,7 @@ jobs:
       - name: Draw every view
         run: |
           mkdir views | Out-Null
-          foreach ($v in "scene","bar","bar-full","home","start","search","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-laptop","settings-search","crop","settings-about","power","welcome0","welcome1","welcome2","welcome3") {
+          foreach ($v in "scene","bar","bar-full","home","start","search","market","market-app","market-shot","market-busy","quick","settings-general","settings-look","settings-bar","settings-laptop","settings-voidpad","voidpad-held","voidpad-app","voidpad-mouse","pill-next","settings-search","crop","settings-about","power","welcome0","welcome1","welcome2","welcome3") {
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
           foreach ($t in "dark","light") { .\target\fast\examples\gallery.exe "views\gallery-$t.png" $t 2>&1 | Write-Host }
