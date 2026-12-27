@@ -161,6 +161,18 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// The picture and the name, side by side.
+    fn me(&mut self) {
+        let r = self.a.cut_top(92.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        self.ui.p.fill(r, ROW_RADIUS, self.ui.c.card);
+        let mut q = r.inset(ROW_PAD, 0.0);
+        super::welcome::picture(self.ui, q.cut_left(56.0).center(56.0, 56.0));
+        q.cut_left(16.0);
+        super::welcome::name(self.ui, q.center(q.w, 40.0));
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -200,12 +212,13 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &st.cfg;
     match p {
         Page::General => {
+            l.section(tr("Your profile"));
+            l.me();
             l.section(tr("Basics"));
             let all = skew_core::i18n::locales();
             let label = skew_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());
             let widest = all.iter().map(|l| l.name()).chain([tr("Auto")]).map(|n| l.ui.p.measure(n, 13.0, 600)).fold(0.0, f32::max);
             l.select(tr("Language"), "", label, widest, Menu::Language);
-            l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);

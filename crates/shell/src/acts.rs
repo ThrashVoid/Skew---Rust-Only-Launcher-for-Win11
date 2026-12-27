@@ -102,6 +102,11 @@ impl App {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
             }
+            Act::ChoosePicture => jobs::choose_picture(&self.link, self.st.profile.clone()),
+            Act::RemovePicture => {
+                skew_core::profile::keep_picture(&self.st.profile, "");
+                self.set(|c| c.general.picture.clear());
+            }
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);
             }),

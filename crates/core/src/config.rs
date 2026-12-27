@@ -150,6 +150,8 @@ pub struct General {
     /// `auto`, or the code of one of the languages in `i18n`.
     pub language: String,
     pub name: String,
+    /// A file in the folder of the profile; empty shows the first letter of the name.
+    pub picture: String,
     pub size: Size,
     pub replace_taskbar: bool,
     pub win_key: bool,
@@ -223,6 +225,19 @@ impl Bar {
 }
 
 impl Bar {
+    /// Only what the bar cannot do without.
+    pub const SIMPLE: &'static [Island] = &[Island::Status, Island::Pill, Island::Apps];
+    pub fn simple(&self) -> bool {
+        self.order.iter().all(|i| i.fixed() || *i == Island::Tray)
+    }
+    /// Start over with few islands or with all the usual ones. Pinned tray icons are the user's own and stay.
+    pub fn arrange(&mut self, simple: bool) {
+        self.order = if simple { Self::SIMPLE.to_vec() } else { Bar::default().order };
+        if !self.tray_pins.is_empty() {
+            let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
+            self.order.insert(at, Island::Tray);
+        }
+    }
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
 }
@@ -307,6 +322,7 @@ impl Default for General {
         Self {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
+            picture: String::new(),
             size: Size::Normal,
             replace_taskbar: true,
             win_key: true,
@@ -448,6 +464,9 @@ impl Config {
         if crate::i18n::find(&self.general.language).is_none() {
             self.general.language = crate::i18n::AUTO.into();
         }
+        if !crate::profile::is_picture(&self.general.picture) {
+            self.general.picture.clear();
+        }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
@@ -519,6 +538,22 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[test]
+    fn a_picture_stays_in_its_folder() {
+        let of = |p: &str| Config::parse(&format!("[general]\npicture = '{p}'\n")).general.picture;
+        assert_eq!((of("picture-12.png").as_str(), of("..\\picture-12.png").as_str(), of("C:\\a.png").as_str()), ("picture-12.png", "", ""));
+    }
+    #[test]
+    fn few_islands_or_many() {
+        let mut c = Config::default();
+        assert!(!c.bar.simple());
+        c.bar.toggle_tray_pin("guid:1");
+        c.bar.arrange(true);
+        assert!(c.bar.simple());
+        assert_eq!(c.bar.order, [Island::Tray, Island::Status, Island::Pill, Island::Apps]);
+        c.bar.arrange(false);
+        assert!(c.bar.order.contains(&Island::Cpu) && c.bar.order.contains(&Island::Tray));
     }
     #[test]
     fn languages_round_trip() {

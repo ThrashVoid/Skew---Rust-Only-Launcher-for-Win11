@@ -85,8 +85,8 @@ if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing ca
 # A data folder of its own, with the welcome already seen.
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-desktop-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory $env:SKEW_HOME | Out-Null
-Set-Content "$env:SKEW_HOME\config.toml" "[general]`nwelcomed = true`nupdates = false"
+New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
+Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
 
 Say "`n--try changes nothing"
 Start-Process $Exe --try

@@ -14,6 +14,7 @@ use skew_core::color::{Color, Palette};
 use skew_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
 use skew_core::edit::TextBox;
 use skew_core::i18n::tr;
+use skew_core::profile;
 use skew_core::release::{Memory, News, Version};
 use skew_core::stash::StashKind;
 use skew_core::store::{self, KeptTimer};
@@ -247,7 +248,7 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
-        let cfg = Config::load(&file("config.toml"));
+        let cfg = Config::load(&profile::settings(&util::data_dir()));
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -256,6 +257,7 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
+        st.profile = profile::home(&util::data_dir());
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
@@ -1166,6 +1168,11 @@ impl App {
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
+            Msg::ChosenPicture(None) => self.say(tr("That picture could not be read"), ""),
+            Msg::ChosenPicture(Some(name)) => {
+                profile::keep_picture(&st.profile, &name);
+                self.set(move |c| c.general.picture = name.clone());
+            }
             Msg::Picked(p) => self.picked(p),
         }
     }
@@ -1734,7 +1741,7 @@ impl App {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
-            What::Settings(_) => {
+            What::Settings(_) | What::Welcome(_) => {
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
@@ -2190,7 +2197,7 @@ impl App {
         let st = &self.st;
         let mut ok = true;
         if u.config {
-            ok &= st.cfg.save(&file("config.toml")).is_ok();
+            ok &= st.cfg.save(&st.profile.join("config.toml")).is_ok();
         }
         if u.todos {
             ok &= store::save(&file("todos.json"), &st.todos).is_ok();

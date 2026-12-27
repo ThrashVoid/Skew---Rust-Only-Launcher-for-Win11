@@ -386,6 +386,17 @@ impl<'a, 'p> Ui<'a, 'p> {
             None => self.picture(&app, r),
         }
     }
+    /// The picture of the profile, or the first letter of the name.
+    pub fn me(&self, r: Rect) {
+        match self.st.picture() {
+            Some(b) => self.p.image(&b, r, r.h / 2.0, 1.0),
+            None => {
+                self.p.fill(r, r.h / 2.0, self.c.accent);
+                let initial: String = self.st.name().chars().next().unwrap_or('S').to_uppercase().collect();
+                self.center(&initial, r, r.h * 0.45, 600, self.c.on_accent);
+            }
+        }
+    }
     pub fn empty(&self, r: Rect, glyph: char, title: &str, sub: &str) {
         let a = r.center(r.w - 40.0, 78.0);
         self.p.icon(glyph, rect(a.x, a.y, a.w, 26.0), 22.0, self.c.faint);

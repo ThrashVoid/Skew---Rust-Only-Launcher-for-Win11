@@ -166,6 +166,9 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    /// Choose a picture for the profile, or go back to a letter.
+    ChoosePicture,
+    RemovePicture,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
@@ -368,6 +371,8 @@ pub struct State {
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<skew_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
+    /// The folder of the profile in use.
+    pub profile: std::path::PathBuf,
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
@@ -459,6 +464,7 @@ impl State {
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
+            profile: Default::default(),
             wanted: Default::default(),
             track: None,
             players: vec![],
@@ -540,6 +546,17 @@ impl State {
         self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
+    /// What to call the person in front of the screen, and the picture they chose.
+    pub fn name(&self) -> &str {
+        match self.cfg.general.name.as_str() {
+            "" => &self.user,
+            n => n,
+        }
+    }
+    pub fn picture(&self) -> Option<Rc<Bitmap>> {
+        let p = Some(&self.cfg.general.picture).filter(|p| !p.is_empty())?;
+        self.icon(&format!("{}{}", crate::icons::ME, self.profile.join(p).display()))
+    }
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
         let icons = self.icons.borrow();
         match icons.get(key) {

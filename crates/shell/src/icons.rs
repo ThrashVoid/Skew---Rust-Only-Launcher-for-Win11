@@ -9,6 +9,9 @@ pub static SIZE: AtomicI32 = AtomicI32::new(64);
 /// Pictures that came with notifications.
 pub const FACE: &str = "face:";
 
+/// The picture of the profile.
+pub const ME: &str = "me:";
+
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
@@ -25,6 +28,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
+    }
+    if let Some(p) = key.strip_prefix(ME) {
+        return image::load(p, skew_core::profile::PICTURE).ok();
     }
     if key.starts_with("tray:") || key.is_empty() {
         return None;

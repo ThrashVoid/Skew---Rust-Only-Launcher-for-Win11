@@ -296,7 +296,7 @@ pub fn claude_line() {
         }
     }
     let v: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
-    let ai = skew_core::config::Config::load(&crate::app::file("config.toml")).ai;
+    let ai = skew_core::config::Config::load(&skew_core::profile::settings(&util::data_dir())).ai;
     let left = if ai.count == skew_core::config::Count::Left { " left" } else { "" };
     let mut out = v.pointer("/model/display_name").and_then(|m| m.as_str()).unwrap_or("Claude").to_string();
     for w in plan.iter().flat_map(|p| &p.windows) {
