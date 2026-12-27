@@ -118,7 +118,7 @@ enum Act {
 }
 enum Msg {
     /// The files around the one that was opened.
-    Folder(PathBuf, Vec<PathBuf>),
+    Folder(PathBuf, usize, Vec<PathBuf>),
     Chosen(Vec<PathBuf>),
     Shot(Job, Result<Shot>),
     Frame(u64, Pixels),
@@ -407,7 +407,10 @@ impl Viewer {
                 let Some(dir) = first.parent() else { return };
                 let mut v: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| kind(&name(p)).is_some()).collect();
                 v.sort_by(|a, b| order(&name(a), &name(b)));
-                l.send(Msg::Folder(first, v));
+                let own = name(&disk::whole_name(&first));
+                if let Some(i) = v.iter().position(|p| name(p).eq_ignore_ascii_case(&own)) {
+                    l.send(Msg::Folder(first, i, v));
+                }
             });
         }
     }
@@ -669,7 +672,7 @@ impl Viewer {
     /// What is said at this moment. `true` when that is something else than before.
     fn say_now(&mut self) -> bool {
         let Some(f) = &mut self.film else { return false };
-        let said = if f.sub.is_some() { words::at(&f.cues, f.at) } else { String::new() };
+        let said = if f.sub.is_some() && f.ready { words::at(&f.cues, f.at) } else { String::new() };
         let new = said != f.said;
         f.said = said;
         new
@@ -791,7 +794,7 @@ impl Viewer {
         }
     }
     fn bar(&self, size: (f32, f32)) -> Rect {
-        let (w, h) = if self.watching() { ((size.0 - 44.0).min(740.0), 92.0) } else { (494.0, 50.0) };
+        let (w, h) = if self.watching() { ((size.0 - 44.0).min(740.0), 92.0) } else { (456.0, 50.0) };
         rect(((size.0 - w) / 2.0).round(), size.1 - h - if self.full { 26.0 } else { 22.0 }, w, h)
     }
     /// The line of time, from the corner of the bar.
@@ -980,7 +983,7 @@ impl App for Viewer {
                 ui.float(PEEKED, rect(x.round(), bar.y - PEEK.1 - 8.0, PEEK.0, PEEK.1), Some(16.0));
             }
         }
-        if let Some(f) = self.film.as_ref().filter(|f| !f.said.is_empty()) {
+        if let Some(f) = self.film.as_ref().filter(|f| !f.said.is_empty() && self.peek.is_none()) {
             let s = said_size(a);
             let wide = f.said.lines().map(|l| ui.p.measure(l, s, 600)).fold(0.0, f32::max).min(a.w * 0.86) + 2.0;
             let high = ui.p.height(&f.said, s, 600, wide);
@@ -1414,17 +1417,14 @@ impl App for Viewer {
     }
     fn message(&mut self, m: Msg, cx: &mut Cx<Self>) {
         match m {
-            Msg::Folder(first, files) => {
+            Msg::Folder(first, i, files) => {
                 // Somebody may have gone on, or opened something else, in the meantime.
-                let same = |a: &PathBuf| name(a).eq_ignore_ascii_case(&name(&first));
                 if self.files.len() != 1 || self.files[0] != first {
                     return cx.still();
                 }
-                if let Some(i) = files.iter().position(same) {
-                    (self.files, self.now) = (files, i);
-                    self.files[i] = first;
-                    self.wonder();
-                }
+                (self.files, self.now) = (files, i);
+                self.files[i] = first;
+                self.wonder();
             }
             Msg::Chosen(f) => self.open(f),
             Msg::Shot(j, r) => {
@@ -1695,6 +1695,7 @@ impl Viewer {
                 p.sized((w, h));
                 let from = self.file().and_then(|p| Left::load(&util::data_dir()).of(&p.to_string_lossy()));
                 self.screen();
+                self.say_now();
                 if let Some(t) = from {
                     self.seek(t);
                     self.tell(tr("Goes on at {}").replace("{}", &clock(t)), Some(("From the beginning", Act::Restart)), cx);

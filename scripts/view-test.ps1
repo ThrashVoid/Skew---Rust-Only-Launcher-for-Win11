@@ -121,9 +121,14 @@ Start-Sleep 4
 $null = Shot "9-view-rest"
 $l = Load $p 30
 Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow)
-Keys "=" ; Keys "=" 1500
-$near = Shot "9-view-zoom"
-Check "zooming changes the picture" ((Differ $whole $near) -gt 20)
+# After half a minute something of a new machine may have taken the keyboard, and the first key with it.
+foreach ($i in 1..3) {
+  Keys "=" ; Keys "=" 1500
+  $d = Differ $whole (Shot "9-view-zoom")
+  if ($d -gt 20) { break }
+  Say "      try ${i}: the keyboard is with '$([Win]::Title())'"
+}
+Check ("zooming changes the picture: {0:n1} % is different" -f $d) ($d -gt 20)
 Keys "1" 1500
 $null = Shot "9-view-real"
 Keys "0" 1500
@@ -164,7 +169,9 @@ Close
 Say "One that moves"
 $null = Open "$work\moving.gif"
 $a = Shot; Start-Sleep -Milliseconds 150; $b = Shot; Start-Sleep -Milliseconds 170; $c = Shot "9-view-moving"
-Check "it moves" ((Differ $a $b) + (Differ $b $c) -gt 1)
+$d = (Differ $a $b) + (Differ $b $c)
+# It is a small one in a large window.
+Check ("it moves: {0:n2} % is different" -f $d) ($d -gt 0.1)
 $l = Load $p 4
 Say ("      while it does: {0:n1} % of one core, without a graphics card" -f $l)
 $null = [Win]::ShowWindow([Win]::Of($p.Id), 6); Start-Sleep 1
@@ -183,9 +190,11 @@ Close
 
 Say "A film"
 $null = Open "$work\valley ü.mp4"
-Start-Sleep 1
-$a = Shot "9-view-film"; Start-Sleep 2; $b = Shot
-$d = Differ $a $b
+$a = Shot
+# Windows on ARM takes its time to translate all it has for videos, the first time.
+$t = [Diagnostics.Stopwatch]::StartNew()
+do { Start-Sleep 1; $b = Shot "9-view-film"; $d = Differ $a $b } while ($d -lt 5 -and $t.Elapsed.TotalSeconds -lt 20)
+$a = $b; Start-Sleep 2; $d = Differ $a (Shot)
 Check ("it plays by itself: {0:n1} % of it is different" -f $d) ($d -gt 5)
 Start-Sleep 2
 $null = Shot "9-view-film-rest"
