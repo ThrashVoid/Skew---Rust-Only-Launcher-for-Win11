@@ -3,12 +3,16 @@ use skew_core::lyrics::{self, Line};
 use skew_core::zones::zone;
 use skew_platform::image::Pixels;
 use skew_platform::{apps, util, web};
+use std::ffi::c_void;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+use windows::core::{s, w};
+use windows::Win32::Foundation::{FILETIME, LPARAM, SYSTEMTIME, WPARAM};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION};
+use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
 
 /// How many seconds the clocks of a city are ahead of ours at this moment.
 pub fn ahead(city: &str) -> Option<i64> {
@@ -56,6 +60,49 @@ fn skewplay(title: &str) -> Option<Vec<Line>> {
     let now = read(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"NIGTUBE-Rust\now.json"))?;
     let (file, shift) = lyrics::playing(&now, title)?;
     Some(lyrics::theirs(&read(file.into())?, shift))
+}
+
+/// Numbers as words in the language of a tag such as `en-US`. Windows knows how since version 1903; it is asked for
+/// that only here, so that nobody else has to load it.
+pub fn spell(numbers: &[i32], tag: &str) -> Option<Vec<String>> {
+    type Open = unsafe extern "C" fn(i32, *const u16, i32, *const u8, *mut c_void, *mut i32) -> *mut c_void;
+    type Format = unsafe extern "C" fn(*const c_void, i32, *mut u16, i32, *mut c_void, *mut i32) -> i32;
+    type Close = unsafe extern "C" fn(*mut c_void);
+    const SPELLOUT: i32 = 5;
+    unsafe {
+        let icu = LoadLibraryExW(w!("icu.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+        let open: Open = std::mem::transmute(GetProcAddress(icu, s!("unum_open"))?);
+        let format: Format = std::mem::transmute(GetProcAddress(icu, s!("unum_format"))?);
+        let close: Close = std::mem::transmute(GetProcAddress(icu, s!("unum_close"))?);
+        let tag = std::ffi::CString::new(tag).ok()?;
+        // Below zero these are only remarks.
+        let mut trouble = 0;
+        let f = open(SPELLOUT, std::ptr::null(), 0, tag.as_ptr() as _, std::ptr::null_mut(), &mut trouble);
+        if f.is_null() || trouble > 0 {
+            return None;
+        }
+        let word = |n: &i32| {
+            let (mut b, mut trouble) = ([0u16; 128], 0);
+            let len = format(f, *n, b.as_mut_ptr(), b.len() as i32, std::ptr::null_mut(), &mut trouble);
+            // Some languages mark where a word may be broken.
+            (trouble <= 0 && len > 0).then(|| String::from_utf16_lossy(&b[..(len as usize).min(b.len())]).replace('\u{ad}', ""))
+        };
+        let all = numbers.iter().map(word).collect();
+        close(f);
+        all
+    }
+}
+
+/// Light or dark, for Windows and all programs that follow it.
+pub fn darken(on: bool) {
+    const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+        let _ = util::reg_set_u32(HKEY_CURRENT_USER, P, name, !on as u32);
+    }
+    unsafe {
+        let what = w!("ImmersiveColorSet");
+        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(what.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, None);
+    }
 }
 
 /// So many files of a folder are shown.

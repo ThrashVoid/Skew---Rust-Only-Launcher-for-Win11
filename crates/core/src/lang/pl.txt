@@ -1067,3 +1067,5 @@ Cities, with commas between them = Miasta oddzielone przecinkami
 Choose a folder = Wybierz folder
 Choose a folder in the window for widgets = Wybierz folder w oknie widżetów
 Write cities in the window for widgets = Wpisz miasta w oknie widżetów
+Clock in words = Zegar słowny
+Quick switches = Szybkie przełączniki

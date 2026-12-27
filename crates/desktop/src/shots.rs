@@ -1,6 +1,6 @@
 //! Pictures of what is not on the desktop: for the cards in the window where it is chosen, and for people to look at.
 use crate::faces::{self, Facts};
-use crate::far::Machine;
+use crate::far::{self, Machine};
 use crate::{gpu, media, wall};
 use skew_compose::{Bitmap, Gfx};
 use skew_core::color::{Color, Palette};
@@ -134,6 +134,10 @@ pub fn sample() -> Facts {
             .collect(),
         folders: [(tr("Holidays").to_string(), pictures.into_iter().map(|(n, p)| (n.to_string(), p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))).collect())].into(),
         machine: Machine { name: "ATELIER".into(), windows: "Windows 11 25H2".into(), processor: "AMD Ryzen 7 7840U".into(), graphics: "AMD Radeon 780M".into(), memory: 32 << 30 },
+        spelled: far::spell(&[10, 24], skew_core::i18n::tag()).unwrap_or_default(),
+        clips: ["https://www.rust-lang.org", tr("Pick up the parcel and call the plumber"), "#ff6b57"].map(String::from).into(),
+        radios: (Some(true), Some(false)),
+        dark: true,
         github: "ada".into(),
         code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1, 0, 2, 0, 1][(i * i * 7 + i * i / 9 + i / 5) as usize % 11], (i * i) as u32 % 7)).collect(),
         battery: Some(Battery { percent: 72, plugged: false, charging: false, saver: false, minutes: Some(214) }),

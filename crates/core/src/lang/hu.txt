@@ -1068,3 +1068,5 @@ Cities, with commas between them = Városok, vesszővel elválasztva
 Choose a folder = Mappa kiválasztása
 Choose a folder in the window for widgets = Válassz egy mappát a widgetek ablakában
 Write cities in the window for widgets = Írj városokat a widgetek ablakában
+Clock in words = Óra szavakkal
+Quick switches = Gyorskapcsolók

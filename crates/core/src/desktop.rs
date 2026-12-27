@@ -156,9 +156,12 @@ pub enum Kind {
     Lyrics,
     Folder,
     Machine,
+    Words,
+    Clips,
+    Switches,
 }
 impl Kind {
-    pub const ALL: [Kind; 40] = [
+    pub const ALL: [Kind; 43] = [
         Kind::Clock,
         Kind::Dial,
         Kind::Dots,
@@ -199,6 +202,9 @@ impl Kind {
         Kind::Lyrics,
         Kind::Folder,
         Kind::Machine,
+        Kind::Words,
+        Kind::Clips,
+        Kind::Switches,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -242,11 +248,14 @@ impl Kind {
             Kind::Lyrics => "Lyrics",
             Kind::Folder => "Folder",
             Kind::Machine => "This computer",
+            Kind::Words => "Clock in words",
+            Kind::Clips => "Clipboard",
+            Kind::Switches => "Quick switches",
         }
     }
     /// It looks best without a plate.
     pub fn bare(self) -> bool {
-        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics)
+        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics | Kind::Words)
     }
     /// In units of the design, before the size somebody has chosen.
     pub fn size(self) -> (f32, f32) {
@@ -291,6 +300,9 @@ impl Kind {
             Kind::Lyrics => (460.0, 170.0),
             Kind::Folder => (360.0, 250.0),
             Kind::Machine => (340.0, 200.0),
+            Kind::Words => (400.0, 170.0),
+            Kind::Clips => (300.0, 200.0),
+            Kind::Switches => (310.0, 150.0),
         }
     }
 }

@@ -1070,3 +1070,5 @@ Cities, with commas between them = Şehirler, virgülle ayrılmış
 Choose a folder = Klasör seç
 Choose a folder in the window for widgets = Widget penceresinde bir klasör seç
 Write cities in the window for widgets = Widget penceresinde şehirler yaz
+Clock in words = Yazıyla saat
+Quick switches = Hızlı anahtarlar

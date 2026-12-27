@@ -1068,3 +1068,5 @@ Cities, with commas between them = Města oddělená čárkami
 Choose a folder = Vybrat složku
 Choose a folder in the window for widgets = Vyberte složku v okně widgetů
 Write cities in the window for widgets = Napište města v okně widgetů
+Clock in words = Hodiny slovy
+Quick switches = Rychlé přepínače

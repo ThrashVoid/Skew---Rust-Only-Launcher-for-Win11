@@ -1070,3 +1070,5 @@ Cities, with commas between them = 都市（コンマで区切る）
 Choose a folder = フォルダーを選ぶ
 Choose a folder in the window for widgets = ウィジェットのウィンドウでフォルダーを選んでください
 Write cities in the window for widgets = ウィジェットのウィンドウで都市を書いてください
+Clock in words = ことばの時計
+Quick switches = クイックスイッチ

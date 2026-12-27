@@ -1068,3 +1068,5 @@ Cities, with commas between them = Städte, mit Kommas getrennt
 Choose a folder = Ordner auswählen
 Choose a folder in the window for widgets = Wähle einen Ordner im Fenster für Widgets
 Write cities in the window for widgets = Schreibe Städte im Fenster für Widgets
+Clock in words = Uhr in Worten
+Quick switches = Schnellschalter

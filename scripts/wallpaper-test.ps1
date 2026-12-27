@@ -250,15 +250,25 @@ Check "the screen follows" ($b.text -match [regex]::Escape($names[1].Substring(6
 Say "Every widget"
 Clear-Desk
 $n = 0
-$all = ("clock dial dots calendar weather music todo year battery system hands tall binary week gone sky hours record levels volume mixer outputs focus until note habit rings cores network disks programs agenda screen photo code flip world lyrics folder machine" -split " " | ForEach-Object {
-  "[[widgets]]`nkind = '$_'`nx = $(($n % 7) / 6)`ny = $([Math]::Floor($n / 7) / 5)`nscale = 0.5`nplate = true`ntext = '$(switch ($_) { photo { "$env:SKEW_HOME\green.png" } folder { "$env:SystemRoot\Media" } world { "Tokyo, New York, Atlantis" } default { "Read" } })'`nuntil = '2030-01-01'"; $n++ }) -join "`n"
+$all = ("clock dial dots calendar weather music todo year battery system hands tall binary week gone sky hours record levels volume mixer outputs focus until note habit rings cores network disks programs agenda screen photo code flip world lyrics folder machine words clips switches" -split " " | ForEach-Object {
+  "[[widgets]]`nkind = '$_'`nx = $(($n % 7) / 6)`ny = $([Math]::Floor($n / 7) / 6)`nscale = 0.5`nplate = true`ntext = '$(switch ($_) { photo { "$env:SKEW_HOME\green.png" } folder { "$env:SystemRoot\Media" } world { "Tokyo, New York, Atlantis" } default { "Read" } })'`nuntil = '2030-01-01'"; $n++ }) -join "`n"
 Settings "scene:folds" $all; Change
-$null = Until { ([regex]::Matches((Ask).text, "widget Some")).Count -eq 40 } 15
+$null = Until { ([regex]::Matches((Ask).text, "widget Some")).Count -eq 43 } 15
 Start-Sleep 7; $r = Ask
 $drawn = ([regex]::Matches($r.text, "widget Some.* old false")).Count
-Check "all 40 are there and drawn: $drawn" ($drawn -eq 40)
+Check "all 43 are there and drawn: $drawn" ($drawn -eq 43)
 $l = Load 10; Say ("      with all of them: {0:n1} MB, and {1:n1} % of one core together with the wallpaper" -f (Memory), $l)
-Shot "9-wallpaper-widgets"
+Set-Clipboard "copied for the test"; Start-Sleep 1; Shot "9-wallpaper-widgets"
+Check "what is copied shows up" ((Ask).text -match "copied [1-4]")
+$key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+if ($r.text -match "widget Some\(Switches\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") {
+  $x = [int]$Matches[1] + [int]([int]$Matches[3] * 0.25); $y = [int]$Matches[2] + [int]([int]$Matches[4] * 0.72)
+  $was = Get-ItemPropertyValue $key AppsUseLightTheme
+  [Sys]::Click($x, $y); $ms = Until { (Get-ItemPropertyValue $key AppsUseLightTheme) -ne $was } 5
+  Check "a click on the switch turns to dark or light" ($null -ne $ms)
+  Start-Sleep 2; [Sys]::Click($x, $y); $ms = Until { (Get-ItemPropertyValue $key AppsUseLightTheme) -eq $was } 5
+  Check "and back again" ($null -ne $ms); Start-Sleep 2
+}
 if ($r.text -match "widget Some\(Habit\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") {
   # Today is the last of seven.
   [Sys]::Click([int]$Matches[1] + [int]([int]$Matches[3] * 0.88), [int]$Matches[2] + [int]([int]$Matches[4] * 0.52))

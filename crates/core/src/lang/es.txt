@@ -1070,3 +1070,5 @@ Cities, with commas between them = Ciudades separadas por comas
 Choose a folder = Elegir una carpeta
 Choose a folder in the window for widgets = Elige una carpeta en la ventana de widgets
 Write cities in the window for widgets = Escribe ciudades en la ventana de widgets
+Clock in words = Reloj en palabras
+Quick switches = Interruptores rápidos

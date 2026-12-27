@@ -1071,3 +1071,5 @@ Cities, with commas between them = Các thành phố, cách nhau bằng dấu ph
 Choose a folder = Chọn thư mục
 Choose a folder in the window for widgets = Chọn thư mục trong cửa sổ widget
 Write cities in the window for widgets = Nhập thành phố trong cửa sổ widget
+Clock in words = Đồng hồ bằng chữ
+Quick switches = Công tắc nhanh

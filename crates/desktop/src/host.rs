@@ -1,7 +1,7 @@
 //! The process behind the desktop: it watches what happens on the screens and decides who may move.
 use crate::behind::{class, Behind, Sheets};
 use crate::cores::Cores;
-use crate::faces::{self, Facts, Focus, Habits, Tap, TRAFFIC};
+use crate::faces::{self, Facts, Focus, Habits, Switch, Tap, TRAFFIC};
 use crate::far;
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
@@ -12,9 +12,10 @@ use skew_core::desktop::{pace, seen, snap, Desktop, Fit, Kind, Moment, Pace, Pla
 use skew_core::lyrics::{self, Line};
 use skew_core::zones::cities;
 use skew_core::{i18n, profile, rect, store, Rect};
+use skew_platform::clipboard::{self, Clip};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, id, Monitor};
-use skew_platform::{audio, media, power, stats, wins};
+use skew_platform::{audio, media, net, power, stats, wins};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -26,6 +27,7 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+use windows::Win32::System::DataExchange::RemoveClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::*;
@@ -80,9 +82,15 @@ enum Msg {
     Photo(String, Option<Pixels>),
     Code(Vec<(Date, u8, u32)>),
     Words(Song, Vec<Line>),
-    Folder(String, Vec<(String, Option<Pixels>)>),
+    Folder(String, Changed, Vec<(String, Option<Pixels>)>),
+    /// All folders have been looked into.
+    Looked,
+    Copied(String),
+    Net(net::Net),
     Machine(far::Machine),
 }
+/// When something last changed there, if that can be told.
+type Changed = Option<std::time::SystemTime>;
 /// Name, artist, seconds, and whether the network may be asked for its words.
 type Song = (String, String, i64, bool);
 enum Ev {
@@ -124,7 +132,7 @@ struct Item {
 /// These show how busy the computer is.
 const BUSY: [Kind; 6] = [Kind::System, Kind::Rings, Kind::Cores, Kind::Network, Kind::Disks, Kind::Programs];
 /// These change with the clock or with what the dock writes down.
-const CLOCKS: [Kind; 22] = [
+const CLOCKS: [Kind; 23] = [
     Kind::Clock,
     Kind::Dial,
     Kind::Dots,
@@ -147,9 +155,10 @@ const CLOCKS: [Kind; 22] = [
     Kind::Flip,
     Kind::World,
     Kind::Machine,
+    Kind::Words,
 ];
 const MUSIC: [Kind; 4] = [Kind::Music, Kind::Record, Kind::Levels, Kind::Lyrics];
-const SOUND: [Kind; 3] = [Kind::Volume, Kind::Mixer, Kind::Outputs];
+const SOUND: [Kind; 4] = [Kind::Volume, Kind::Mixer, Kind::Outputs, Kind::Switches];
 struct Drag {
     window: isize,
     from: (i32, i32),
@@ -188,7 +197,11 @@ struct Host {
     /// The song whose words were asked for.
     song: Option<Song>,
     /// When something last changed in a folder that is shown.
-    folders: HashMap<String, Option<std::time::SystemTime>>,
+    folders: HashMap<String, Changed>,
+    /// Somebody looks into them right now, and has to do so once more.
+    opening: bool,
+    again: bool,
+    net: Option<Sender<net::Cmd>>,
     /// What lies on every screen that has nothing of its own, and what that followed from.
     now: String,
     turn: Option<(i64, bool, i64)>,
@@ -277,6 +290,9 @@ pub fn run(with: Option<u32>) -> Result<()> {
             code_at: None,
             song: None,
             folders: HashMap::new(),
+            opening: false,
+            again: false,
+            net: None,
             now: String::new(),
             turn: None,
             skipped: 0,
@@ -331,7 +347,7 @@ unsafe extern "system" fn hub(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                     push(Ev::Hub(m, 1, s.Data[0] as isize));
                 }
             }
-            WAKE | RELOAD | REPORT | NEXT | WM_TIMER | WM_DISPLAYCHANGE | WM_WTSSESSION_CHANGE => push(Ev::Hub(m, w.0, l.0)),
+            WAKE | RELOAD | REPORT | NEXT | WM_TIMER | WM_CLIPBOARDUPDATE | WM_DISPLAYCHANGE | WM_WTSSESSION_CHANGE => push(Ev::Hub(m, w.0, l.0)),
             WM_POWERBROADCAST => push(Ev::Hub(m, 0, 0)),
             WM_SETTINGCHANGE => push(Ev::Hub(m, w.0, 0)),
             _ if m == REBUILT.get() && m != 0 => push(Ev::Hub(m, 0, 0)),
@@ -503,6 +519,7 @@ impl Host {
                 self.repaint(&[Kind::Battery]);
                 self.look();
             }
+            Ev::Hub(WM_CLIPBOARDUPDATE, ..) => self.copied(),
             Ev::Hub(WM_SETTINGCHANGE, what, _) if what as u32 != SPI_SETWORKAREA.0 => self.soon(),
             // A new resolution, a new screen, a new Explorer.
             Ev::Hub(..) => {
@@ -574,10 +591,28 @@ impl Host {
                     self.sing();
                 }
             }
-            Msg::Folder(path, v) => {
+            Msg::Folder(path, at, v) => {
+                self.folders.insert(path.clone(), at);
                 let v = v.into_iter().map(|(f, p)| (f, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))).collect();
                 self.facts.folders.insert(path, v);
                 self.repaint(&[Kind::Folder]);
+            }
+            Msg::Looked => {
+                self.opening = false;
+                if std::mem::take(&mut self.again) {
+                    self.folders();
+                }
+            }
+            Msg::Copied(t) => {
+                let c = &mut self.facts.clips;
+                c.retain(|o| *o != t);
+                c.insert(0, t);
+                c.truncate(faces::CLIPS);
+                self.repaint(&[Kind::Clips]);
+            }
+            Msg::Net(n) => {
+                self.facts.radios = (n.wifi, n.bluetooth);
+                self.repaint(&[Kind::Switches]);
             }
             Msg::Machine(m) => {
                 self.facts.machine = m;
@@ -834,6 +869,22 @@ impl Host {
             let l = self.link.clone();
             self.mixer = Some(audio::start(Arc::new(move |s| l.send(Msg::Sound(s)))));
         }
+        // Once it listens it stays, as it would not end by itself.
+        if self.has(&[Kind::Switches]) && self.net.is_none() {
+            let l = self.link.clone();
+            self.net = Some(net::start(Arc::new(move |n| l.send(Msg::Net(n)))));
+        }
+        if self.has(&[Kind::Clips]) && self.shell.feeds.clipboard {
+            clipboard::watch(self.hub);
+            if self.facts.clips.is_empty() {
+                self.copied();
+            }
+        } else {
+            unsafe {
+                let _ = RemoveClipboardFormatListener(hwnd(self.hub));
+            }
+            self.facts.clips.clear();
+        }
         self.photos();
         self.read();
         let all: Vec<_> = self.items.iter().map(|i| i.window).collect();
@@ -933,30 +984,48 @@ impl Host {
         }
         self.timer(LINE, wait.map(|s| (s * 1000.0).ceil().clamp(20.0, 600_000.0) as u32));
     }
-    /// Look into the folders that are shown, where something has changed since the last time.
+    /// Look into the folders that are shown, where something has changed since the last time. That is left to another
+    /// thread, as a folder of another computer can take long to answer, and to only one of them at a time.
     fn folders(&mut self) {
+        if self.opening {
+            self.again = true;
+            return;
+        }
         let shown: Vec<_> = self.cfg.widgets.iter().filter(|w| w.kind == Kind::Folder && !w.text.is_empty()).map(|w| w.text.clone()).collect();
         self.folders.retain(|f, _| shown.contains(f));
         self.facts.folders.retain(|f, _| shown.contains(f));
-        let l = self.link.clone();
-        let mut due = vec![];
-        for f in shown {
-            let at = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
-            if self.folders.insert(f.clone(), at) != Some(at) {
-                due.push(f);
-            }
-        }
-        if due.is_empty() {
+        if shown.is_empty() {
             return;
         }
+        self.opening = true;
+        let (l, known) = (self.link.clone(), self.folders.clone());
         util::thread("folders", move || {
             unsafe {
                 let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
             }
-            for f in due {
-                let v = far::newest(&f).into_iter().map(|p| (p.clone(), far::icon(&p))).collect();
-                l.send(Msg::Folder(f, v));
+            for f in shown {
+                let at = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
+                if known.get(&f) != Some(&at) {
+                    let v = far::newest(&f).into_iter().map(|p| (p.clone(), far::icon(&p))).collect();
+                    l.send(Msg::Folder(f, at, v));
+                }
             }
+            l.send(Msg::Looked);
+        });
+    }
+    /// Read what was copied, on another thread, as the program it comes from may take its time.
+    fn copied(&mut self) {
+        if !self.has(&[Kind::Clips]) || !self.shell.feeds.clipboard {
+            return;
+        }
+        let l = self.link.clone();
+        util::thread("clipboard", move || {
+            let text = match clipboard::read(0) {
+                Some(Clip::Text(t)) => t,
+                Some(Clip::Files(f)) => f.join("\n"),
+                _ => return,
+            };
+            l.send(Msg::Copied(text));
         });
     }
     /// The volume of everything or of one program, by where the bar was hit.
@@ -1030,6 +1099,27 @@ impl Host {
                     util::thread("open", move || {
                         util::open(&t);
                     });
+                }
+            }
+            Tap::Copy(i) => {
+                if let Some(t) = self.facts.clips.get(i) {
+                    clipboard::write(self.hub, &Clip::Text(t.clone()));
+                }
+            }
+            Tap::Switch(what) => {
+                let net = |c| {
+                    if let Some(n) = &self.net {
+                        let _ = n.send(c);
+                    }
+                };
+                match what {
+                    Switch::Wifi => net(net::Cmd::WifiPower(self.facts.radios.0 != Some(true))),
+                    Switch::Bluetooth => net(net::Cmd::BluetoothPower(self.facts.radios.1 != Some(true))),
+                    Switch::Sound => sound(audio::Cmd::ToggleMute),
+                    Switch::Dark => {
+                        let on = !util::system_look().dark;
+                        util::thread("dark", move || far::darken(on));
+                    }
                 }
             }
             Tap::Done(back) => {
@@ -1110,6 +1200,7 @@ impl Host {
             return;
         }
         self.facts.now = util::local_now();
+        self.facts.dark = util::system_look().dark;
         let c = self.palette(&self.items[n]);
         let i = &self.items[n];
         let Some(w) = self.cfg.widgets.get(i.n) else { return };
@@ -1295,6 +1386,13 @@ impl Host {
         let texts = self.cfg.widgets.iter().filter(|w| w.kind == Kind::World);
         self.facts.cities = texts.flat_map(|w| cities(&w.text)).map(|c| (c.to_string(), far::ahead(c))).collect();
         self.folders();
+        if self.has(&[Kind::Words]) {
+            let m = skew_core::date::minutes(util::local_now()) as i32;
+            let h = if self.facts.h24 { m / 60 } else { (m / 60 + 11) % 12 + 1 };
+            // On the hour there is nothing to add.
+            let n = if m % 60 == 0 { vec![h] } else { vec![h, m % 60] };
+            self.facts.spelled = far::spell(&n, i18n::tag()).unwrap_or_default();
+        }
         if self.has(&[Kind::Machine]) && self.facts.machine == far::Machine::default() {
             let l = self.link.clone();
             util::thread("machine", move || l.send(Msg::Machine(far::machine())));
@@ -1377,6 +1475,7 @@ impl Host {
             let kind = self.cfg.widgets.get(i.n).map(|w| w.kind);
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);
         }
+        s += &format!("copied {}\n", self.facts.clips.len());
         for t in &self.slow {
             s += &format!("slow {t}\n");
         }

@@ -1070,3 +1070,5 @@ Cities, with commas between them = 城市，以逗號分隔
 Choose a folder = 選擇資料夾
 Choose a folder in the window for widgets = 請在小工具視窗中選擇資料夾
 Write cities in the window for widgets = 請在小工具視窗中輸入城市
+Clock in words = 文字時鐘
+Quick switches = 快捷開關

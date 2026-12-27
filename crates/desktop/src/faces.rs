@@ -57,6 +57,13 @@ pub struct Facts {
     /// The newest files of a folder.
     pub folders: HashMap<String, Vec<Shown>>,
     pub machine: Machine,
+    /// The hour and the minute as words.
+    pub spelled: Vec<String>,
+    /// What was copied, the newest first. Only kept in memory.
+    pub clips: Vec<String>,
+    /// Whether Wi-Fi and Bluetooth are on, if there are any.
+    pub radios: (Option<bool>, Option<bool>),
+    pub dark: bool,
 }
 /// A file and its icon.
 pub type Shown = (String, Option<Rc<Bitmap>>);
@@ -105,6 +112,17 @@ pub enum Tap {
     Done(i64),
     /// A file of the folder, or the folder itself.
     Open(Option<usize>),
+    /// Copy that again.
+    Copy(usize),
+    Switch(Switch),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Switch {
+    Wifi,
+    Bluetooth,
+    Dark,
+    Sound,
 }
 
 struct Pen<'a, 'p> {
@@ -214,6 +232,9 @@ pub fn draw(p: &mut Painter, w: &Widget, c: Palette, f: &Facts) -> Vec<(Rect, Ta
         Kind::Lyrics => words(&pen, a, f),
         Kind::Folder => return folder(&pen, a, f, w),
         Kind::Machine => machine(&pen, a, f),
+        Kind::Words => spelled(&pen, a, f),
+        Kind::Clips => return clips(&pen, a, f),
+        Kind::Switches => return switches(&pen, a, f),
     }
     vec![]
 }
@@ -1117,4 +1138,59 @@ fn machine(p: &Pen, mut a: Rect, f: &Facts) {
         r.cut_left(12.0);
         p.left(what, r, 13.5, 500, p.c.text);
     }
+}
+
+/// The hour over the minute, each as a word.
+fn spelled(p: &Pen, mut a: Rect, f: &Facts) {
+    let top = a.cut_top(a.h / 2.0);
+    for (i, (word, r)) in f.spelled.iter().zip([top, a]).enumerate() {
+        let (weight, col) = if i == 0 { (700, p.c.text) } else { (300, p.c.accent) };
+        let wide = p.p.measure(word, 62.0, weight).max(1.0);
+        p.center(word, r, (62.0 * a.w / wide * 0.97).min(62.0), weight, col);
+    }
+}
+fn clips(p: &Pen, mut a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let mut out = vec![];
+    p.title(&mut a, tr("Clipboard"), "");
+    if f.clips.is_empty() {
+        p.say(tr("Nothing here yet"), a);
+    }
+    for (i, t) in f.clips.iter().enumerate().take(CLIPS) {
+        let r = a.cut_top(33.0).inset(0.0, 2.0);
+        p.p.fill(r, 14.0, p.c.track);
+        // In one line, and no more of a long text than can be seen.
+        let line = t.chars().take(200).collect::<String>().split_whitespace().take(24).collect::<Vec<_>>().join(" ");
+        p.left(&line, r.inset(12.0, 0.0), 13.0, 500, if i == 0 { p.c.text } else { p.c.dim });
+        out.push((r, Tap::Copy(i)));
+    }
+    out
+}
+pub const CLIPS: usize = 4;
+fn switches(p: &Pen, a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let sound = (!f.sound.device.is_empty()).then_some(!f.sound.muted);
+    let all = [
+        ('\u{E701}', tr("Wi-Fi"), f.radios.0, Switch::Wifi),
+        ('\u{E702}', "Bluetooth", f.radios.1, Switch::Bluetooth),
+        ('\u{E708}', tr("Dark"), Some(f.dark), Switch::Dark),
+        (if sound == Some(false) { '\u{E74F}' } else { '\u{E767}' }, tr("Sound"), sound, Switch::Sound),
+    ];
+    let mut out = vec![];
+    let (w, h) = ((a.w - 8.0) / 2.0, (a.h - 8.0) / 2.0);
+    for (i, (glyph, name, on, what)) in all.into_iter().enumerate() {
+        let r = rect(a.x + (i % 2) as f32 * (w + 8.0), a.y + (i / 2) as f32 * (h + 8.0), w, h);
+        let ink = match on {
+            Some(true) => p.c.on_accent,
+            Some(false) => p.c.text,
+            None => p.c.faint,
+        };
+        p.p.fill(r, r.h / 2.0, if on == Some(true) { p.c.accent } else { p.c.track });
+        let mut t = r.inset(14.0, 0.0);
+        p.p.icon(glyph, t.cut_left(18.0), 15.0, ink);
+        t.cut_left(9.0);
+        p.left(name, t, 13.0, 600, ink);
+        if on.is_some() {
+            out.push((r, Tap::Switch(what)));
+        }
+    }
+    out
 }
