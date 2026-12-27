@@ -130,7 +130,7 @@ if ((Taskbar) -eq "none") {
   Start-Sleep 10
 }
 # A new machine may still ask its first questions, on a page that covers everything. Without it gone nothing can be seen or measured.
-function Pages { @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue) }
+function Pages { @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost*, wsl -ErrorAction SilentlyContinue) }
 # Explorer may build its taskbar anew once that page is gone, so it has to stay for a while.
 function Lasting($seconds) {
   $t = [Diagnostics.Stopwatch]::StartNew(); $since = 0
