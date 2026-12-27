@@ -223,6 +223,7 @@ function Click($name) {
   Start-Sleep -Milliseconds 600
 }
 $win = 0x5B; $esc = 0x1B
+Add-Content $settings "[shortcuts]`ntodo = `"win+t`"`nsettings = `"win+comma`""
 Start-Process $Exe
 Check "it comes up" ($null -ne (Until "hidden" 30))
 Start-Sleep 4
@@ -237,6 +238,9 @@ Shot "s-page"
 Click "Win + S, Search"
 Check "it waits for the new keys" ($null -ne (Named "Press the new keys, Search"))
 Shot "s-waits"
+Start-Sleep 11
+Check "it does not wait for ever" ($null -ne (Named "Win + S, Search"))
+Click "Win + S, Search"
 [Desk]::Press($win, 0x4A); Start-Sleep 1
 Check "Win+J is taken" ($null -ne (Named "Win + J, Search"))
 Shot "s-taken"

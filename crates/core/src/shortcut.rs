@@ -19,7 +19,7 @@ pub enum Place {
 }
 impl Place {
     pub const ALL: [Place; 10] = [Place::Search, Place::Quick, Place::Sound, Place::Tray, Place::Home, Place::Notifications, Place::Todo, Place::Clips, Place::Settings, Place::Power];
-    /// Win+X stays with Windows, whose menu there has things of its own.
+    /// What has none stays with Windows until somebody chooses otherwise.
     fn usual(self) -> Chord {
         let key = |c: char| Chord { vk: c as u16, ..Chord::NONE };
         match self {
@@ -27,12 +27,9 @@ impl Place {
             Place::Quick => key('A'),
             Place::Sound => Chord { ctrl: true, ..key('V') },
             Place::Tray => key('B'),
-            Place::Home => key('C'),
             Place::Notifications => key('N'),
-            Place::Todo => key('T'),
             Place::Clips => key('V'),
-            Place::Settings => Chord { vk: COMMA, ..Chord::NONE },
-            Place::Power => Chord::NONE,
+            Place::Home | Place::Todo | Place::Settings | Place::Power => Chord::NONE,
         }
     }
 }

@@ -18,7 +18,7 @@ pub enum Key {
     App(usize, bool),
     /// One of the shortcuts that can be changed.
     Go(Place),
-    /// New keys for one of them, as asked for with `CATCH`. `None`: never mind.
+    /// New keys for one of them, as asked for with `catch`. `None`: never mind.
     Caught(Option<Chord>),
     /// Alt+Tab pressed; true goes backwards.
     Switch(bool),
@@ -45,8 +45,16 @@ pub static NOTES: AtomicBool = AtomicBool::new(false);
 pub static TASKS: AtomicBool = AtomicBool::new(false);
 /// The shortcuts that can be changed, in the order of `Place::ALL`. `pack`ed; 0 is none.
 pub static CHORDS: [AtomicU32; Place::ALL.len()] = [const { AtomicU32::new(0) }; Place::ALL.len()];
-/// The next keys pressed are not meant to do anything, but to be a shortcut from now on.
-pub static CATCH: AtomicBool = AtomicBool::new(false);
+/// Until when the next keys pressed are not meant to do anything, but to be a shortcut from now on. In the time of
+/// `GetTickCount64`; 0 for not at all.
+static CATCH: AtomicU64 = AtomicU64::new(0);
+/// How long that lasts at most. The hook ends it by itself, so whatever becomes of the shell, the keys come back.
+pub const CATCHING_MS: u64 = 10_000;
+/// Wait for new keys, which arrive as `Key::Caught`, or no longer.
+pub fn catch(on: bool) {
+    let until = unsafe { GetTickCount64() } + CATCHING_MS;
+    CATCH.store(if on { until } else { 0 }, Relaxed);
+}
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -185,7 +193,13 @@ impl Machine {
             }
         }
         let was = std::mem::replace(&mut self.down[i], down);
+        let used = self.used;
         let mut out = self.decide(vk, down, was, on, now);
+        if down && was && self.eaten[i] && !out.swallow {
+            // Held for longer than what it was for: Windows has not seen the press, and must not take this for one.
+            self.used = used;
+            out = Verdict { swallow: true, ..Default::default() };
+        }
         if !down {
             out.swallow = std::mem::take(&mut self.eaten[i]);
         } else if !out.swallow {
@@ -371,7 +385,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     notes: NOTES.load(Relaxed),
                     tasks: TASKS.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
-                    catching: CATCH.load(Relaxed),
+                    catching: GetTickCount64() < CATCH.load(Relaxed),
                     chords: std::array::from_fn(|i| Chord::unpack(CHORDS[i].load(Relaxed))),
                     // Tried out before it matters: once Windows has seen Win it is too late.
                     deaf: down && matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LWIN | VK_RWIN) && !mask_key(),
@@ -398,6 +412,9 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         // Before the shell gets to it, so the next key already goes to the switcher.
                         if matches!(key, Key::Switch(_)) {
                             SWITCHING.store(true, Relaxed);
+                        }
+                        if matches!(key, Key::Caught(_)) {
+                            CATCH.store(0, Relaxed);
                         }
                         p(key);
                     }
@@ -464,7 +481,7 @@ mod tests {
         Chord { vk: c as u16, ctrl: false, shift: false }
     }
     /// The usual ones, in the order of `Place::ALL`.
-    const USUAL: [Chord; Place::ALL.len()] = [key('S'), key('A'), Chord { ctrl: true, ..key('V') }, key('B'), key('C'), key('N'), key('T'), key('V'), Chord { vk: 0xBC, ..Chord::NONE }, Chord::NONE];
+    const USUAL: [Chord; Place::ALL.len()] = [key('S'), key('A'), Chord { ctrl: true, ..key('V') }, key('B'), Chord::NONE, key('N'), Chord::NONE, key('V'), Chord::NONE, Chord::NONE];
     const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, tasks: true, switching: false, catching: false, chords: USUAL, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
@@ -569,6 +586,14 @@ mod tests {
         let v = run(&mut Machine::default(), &on, &[(LWIN, true), (VK_E.0, true), (VK_E.0, true), (VK_E.0, false), (LWIN, false)]);
         assert_eq!(v[1], Verdict { swallow: true, mask: true, key: Some(Key::Caught(Some(key('E')))) });
         assert_eq!((v[2].key, v[2].swallow, v[3].swallow, v[4].key), (None, true, true, None));
+        // The hook stops waiting at once. Windows must not see the repeats of a key that is still held.
+        let mut m = Machine::default();
+        run(&mut m, &on, &[(LWIN, true), (VK_E.0, true)]);
+        let v = run(&mut m, &ALL, &[(VK_E.0, true), (VK_E.0, true), (VK_E.0, false), (LWIN, false)]);
+        assert!(v[..3].iter().all(|v| v.swallow && v.key.is_none()));
+        assert_eq!(v[3], Verdict { swallow: false, mask: true, key: None }, "nor open Start afterwards");
+        // The next press is an ordinary one.
+        assert_eq!(run(&mut m, &ALL, &[(LWIN, true), (VK_E.0, true)])[1], Verdict::default());
         // Not without Win, and not what cannot be one.
         for keys in [&[(VK_E.0, true)][..], &[(LWIN, true), (VK_1.0, true)], &[(LWIN, true), (VK_L.0, true)]] {
             assert_eq!(run(&mut Machine::default(), &on, keys).last().unwrap().key, None);

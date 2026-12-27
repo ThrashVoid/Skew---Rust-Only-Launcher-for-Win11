@@ -1083,7 +1083,11 @@ impl App {
     pub fn catch(&mut self, p: Option<Goal>) {
         if self.st.catching != p {
             self.st.catching = p;
-            keys::CATCH.store(p.is_some(), std::sync::atomic::Ordering::Relaxed);
+            keys::catch(p.is_some());
+            self.cancel(Tick::Catch);
+            if p.is_some() {
+                self.after(Tick::Catch, keys::CATCHING_MS);
+            }
             self.dirty |= topic::VIEW;
         }
     }

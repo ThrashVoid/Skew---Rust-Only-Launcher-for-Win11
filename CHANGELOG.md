@@ -25,4 +25,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.
 - Moving wallpapers, videos, GIFs and pictures behind the icons, and widgets on top of them, in a process of their own that stands still when nobody can see it.
 - A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.
-- Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. New ones open the home panel (Win+C), the to-do list (Win+T) and Settings (Win+,), and the power menu can have one too.
+- Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. The home panel, the to-do list, Settings and the power menu can have some too, and have none until you choose them.
