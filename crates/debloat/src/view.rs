@@ -22,6 +22,8 @@ const NAMES: usize = 8;
 /// Every page has a list of its own, so each keeps its place.
 const LISTS: [&str; 4] = ["changes", "review", "apps", "undo"];
 
+pub const TITLE: &str = "Debloat";
+
 mod g {
     pub const SHIELD: char = '\u{EA18}';
     pub const WARN: char = '\u{E7BA}';
@@ -137,14 +139,14 @@ impl App for Debloat {
     type Msg = Msg;
 
     fn title(&self) -> String {
-        tr("Debloat").into()
+        tr(TITLE).into()
     }
 
     fn draw(&self, ui: &mut Ui<Act>) {
         let (m, c, page) = (&self.m, ui.c, self.m.page());
         let mut a = ui.area();
         let mut top = ui.top(a.cut_top(52.0)).inset(20.0, 0.0);
-        let title = tr("Debloat");
+        let title = tr(TITLE);
         let w = ui.p.measure(title, 15.0, 600) + 28.0;
         ui.text(title, top.cut_left(w), 15.0, 600, c.text);
         let changed = m.ours().len() + m.removed.len();

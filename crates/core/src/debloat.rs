@@ -119,6 +119,9 @@ const BASE: Tweak = Tweak { id: "", group: Group::Ads, hive: Hive::User, when: W
 ///
 /// What will never be in it: Windows Update, Defender, SmartScreen, the firewall, User Account Control, and everything else
 /// that keeps a computer safe. A test looks for those.
+///
+/// Missing on purpose: the widgets of Windows. Windows 11 guards their setting against every program but its own, also
+/// against administrators, and getting around a guard is not what Skew is for.
 pub const TWEAKS: &[Tweak] = &[
     Tweak {
         id: "start-ads",
@@ -339,17 +342,6 @@ pub const TWEAKS: &[Tweak] = &[
         what: "Edge no longer starts with Windows and ends when you close it.",
         but: "It opens a little later the first time. Edge will say that it is managed by an organization.",
         values: &[v(EDGE, "StartupBoostEnabled", Num(0), Gone), v(EDGE, "BackgroundModeEnabled", Num(0), Gone)],
-        ..BASE
-    },
-    Tweak {
-        id: "widgets",
-        group: Group::Background,
-        hive: Hive::Machine,
-        when: When::Restart,
-        name: "No widgets of Windows",
-        what: "The board with news and weather is gone, and with it the processes behind it.",
-        but: "Skew's own widgets stay.",
-        values: &[v(r"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", Num(0), Gone)],
         ..BASE
     },
     Tweak {
@@ -628,7 +620,8 @@ pub fn undo<R: Registry>(r: &mut R, h: Hive, id: &str) -> Result<usize, Fail<R::
     made.sort_by_key(|k| std::cmp::Reverse(k.len()));
     made.dedup();
     for k in made {
-        r.prune(h, k)?;
+        // All values are back. Where Windows keeps an empty key for itself, that is no reason to try forever.
+        let _ = r.prune(h, k);
     }
     r.flush(h)?;
     r.set_note(h, id, None)?;
@@ -721,7 +714,10 @@ mod tests {
         notes: BTreeMap<(u8, String), String>,
         /// Changes until the end.
         left: Option<usize>,
+        /// Windows makes the key, but not this value in it.
         refuse: Option<&'static str>,
+        /// Windows does not give keys back.
+        keeps: bool,
     }
     impl Fake {
         fn step(&mut self) -> Result<(), &'static str> {
@@ -745,9 +741,6 @@ mod tests {
         }
         fn write(&mut self, h: Hive, p: &str, n: &str, v: Option<&Raw>) -> Result<(), &'static str> {
             self.step()?;
-            if self.refuse == Some(n) {
-                return Err("refused");
-            }
             let k = (h as u8, p.to_string(), n.to_string());
             match v {
                 None => {
@@ -756,6 +749,9 @@ mod tests {
                 Some(v) => {
                     for (i, _) in p.match_indices('\\').chain([(p.len(), "")]) {
                         self.keys.insert((h as u8, p[..i].into()));
+                    }
+                    if self.refuse == Some(n) {
+                        return Err("refused");
                     }
                     self.values.insert(k, v.clone());
                 }
@@ -767,6 +763,9 @@ mod tests {
         }
         fn prune(&mut self, h: Hive, p: &str) -> Result<(), &'static str> {
             self.step()?;
+            if self.keeps {
+                return Err("refused");
+            }
             let below = format!("{p}\\");
             if !self.keys.iter().any(|k| k.0 == h as u8 && k.1.starts_with(&below)) && !self.values.keys().any(|k| k.0 == h as u8 && k.1 == p) {
                 self.keys.remove(&(h as u8, p.into()));
@@ -873,6 +872,10 @@ mod tests {
             let mut r = Fake { refuse: Some(t.values[2].name), ..first.clone() };
             assert_eq!(apply(&mut r, t, true, 1), Err(Fail::Windows("refused")));
             assert!(r.same(&first));
+            // At worst an empty key. No note stays for something that never happened.
+            let mut r = Fake { refuse: Some(t.values[2].name), keeps: true, ..first.clone() };
+            assert_eq!(apply(&mut r, t, true, 1), Err(Fail::Windows("refused")));
+            assert!(r.values == first.values && r.notes.is_empty());
         }
     }
     #[test]

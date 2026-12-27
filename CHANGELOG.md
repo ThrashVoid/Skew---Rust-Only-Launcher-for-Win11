@@ -19,4 +19,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - The picture of the profile is moved and zoomed in its frame, and can be cut anew at any time.
 - Ctrl+Shift+Esc opens Skew's own task manager, in a process of its own. A switch gives the keys back to Windows.
 - `--measure` writes how fast Skew is on a computer and what it costs. Every build has to stay within limits.
-- Debloat tools: 31 changes to Windows with a page that shows each value first, undo for all of them, and removing preinstalled apps.
+- Debloat tools: 30 changes to Windows with a page that shows each value first, undo for all of them, and removing preinstalled apps.

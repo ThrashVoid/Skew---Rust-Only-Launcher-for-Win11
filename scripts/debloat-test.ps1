@@ -141,16 +141,44 @@ Check "are refused" ((Skew "--apply nonsense") -ne 0)
 Same "after that"
 
 Say "Removing an app"
+# These machines have none of the apps, so one gets the name of Clipchamp and stands in for it.
+$fake = "$Out\app"; New-Item -ItemType Directory -Force $fake | Out-Null
+$i = New-Object Drawing.Bitmap 150, 150; $i.Save("$fake\logo.png"); $i.Dispose()
+Copy-Item "$env:WINDIR\System32\where.exe" "$fake\app.exe"
+@'
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
+  <Identity Name="Clipchamp.Clipchamp" Publisher="CN=Skew Test" Version="1.0.0.0" />
+  <Properties><DisplayName>Stand-in</DisplayName><PublisherDisplayName>Skew Test</PublisherDisplayName><Logo>logo.png</Logo></Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications><Application Id="App" Executable="app.exe" EntryPoint="Windows.FullTrustApplication">
+    <uap:VisualElements DisplayName="Stand-in" Description="Stand-in" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+  </Application></Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>
+'@ | Set-Content "$fake\AppxManifest.xml" -Encoding utf8
+$null = New-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Force
+Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" AllowDevelopmentWithoutDevLicense 1 -Type DWord
+$there = "(Get-AppxPackage).PackageFullName | Sort-Object"
+# The commands for packages live in Windows PowerShell.
+function Packages { @(powershell -NoProfile -Command $there) }
+powershell -NoProfile -Command "Add-AppxPackage -Register '$fake\AppxManifest.xml'"
+$before2 = Packages
+Start-Sleep 2
 $null = Skew "--packages `"$Out\packages.txt`""
 $here = @(Get-Content "$Out\packages.txt" -ErrorAction SilentlyContinue | ForEach-Object { ($_ -split "`t")[0] })
 Say "      offered here: $($here -join ', ')"
-if ($here) {
-  Check "all of them are known to Windows" (@($here | Where-Object { -not (Get-AppxPackage | Where-Object PackageFullName -eq $_) }).Count -eq 0)
-  $all = @(Get-AppxPackage).Count
-  $env:SKEW_TEST = 1; $r = Skew "--remove $($here[0])"; $env:SKEW_TEST = $null
-  Check "$($here[0]) is gone, and only that" ($r -eq 0 -and -not (Get-AppxPackage | Where-Object PackageFullName -eq $here[0]) -and @(Get-AppxPackage).Count -eq $all - 1)
-  Check "Skew remembers its name" ((Get-Item "HKCU:\Software\Skew\Removed").ValueCount -eq 1)
+$one = $here | Where-Object { $_ -like "Clipchamp.Clipchamp_*" } | Select-Object -First 1
+Check "the stand-in is offered" ($null -ne $one)
+if ($one) {
+  Check "without a test nothing is removed from outside" ((Skew "--remove $one") -ne 0 -and $one -in (Packages))
+  $env:SKEW_TEST = 1; $r = Skew "--remove $one"; $env:SKEW_TEST = $null
+  $after = Packages
+  Check "it is gone, and only that: $($before2.Count) -> $($after.Count)" ($r -eq 0 -and $one -notin $after -and $after.Count -eq $before2.Count - 1)
+  Check "Skew remembers its name" ((Get-Item "HKCU:\Software\Skew\Removed").GetValueNames().Count -eq 1)
 }
+Remove-Item $fake -Recurse -Force -ErrorAction SilentlyContinue
 
 Say "The window"
 $clock = [Diagnostics.Stopwatch]::StartNew()

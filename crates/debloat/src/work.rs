@@ -1,11 +1,16 @@
 //! Everything that asks something of Windows, and what can be asked of this part from outside.
 use crate::model::{pack, unpack, Job, Package, Removed};
 use skew_core::debloat::{self, State, TWEAKS};
+use skew_core::i18n::tr;
 use skew_core::removal::Remove;
 use skew_platform::debloat::{account, announce, as_admin, Windows};
-use skew_platform::{apps, util};
+use skew_platform::{apps, util, wins};
 use std::collections::HashMap;
+use windows::core::{w, HSTRING};
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
 
 /// Apps that Skew has removed: the name of the package family, and what people call it.
 const REMOVED: &str = r"Software\Skew\Removed";
@@ -90,6 +95,21 @@ pub fn get(family: &str) {
     util::open(&format!("ms-windows-store://pdp/?PFN={family}"));
 }
 
+/// One window is enough. Brings the one that is there to the front.
+fn already_there() -> bool {
+    unsafe {
+        // Held until the process ends.
+        let mine = CreateMutexW(None, false, w!("Local\\SkewDebloat"));
+        if mine.is_err() || GetLastError() != ERROR_ALREADY_EXISTS {
+            return false;
+        }
+        let title = HSTRING::from(tr(crate::view::TITLE));
+        let Ok(h) = FindWindowW(None, &title) else { return false };
+        wins::activate(util::id(h));
+        true
+    }
+}
+
 /// Names of changes, `all`, or `suggested`.
 fn chosen(s: &str, j: Job) -> Vec<(&'static str, Job)> {
     TWEAKS.iter().filter(|t| s == "all" || s == "suggested" && t.good || s.split(',').any(|x| x == t.id)).map(|t| (t.id, j)).collect()
@@ -140,7 +160,11 @@ pub fn run(args: &[String]) {
                 end(false);
             }
         }
+        o if !o.is_empty() => end(false),
         _ => {
+            if already_there() {
+                return;
+            }
             if crate::view::show().is_err() {
                 end(false);
             }
