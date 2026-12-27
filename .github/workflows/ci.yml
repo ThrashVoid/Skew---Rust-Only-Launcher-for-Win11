@@ -159,6 +159,9 @@ jobs:
         with:
           name: desktop-${{ matrix.os }}-video
           path: desktop
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
 
   # Videos of many kinds, cut by us and unpacked by FFmpeg, picture by picture.
   cut:

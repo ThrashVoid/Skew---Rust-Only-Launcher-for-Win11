@@ -23,6 +23,8 @@ public static class Win {
     EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == of && IsWindowVisible(h)) r = h; return r == IntPtr.Zero; }, IntPtr.Zero);
     return r;
   }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string Title() { var s = new System.Text.StringBuilder(256); GetWindowText(GetForegroundWindow(), s, 256); return s.ToString(); }
   public static uint Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
 }
 "@
@@ -72,6 +74,8 @@ $p = Start-Process $Exe "`"$film`"" -PassThru
 $ms = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 Check "open after $ms ms, at most $($limits.open * $slow)" ($null -ne $ms -and $ms -le $limits.open * $slow)
 Start-Sleep 5
+# On a new machine Start or the search opens by itself and keeps the keyboard.
+foreach ($i in 1..5) { if ([Win]::Title() -notin "Search", "Start") { break }; Say "      closing $([Win]::Title())"; Keys "{ESC}" 2000 }
 if ([Win]::Front() -ne $p.Id) { $null = [Win]::SetForegroundWindow([Win]::Of($p.Id)); Start-Sleep 1 }
 Check "it has the keyboard" ([Win]::Front() -eq $p.Id)
 $first = Shot "9-video"
