@@ -78,7 +78,9 @@ jobs:
           path: bin
       # A fresh machine covers everything with its questions about privacy, and asks again when they are closed.
       - run: |
-          New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE"
+          New-Item -Force $key | Out-Null
+          New-ItemProperty -Force -Path $key -Name DisablePrivacyExperience -Value 1 -PropertyType DWord | Out-Null
         shell: pwsh
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
