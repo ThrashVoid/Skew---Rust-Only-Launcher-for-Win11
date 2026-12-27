@@ -20,7 +20,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
       - uses: actions/cache@v4
         with:
           path: |
