@@ -415,10 +415,13 @@ fn year(p: &Pen, mut a: Rect, f: &Facts) {
     p.right(&i18n::percent(gone * 100 / days), top, 14.0, 600, p.c.dim);
     p.left(&today.y.to_string(), top, 16.0, 600, p.c.text);
     a.cut_top(6.0);
-    let (cols, step) = (days.div_euclid(7) + 1, (a.w / 53.0).min(a.h / 7.0));
+    // As many in a column as make the largest dots.
+    let fit = |rows: i64| (a.w / ((days + rows - 1) / rows) as f32).min(a.h / rows as f32);
+    let rows = (5..=20).max_by(|x, y| fit(*x).total_cmp(&fit(*y))).unwrap_or(7);
+    let (cols, step) = ((days + rows - 1) / rows, fit(rows));
     let x0 = a.x + (a.w - step * cols as f32) / 2.0 + step / 2.0;
     for d in 0..days {
-        let (x, y) = (x0 + (d / 7) as f32 * step, a.y + step / 2.0 + (d % 7) as f32 * step);
+        let (x, y) = (x0 + (d / rows) as f32 * step, a.y + step / 2.0 + (d % rows) as f32 * step);
         let (r, col) = match d.cmp(&gone) {
             std::cmp::Ordering::Less => (0.32, p.c.text),
             std::cmp::Ordering::Equal => (0.52, p.c.accent),
@@ -494,8 +497,10 @@ fn tall(p: &Pen, a: Rect, f: &Facts) {
     let m = minutes(f.now);
     let h = if f.h24 { m / 60 } else { (m / 60 + 11) % 12 + 1 };
     let (top, low) = (rect(a.x, a.y, a.w, a.h / 2.0), rect(a.x, a.cy(), a.w, a.h / 2.0));
-    p.center(&format!("{h:02}"), top.offset(0.0, 6.0), 116.0, 700, p.c.text);
-    p.center(&format!("{:02}", m % 60), low.offset(0.0, -6.0), 116.0, 300, p.c.text);
+    // On a plate there is less room.
+    let size = (a.w * 0.76).min(116.0);
+    p.center(&format!("{h:02}"), top.offset(0.0, 6.0), size, 700, p.c.text);
+    p.center(&format!("{:02}", m % 60), low.offset(0.0, -6.0), size, 300, p.c.text);
 }
 
 /// Each digit is a column of dots that count 8, 4, 2 and 1.
@@ -565,7 +570,7 @@ fn heaven(p: &Pen, mut a: Rect, f: &Facts) {
     let Some((lat, lon)) = f.place else { return p.say(tr("Choose a town in the settings of Skew"), a) };
     let today = Date::of(f.now);
     // What the clock of the user is ahead of UTC.
-    let ahead = ((f.now - skew_platform::util::now()) as f64 / 900.0).round() * 15.0;
+    let ahead = ((skew_platform::util::local_now() - skew_platform::util::now()) as f64 / 900.0).round() * 15.0;
     let mut m = a.cut_right(86.0);
     a.cut_right(14.0);
     let foot = a.cut_bottom(20.0);
@@ -601,7 +606,9 @@ fn heaven(p: &Pen, mut a: Rect, f: &Facts) {
 }
 /// The moon, line by line. South of the equator it is lit from the other side.
 fn disc(p: &Pen, x: f32, y: f32, r: f32, share: f32, south: bool) {
-    p.p.circle(x, y, r, p.c.track);
+    // On a light plate the dark side makes the edge of the lit one.
+    p.p.circle(x, y, r, if p.c.dark { p.c.track } else { p.c.dim });
+    let r = if p.c.dark { r } else { r - 1.5 };
     let edge = (share * std::f32::consts::TAU).cos();
     let n = 44;
     let h = 2.0 * r / n as f32;
@@ -614,7 +621,7 @@ fn disc(p: &Pen, x: f32, y: f32, r: f32, share: f32, south: bool) {
             (from, to) = (-to, -from);
         }
         if to - from > 0.3 {
-            p.p.fill(rect(x + from, y + dy - h / 2.0, to - from, h + 0.4), 0.0, if p.c.dark { p.c.text } else { p.c.accent });
+            p.p.fill(rect(x + from, y + dy - h / 2.0, to - from, h + 1.0), 0.0, if p.c.dark { p.c.text } else { Color::WHITE });
         }
     }
 }

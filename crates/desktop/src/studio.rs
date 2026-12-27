@@ -316,7 +316,8 @@ impl Studio {
                     let n = match e {
                         0 => tr("Never").to_string(),
                         1440 => tr("Every day").to_string(),
-                        e => skew_core::i18n::span(e as i64 * 60),
+                        // "1h", not "1h 0m".
+                        e => skew_core::i18n::span(e as i64 * 60).split(' ').next().unwrap_or_default().to_string(),
                     };
                     (n, Act::Every(e), t.every == e)
                 });

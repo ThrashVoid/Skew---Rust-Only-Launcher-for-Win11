@@ -119,7 +119,7 @@ pub fn sample() -> Facts {
         focus: faces::Focus { left: 17 * 60 + 42, runs: true, rest: false },
         photos: [(String::new(), photo.ok().map(|p| Bitmap::new(p.w, p.h, p.bgra)))].into(),
         github: "ada".into(),
-        code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1][(i * i) as usize % 7], (i * i) as u32 % 7)).collect(),
+        code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1, 0, 2, 0, 1][(i * i * 7 + i * i / 9 + i / 5) as usize % 11], (i * i) as u32 % 7)).collect(),
         battery: Some(Battery { percent: 72, plugged: false, charging: false, saver: false, minutes: Some(214) }),
         stats: Stats {
             cpu: 0.23,

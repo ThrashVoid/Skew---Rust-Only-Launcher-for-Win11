@@ -121,7 +121,11 @@ struct Place {
 fn place() -> Result<Place> {
     unsafe {
         let top = FindWindowW(w!("Progman"), None)?;
-        let _ = SendMessageTimeoutW(top, MAKE_ROOM, WPARAM(0xD), LPARAM(1), SMTO_NORMAL, 2000, None);
+        // Where there is room already, asking for it again would only make Explorer lay its own wallpaper anew.
+        let roomy = [w!("SHELLDLL_DefView"), w!("WorkerW")].iter().all(|c| FindWindowExW(Some(top), None, *c, None).is_ok());
+        if !roomy {
+            let _ = SendMessageTimeoutW(top, MAKE_ROOM, WPARAM(0xD), LPARAM(1), SMTO_NORMAL, 2000, None);
+        }
         // Since 24H2 the icons and the wallpaper are both inside of this window, and it has no surface of its own.
         if let Ok(icons) = FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None) {
             if GetWindowLongW(top, GWL_EXSTYLE) as u32 & WS_EX_NOREDIRECTIONBITMAP.0 != 0 || FindWindowExW(Some(top), None, w!("WorkerW"), None).is_ok() {
@@ -175,6 +179,18 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
 }
 
 impl Sheets {
+    /// Windows has laid its own wallpaper over them: put them right behind the icons again, as they are.
+    /// `false` where that does not help, because they are gone.
+    pub fn mend(&self) -> bool {
+        unsafe {
+            if let Ok(icons) = GetParent(hwnd(self.base)).and_then(|p| FindWindowExW(Some(p), None, w!("SHELLDLL_DefView"), None)) {
+                for (h, after) in [(self.cover, icons), (self.live, hwnd(self.cover)), (self.base, hwnd(self.live))] {
+                    let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
+        }
+        self.stand()
+    }
     /// They are all there, and the icons are still in front of them.
     pub fn stand(&self) -> bool {
         unsafe {

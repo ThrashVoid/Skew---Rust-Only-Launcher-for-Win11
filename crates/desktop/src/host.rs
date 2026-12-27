@@ -54,7 +54,7 @@ const SETTLE: usize = 7;
 /// The focus timer.
 const SECOND: usize = 8;
 /// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
-/// looked at every second for this many seconds, and put right at most this often.
+/// looked at every second for this many seconds, and built anew at most this often.
 const SETTLING: (u32, u32) = (40, 8);
 /// Windows come and go in bursts; looking once afterwards is enough.
 const CALM: u32 = 150;
@@ -633,13 +633,17 @@ impl Host {
             eprintln!("widgets: {e}");
         }
     }
+    /// Nothing lies over the sheets, or no longer does.
+    fn stands(&self) -> bool {
+        // Not `all`, which would leave the screens after the first broken one as they are.
+        self.sheets.iter().filter(|s| !s.stand() && !s.mend()).count() == 0
+    }
     fn settle(&mut self) {
-        let (left, mends) = &mut self.settling;
-        *left = left.saturating_sub(1);
-        if *left == 0 {
+        self.settling.0 = self.settling.0.saturating_sub(1);
+        if self.settling.0 == 0 {
             self.timer(SETTLE, None);
-        } else if *mends > 0 && !self.sheets.is_empty() && !self.sheets.iter().all(Sheets::stand) {
-            *mends -= 1;
+        } else if !self.stands() && self.settling.1 > 0 {
+            self.settling.1 -= 1;
             self.arrange(false);
         }
     }
@@ -1132,7 +1136,7 @@ impl Host {
         self.facts.battery = power::battery();
         self.read();
         self.repaint(&CLOCKS);
-        if !self.sheets.is_empty() && !self.sheets.iter().all(Sheets::stand) {
+        if !self.stands() {
             self.arrange(true);
         }
         self.look();
