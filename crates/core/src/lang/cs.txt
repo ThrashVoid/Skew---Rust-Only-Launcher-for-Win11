@@ -857,3 +857,4 @@ app|apps = aplikace|aplikace|aplikací
 Rarely missed = Málokomu chybí
 Some people use these = Někdo je používá
 Removed apps = Odebrané aplikace
+Choose none = Nevybrat nic

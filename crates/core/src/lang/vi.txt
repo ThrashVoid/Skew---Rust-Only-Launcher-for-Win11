@@ -860,3 +860,4 @@ app|apps = ứng dụng
 Rarely missed = Ít ai cần đến
 Some people use these = Một số người dùng chúng
 Removed apps = Ứng dụng đã gỡ
+Choose none = Bỏ chọn tất cả

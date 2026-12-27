@@ -858,3 +858,4 @@ app|apps = 앱 {}개
 Rarely missed = 거의 찾지 않는 앱
 Some people use these = 쓰는 사람도 있는 앱
 Removed apps = 제거한 앱
+Choose none = 선택 해제

@@ -856,3 +856,4 @@ app|apps = app|app
 Rarely missed = Raramente rimpiante
 Some people use these = Alcuni le usano
 Removed apps = App rimosse
+Choose none = Non scegliere nulla

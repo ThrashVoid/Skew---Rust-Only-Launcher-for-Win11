@@ -859,3 +859,4 @@ app|apps = {} 個のアプリ
 Rarely missed = ほとんど使われないもの
 Some people use these = 使う人もいるもの
 Removed apps = 削除したアプリ
+Choose none = 選択を解除

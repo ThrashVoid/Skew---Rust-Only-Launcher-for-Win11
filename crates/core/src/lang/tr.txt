@@ -859,3 +859,4 @@ app|apps = uygulama
 Rarely missed = Nadiren aranır
 Some people use these = Bazıları bunları kullanıyor
 Removed apps = Kaldırılan uygulamalar
+Choose none = Hiçbirini seçme

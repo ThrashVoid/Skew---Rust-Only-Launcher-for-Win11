@@ -857,3 +857,4 @@ app|apps = alkalmazás
 Rarely missed = Ritkán hiányzik
 Some people use these = Néhányan használják
 Removed apps = Eltávolított alkalmazások
+Choose none = Kijelölés törlése

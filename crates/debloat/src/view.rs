@@ -149,7 +149,7 @@ impl App for Debloat {
         let title = tr(TITLE);
         let w = ui.p.measure(title, 15.0, 600) + 28.0;
         ui.text(title, top.cut_left(w), 15.0, 600, c.text);
-        let changed = m.ours().len() + m.removed.len();
+        let changed = m.ours().len();
         let undo = if changed > 0 { format!("{}  {changed}", tr("Undo")) } else { tr("Undo").into() };
         for (label, p) in [(tr("Changes").to_string(), Page::Changes), (tr("Remove apps").into(), Page::Apps), (undo, Page::Undo)] {
             let on = page == p || page == Page::Review && p == Page::Changes;
@@ -473,6 +473,9 @@ impl Debloat {
             ui.text(tr("Working…"), r, 13.0, 600, c.dim);
             return;
         }
+        // Three long names leave no room for the line on the left in a small window. The least needed one steps aside then.
+        let names = [("Look through", true), ("Choose none", false), ("Choose what Skew suggests", false)];
+        let room = names.iter().map(|(n, glyph)| wide(ui, tr(n), *glyph) + 10.0).sum::<f32>() + 230.0 < r.w;
         let mut button = |ui: &mut Ui<Act>, glyph: Option<char>, label: &str, kind: Look, act: Act| {
             let w = wide(ui, label, glyph.is_some());
             ui.button(r.cut_right(w), glyph, label, kind, act);
@@ -484,10 +487,10 @@ impl Debloat {
                 let n = m.plan().len();
                 if n > 0 {
                     button(ui, Some(g::RIGHT), tr("Look through"), Look::Main, Act::Go(Page::Review));
-                    button(ui, None, tr("Clear"), Look::Normal, Act::Clear);
+                    button(ui, None, tr("Choose none"), Look::Normal, Act::Clear);
                     status.0 = tr("{} chosen. Nothing has been changed yet.").replacen("{}", &n.to_string(), 1);
                 }
-                if m.suggested().next().is_some() {
+                if m.suggested().next().is_some() && (n == 0 || room) {
                     button(ui, None, tr("Choose what Skew suggests"), if n > 0 { Look::Normal } else { Look::Main }, Act::Suggest);
                 }
             }

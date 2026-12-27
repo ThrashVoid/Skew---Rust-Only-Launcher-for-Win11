@@ -859,3 +859,4 @@ app|apps = {} 个应用
 Rarely missed = 很少有人需要
 Some people use these = 有些人会用
 Removed apps = 已移除的应用
+Choose none = 取消选择

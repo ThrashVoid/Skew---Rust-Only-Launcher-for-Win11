@@ -856,3 +856,4 @@ app|apps = приложение|приложения|приложений
 Rarely missed = Редко кому нужны
 Some people use these = Некоторые ими пользуются
 Removed apps = Удалённые приложения
+Choose none = Снять выбор
