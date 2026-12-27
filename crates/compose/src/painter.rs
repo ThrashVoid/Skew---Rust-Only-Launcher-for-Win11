@@ -54,6 +54,30 @@ pub struct Shared {
 /// The size of a line of text, by its text, size and weight.
 type Widths = HashMap<(String, u32, u16), (f32, f32)>;
 
+/// Load the fonts of these texts away from the painting, because the first sign of another script can take a tenth of a
+/// second. The factory belongs to the whole process, so whoever paints them later finds them ready. Works once.
+pub fn foresee(texts: impl FnOnce() -> Vec<String>) {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        let texts = texts();
+        std::thread::spawn(move || {
+            // What is just being opened comes first.
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let _ = (|| -> Result<()> {
+                unsafe {
+                    let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+                    let f = dwrite.CreateTextFormat(w!("Segoe UI Variable Text"), None, DWRITE_FONT_WEIGHT(400), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 13.0, w!(""))?;
+                    for t in texts {
+                        let mut m = DWRITE_TEXT_METRICS::default();
+                        dwrite.CreateTextLayout(&t.encode_utf16().collect::<Vec<_>>(), &f, 1e5, 1e5)?.GetMetrics(&mut m)?;
+                    }
+                    Ok(())
+                }
+            })();
+        });
+    });
+}
+
 impl Shared {
     pub(crate) fn new(factory: &ID2D1Factory1) -> Result<Self> {
         unsafe {

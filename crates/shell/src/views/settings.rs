@@ -214,10 +214,11 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Your profile"));
             l.me();
             l.section(tr("Basics"));
-            let all = skew_core::i18n::locales();
             let label = skew_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());
-            let widest = all.iter().map(|l| l.name()).chain([tr("Auto")]).map(|n| l.ui.p.measure(n, 13.0, 600)).fold(0.0, f32::max);
-            l.select(tr("Language"), "", label, widest, Menu::Language);
+            // Only this one name: to measure all of them Windows would load the fonts of every script first. The menu needs those.
+            skew_compose::painter::foresee(|| skew_core::i18n::locales().iter().map(|l| l.name().to_string()).collect());
+            let w = l.ui.p.measure(label, 13.0, 600).max(80.0);
+            l.select(tr("Language"), "", label, w, Menu::Language);
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
