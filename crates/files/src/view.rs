@@ -1,4 +1,4 @@
-//! How the file manager looks. Glass, few lines, and small things that lean.
+//! How the file manager looks. Glass, few lines, everything round.
 use crate::app::*;
 use crate::list::{By, Entry, Sort};
 use crate::ops::Answer;
@@ -7,7 +7,7 @@ use crate::undo::What;
 use skew_core::i18n::{plural, tr};
 use skew_core::{rect, Rect};
 use skew_platform::disk;
-use skew_window::{Id, Kind, Ui, EASE, LEAN};
+use skew_window::{Id, Kind, Ui};
 
 const SIDE: f32 = 204.0;
 const TOP: f32 = 56.0;
@@ -127,8 +127,8 @@ pub fn draw(f: &Files, ui: &mut Ui<Act>) {
         foot.cut_right(14.0);
         let line = foot.cut_right((foot.w * 0.4).min(260.0));
         let line = rect(line.x, line.cy() - 4.0, line.w, 8.0);
-        ui.p.slant(line, LEAN, 2.0, c.track);
-        ui.p.slant(rect(line.x, line.y, (line.w * share.clamp(0.0, 1.0)).max(12.0), line.h), LEAN, 2.0, c.accent);
+        ui.p.fill(line, 4.0, c.track);
+        ui.p.fill(rect(line.x, line.y, (line.w * share.clamp(0.0, 1.0)).max(12.0), line.h), 4.0, c.accent);
         foot.cut_right(14.0);
         let what = match b.what {
             _ if f.is_closing() => tr("Closes when this is done"),
@@ -153,7 +153,7 @@ pub fn draw(f: &Files, ui: &mut Ui<Act>) {
     for (g, l, on) in [('\u{E80A}', tr("Pictures"), true), ('\u{E8FD}', tr("List"), false)] {
         let b = foot.cut_right(34.0);
         if f.grid == on {
-            ui.p.slant(b.center(32.0, 24.0), EASE, 6.0, c.track);
+            ui.p.fill(b.center(32.0, 26.0), 13.0, c.track);
         }
         ui.icon_button(b, g, l, Act::Grid(on));
     }
@@ -175,10 +175,10 @@ pub fn draw(f: &Files, ui: &mut Ui<Act>) {
     ui.text(&s, foot, 12.5, 400, c.dim);
 }
 
-/// The names of the folders around this one, with a leaning line between them.
+/// The names of the folders around this one, with a dot between them.
 fn path(f: &Files, r: Rect, ui: &mut Ui<Act>) {
     let c = ui.c;
-    ui.p.slant(r, EASE, 9.0, c.track);
+    ui.p.fill(r, r.h / 2.0, c.track);
     // Beside the names it can be written.
     ui.spot(r, tr("Path of a folder"), None, Act::Path);
     let mut all = crumbs(f.here());
@@ -199,7 +199,7 @@ fn path(f: &Files, r: Rect, ui: &mut Ui<Act>) {
         ui.text(&name, q.inset(8.0, 0.0), 13.0, if last { 600 } else { 400 }, if last { c.text } else { c.dim });
         if !last {
             ui.spot(q.inset(0.0, 4.0), &name, Some(7.0), Act::Place(to));
-            ui.p.slant(a.cut_left(10.0).center(6.0, 13.0), LEAN, 0.5, c.accent.alpha(0.8));
+            ui.p.fill(a.cut_left(10.0).center(4.0, 4.0), 2.0, c.accent.alpha(0.8));
         }
     }
 }
@@ -208,16 +208,16 @@ fn path(f: &Files, r: Rect, ui: &mut Ui<Act>) {
 fn place(ui: &mut Ui<Act>, r: Rect, glyph: char, name: &str, room: Option<(u64, u64)>, here: bool, over: bool, act: Act) {
     let c = ui.c;
     if here || over {
-        ui.p.slant(r, EASE, 8.0, if over { c.accent.alpha(0.3) } else { c.track });
+        ui.p.fill(r, 12.0, if over { c.accent.alpha(0.3) } else { c.track });
     }
     ui.p.icon(glyph, rect(r.x + 12.0, r.y, 18.0, r.h), 15.0, if here { c.accent } else { c.dim });
     let mut a = rect(r.x + 40.0, r.y, r.w - 52.0, r.h);
     if let Some((free, all)) = room {
-        let bar = a.cut_right(34.0).center(32.0, 7.0);
+        let bar = a.cut_right(34.0).center(32.0, 6.0);
         a.cut_right(6.0);
         let used = 1.0 - free as f32 / all as f32;
-        ui.p.slant(bar, LEAN, 1.5, c.track);
-        ui.p.slant(rect(bar.x, bar.y, (bar.w * used).max(5.0), bar.h), LEAN, 1.5, if used > 0.92 { c.bad } else { c.accent });
+        ui.p.fill(bar, 3.0, c.track);
+        ui.p.fill(rect(bar.x, bar.y, (bar.w * used).max(6.0), bar.h), 3.0, if used > 0.92 { c.bad } else { c.accent });
     }
     ui.text(name, a, 13.0, if here { 600 } else { 400 }, c.text);
     let label = room.map_or(name.to_string(), |r| format!("{name}, {}", tr("{} free").replace("{}", &size(r.0))));
@@ -384,14 +384,14 @@ fn picture(f: &Files, e: &Entry, r: Rect, big: bool, strong: f32, ui: &mut Ui<Ac
         ui.p.icon(if e.link { '\u{E71B}' } else { '\u{E753}' }, rect(r.x - 2.0, r.bottom() - s, s, s), s, c.text);
     }
 }
-/// The folder of Skew: two sheets that lean, the front one lit.
+/// The folder of Skew: two sheets, the front one lit.
 fn folder(ui: &mut Ui<Act>, r: Rect, strong: f32) {
     let c = ui.c;
     let q = r.h * 0.14;
     let back = c.accent.mix(skew_core::color::Color::BLACK, 0.28).alpha(strong);
     ui.p.fill(rect(r.x, r.y, r.w * 0.46, r.h * 0.5), q, back);
     ui.p.fill(rect(r.x, r.y + r.h * 0.14, r.w * 0.92, r.h * 0.8), q, back);
-    ui.p.slant(rect(r.x, r.y + r.h * 0.32, r.w, r.h * 0.68), 0.16, q, c.accent.alpha(strong));
+    ui.p.fill(rect(r.x, r.y + r.h * 0.32, r.w, r.h * 0.68), q, c.accent.alpha(strong));
 }
 
 fn sheet(s: &Sheet, a: Rect, ui: &mut Ui<Act>) {
@@ -453,9 +453,9 @@ fn sheet_row(f: &Files, i: usize, r: Rect, ui: &mut Ui<Act>) {
                     continue;
                 }
                 let on = t.answer == a;
-                ui.p.slant(b, EASE, 7.0, if on { c.accent } else { c.track });
+                ui.p.fill(b, b.h / 2.0, if on { c.accent } else { c.track });
                 ui.center(l, b, 12.5, 600, if on { c.on_accent } else { c.text });
-                ui.spot(b, l, Some(7.0), Act::Answer(i, a));
+                ui.spot(b, l, Some(b.h / 2.0), Act::Answer(i, a));
             }
             q.cut_right(12.0);
             ui.text(&t.name, rect(q.x, q.y + 5.0, q.w, 20.0), 13.5, 600, c.text);
@@ -469,7 +469,7 @@ fn sheet_row(f: &Files, i: usize, r: Rect, ui: &mut Ui<Act>) {
         }
         Some(Sheet::Problems(l)) => {
             if let Some((p, why)) = l.get(i) {
-                ui.p.slant(rect(r.x, r.y + 9.0, 9.0, 14.0), EASE, 1.5, c.bad);
+                ui.p.fill(rect(r.x + 2.0, r.y + 9.0, 5.0, 14.0), 2.5, c.bad);
                 ui.text(&crate::names::shown(p), rect(r.x + 20.0, r.y + 4.0, r.w - 24.0, 20.0), 13.5, 600, c.text);
                 ui.text(&said(why), rect(r.x + 20.0, r.y + 24.0, r.w - 24.0, 18.0), 12.5, 400, c.dim);
             }

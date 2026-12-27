@@ -342,12 +342,6 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.FillGeometry(&g, &b, None) }
         }
     }
-    /// Its outline.
-    pub fn slant_line(&self, a: Rect, lean: f32, radius: f32, width: f32, col: Color) {
-        if let (Some(g), Some(b)) = (self.slanted(a.inset(width / 2.0, width / 2.0), lean, radius), self.brush(col)) {
-            unsafe { self.dc.DrawGeometry(&g, &b, width, None) }
-        }
-    }
     fn slanted(&self, a: Rect, lean: f32, radius: f32) -> Option<ID2D1PathGeometry1> {
         let d = a.h * lean;
         let points = [(a.x + d, a.y), (a.right(), a.y), (a.right() - d, a.bottom()), (a.x, a.bottom())];
