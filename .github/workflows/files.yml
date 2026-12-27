@@ -1,0 +1,63 @@
+# The file manager: its pictures, and a try on a real desktop.
+name: files
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["crates/files/**", "crates/window/**", "crates/platform/**", "scripts/files-test.ps1", "scripts/show-pictures.ps1", ".github/workflows/files.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: files-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo build --profile fast --locked -p skew-files --example files
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files
+          path: target/fast/examples/files.exe
+          if-no-files-found: error
+      - name: Draw every view
+        run: |
+          mkdir views | Out-Null
+          foreach ($v in "list","grid","taken","gone","wrong","empty") {
+            foreach ($t in "dark","light") { .\target\fast\examples\files.exe --picture $v "views\files-$v-$t.png" $t 2>&1 | Write-Host }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files-views
+          path: views
+      - run: .\scripts\show-pictures.ps1 views
+
+  desktop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: files
+          path: bin
+      - run: .\scripts\files-test.ps1 -Exe bin\files.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: files-desktop-${{ matrix.os }}
+          path: desktop
+      - if: always()
+        run: .\scripts\show-pictures.ps1 desktop
+        shell: pwsh
