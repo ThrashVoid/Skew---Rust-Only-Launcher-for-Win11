@@ -479,6 +479,54 @@ pub fn reg_delete_empty(root: HKEY, path: &str) {
     }
 }
 
+pub fn private() -> f64 {
+    use windows::Win32::System::ProcessStatus::*;
+    let mut c = PROCESS_MEMORY_COUNTERS::default();
+    unsafe {
+        let _ = GetProcessMemoryInfo(GetCurrentProcess(), &mut c, size_of::<PROCESS_MEMORY_COUNTERS>() as u32);
+    }
+    c.PagefileUsage as f64 / 1048576.0
+}
+pub fn census() -> String {
+    use std::collections::BTreeMap;
+    use windows::Win32::System::Memory::*;
+    unsafe {
+        let mut heaps = [HANDLE::default(); 64];
+        let n = GetProcessHeaps(&mut heaps) as usize;
+        let mut out = format!("private {:.1}\n", private());
+        let mut known: Vec<usize> = vec![];
+        for h in &heaps[..n.min(64)] {
+            let mut s = HEAP_SUMMARY { cb: size_of::<HEAP_SUMMARY>() as u32, ..Default::default() };
+            let _ = HeapSummary(*h, 0, &mut s);
+            known.push(h.0 as usize);
+            out += &format!("heap {:?} used {} K committed {} K\n", h.0, s.cbAllocated / 1024, s.cbCommitted / 1024);
+        }
+        let (mut at, mut all): (usize, BTreeMap<usize, (usize, usize)>) = (0, BTreeMap::new());
+        let mut m = MEMORY_BASIC_INFORMATION::default();
+        while VirtualQuery(Some(at as _), &mut m, size_of_val(&m)) > 0 {
+            if m.State == MEM_COMMIT && (m.Type == MEM_PRIVATE || m.Protect.0 & 0x8 != 0) {
+                let e = all.entry(m.AllocationBase as usize).or_default();
+                e.0 += m.RegionSize;
+                e.1 += usize::from(m.Type == MEM_PRIVATE);
+            }
+            at = m.BaseAddress as usize + m.RegionSize;
+        }
+        let mut v: Vec<_> = all.into_iter().collect();
+        v.sort_by_key(|x| std::cmp::Reverse(x.1 .0));
+        let mut sizes: BTreeMap<usize, usize> = BTreeMap::new();
+        for x in &v {
+            *sizes.entry(x.1 .0 / 1024).or_default() += 1;
+        }
+        let mut many: Vec<_> = sizes.into_iter().map(|(k, n)| (k * n, k, n)).collect();
+        many.sort_by(|a, b| b.cmp(a));
+        for x in v.iter().take(14) {
+            out += &format!("at {:x} {} K private {}\n", x.0, x.1 .0 / 1024, x.1 .1 > 0);
+        }
+        out += &format!("sum K, size K, count: {:?}\n", &many[..many.len().min(14)]);
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

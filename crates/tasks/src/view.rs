@@ -483,6 +483,10 @@ impl Tasks {
     }
 }
 
+fn skip(s: &str) -> bool {
+    std::env::var("SKIP").is_ok_and(|v| v.split(',').any(|x| x == s))
+}
+
 /// Which processes have windows people know about.
 fn windows(l: &wins::Lister) -> HashMap<u32, Windows> {
     let mut out: HashMap<u32, Windows> = HashMap::new();
@@ -538,11 +542,26 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     let link = l.clone();
     util::thread("names", move || {
         for path in names {
-            let icon = procs::icon(&path, 40);
-            if !link.send(Msg::Known(path.clone(), wins::describe(&path), icon)) {
+            let p0 = util::private();
+            let icon = if skip("icons") { None } else { procs::icon(&path, 40) };
+            let p1 = util::private();
+            let name = if skip("describe") { path.clone() } else { wins::describe(&path) };
+            let p2 = util::private();
+            println!("{:+.2} {:+.2} {} {}", p1 - p0, p2 - p1, icon.is_some(), path);
+            if !link.send(Msg::Known(path.clone(), name, if skip("upload") { None } else { icon })) {
                 return;
             }
         }
+    });
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(4));
+        println!("AT 4\n{}", util::census());
+        std::thread::sleep(Duration::from_secs(8));
+        println!("AT 12\n{}", util::census());
+        util::give_back();
+        println!("AFTER give_back {:.1}", util::private());
+        std::thread::sleep(Duration::from_secs(2));
+        println!("LATER {:.1}", util::private());
     });
 }
 
