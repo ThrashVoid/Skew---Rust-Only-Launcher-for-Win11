@@ -28,10 +28,14 @@ fn side(w: f32) -> f32 {
 /// How many entries stand next to each other.
 pub fn columns(grid: bool, w: f32) -> usize {
     if grid {
-        (((w - side(w) - 2.0 * PAD) / TILE.0) as usize).max(1)
+        tiles(w - side(w))
     } else {
         1
     }
+}
+/// How many tiles fit beside each other in a list this wide.
+fn tiles(w: f32) -> usize {
+    (((w - 2.0 * PAD) / TILE.0) as usize).max(1)
 }
 /// How many rows fit.
 pub fn page(grid: bool, h: f32) -> usize {
@@ -304,8 +308,8 @@ pub fn row(f: &Files, list: Id, i: usize, r: Rect, ui: &mut Ui<Act>) {
         }
         SHEET => sheet_row(f, i, r, ui),
         _ if f.grid => {
+            let cols = tiles(r.w);
             let r = r.inset(PAD, 0.0);
-            let cols = columns(true, r.w + 2.0 * PAD);
             for (k, cell) in r.columns(cols, 0.0).into_iter().enumerate() {
                 if let Some(e) = f.list.get(i * cols + k) {
                     tile(f, i * cols + k, e, cell, ui);
@@ -471,5 +475,17 @@ fn sheet_row(f: &Files, i: usize, r: Rect, ui: &mut Ui<Act>) {
             }
         }
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_has_as_many_tiles_as_the_list_counts() {
+        for w in (420..2600).step_by(7).map(|w| w as f32) {
+            assert_eq!(columns(true, w), tiles(w - side(w)), "{w}");
+        }
     }
 }
