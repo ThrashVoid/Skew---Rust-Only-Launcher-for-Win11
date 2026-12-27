@@ -193,6 +193,8 @@ Say "Files"
 Clear-Desk
 foreach ($f in "clip.mp4", "clip.gif") {
   Settings "$media\$f"; Change; Start-Sleep 3
+  # Windows on ARM has to translate all it has for videos first, which now and then takes longer.
+  $first = (Ask).frames; $null = Until { $x = Ask; $x.frames -gt $first -or $x.error -ne "none" } 15
   $a = Ask; Start-Sleep 2; $b = Ask
   # Windows Server comes without the parts that play videos.
   $server = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
