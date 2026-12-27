@@ -88,6 +88,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // The dock with a panel on each side.
+        "scene" => return Some(vec![What::Start, What::Home]),
+        "bar-full" => {
+            st.cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Apps, Island::Pill, Island::Status, Island::Ai, Island::Disk, Island::ShowDesktop];
+            return Some(vec![]);
+        }
         "home" => What::Home,
         "month" => {
             st.month = true;
@@ -404,6 +410,17 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     p.stroke(r, radius, 1.0, st.pal.rim);
 }
 
+/// The dock leans past its place by half of its lean on each side, like the glass of the compositor.
+fn dock(p: &mut Painter, st: &State, r: Rect) {
+    let r = r.inset(-EASE * r.h / 2.0, 0.0);
+    for i in (1..=14).rev() {
+        let g = i as f32 * 1.6;
+        p.slant(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), EASE, 14.0 + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
+    }
+    p.slant(r, EASE, 14.0, st.pal.tint.0);
+    p.slant_line(r, EASE, 14.0, 1.0, st.pal.rim);
+}
+
 /// One view the way the compositor would show it.
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
@@ -453,7 +470,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let scene = list.len() == 2;
     let (w, h) = match list.first() {
+        _ if scene => (1920.0, 1080.0),
         None => (1920.0, 130.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
@@ -467,15 +486,29 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             None => p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true),
         }
         match list.first() {
-            None => {
+            first if first.is_none() || scene => {
                 let all = layout::islands(st, sh, &mut ctx, None);
-                for (i, r) in all {
-                    let r = r.offset(0.0, h - ctx.h);
-                    let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
-                    view(p, st, ctx, &what, r);
+                let off = h - ctx.h;
+                if let Some(d) = layout::dock(st, ctx, &all) {
+                    dock(p, st, d.offset(0.0, off));
+                }
+                for w in all.windows(2).filter(|w| !layout::cornered(ctx, w[1].0, w[1].1)) {
+                    p.slant(rect((w[0].1.right() + w[1].1.x) / 2.0 - 3.4, w[0].1.cy() - 10.0 + off, 6.8, 20.0), LEAN * 0.8, 0.7, st.pal.track);
+                }
+                for (i, r) in &all {
+                    let what = What::Island(*i);
+                    if r.h > views::bar::H || layout::cornered(ctx, *i, *r) {
+                        glass(p, st, r.offset(0.0, off), views::radius(&what, r.h));
+                    }
+                    view(p, st, ctx, &what, r.offset(0.0, off));
+                }
+                for (x, at) in list.iter().zip([0.36, 0.665]) {
+                    let r = layout::popover(st, ctx, rect(ctx.w * at, 0.0, 0.0, 0.0), views::size(st, sh, ctx, x));
+                    glass(p, st, r, views::radius(x, r.h));
+                    view(p, st, ctx, x, r);
                 }
             }
+            None => {}
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
                 glass(p, st, r, views::radius(x, r.h));
@@ -490,10 +523,10 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
+    let own = Color::parse(&cfg.look.accent);
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
@@ -519,7 +552,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
         st.wallpaper = Some(Bitmap::new(p.w, p.h, p.bgra));
     }
-    st.pal = Palette::new(dark, st.accent, st.cfg.look.tint);
+    st.pal = Palette::new(dark, accent.or(own).unwrap_or(st.accent), st.cfg.look.tint);
     let app = |id: &str, name: &str, t: &str| os::apps::App { id: id.into(), name: name.into(), target: t.into(), ..Default::default() };
     st.apps = vec![
         app("Microsoft.Windows.Explorer", "Explorer", ""),

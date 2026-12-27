@@ -316,6 +316,17 @@ impl<'a> Painter<'a> {
     }
     /// A four-sided shape that leans to the right by `lean` of its height, with rounded corners.
     pub fn slant(&self, a: Rect, lean: f32, radius: f32, col: Color) {
+        if let (true, Some(g), Some(b)) = (self.sees(a), self.slanted(a, lean, radius), self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    /// Its outline.
+    pub fn slant_line(&self, a: Rect, lean: f32, radius: f32, width: f32, col: Color) {
+        if let (Some(g), Some(b)) = (self.slanted(a.inset(width / 2.0, width / 2.0), lean, radius), self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, None) }
+        }
+    }
+    fn slanted(&self, a: Rect, lean: f32, radius: f32) -> Option<ID2D1PathGeometry1> {
         let d = a.h * lean;
         let points = [(a.x + d, a.y), (a.right(), a.y), (a.right() - d, a.bottom()), (a.x, a.bottom())];
         let part = |i: usize, j: usize| {
@@ -324,7 +335,7 @@ impl<'a> Painter<'a> {
             let k = (radius / x.hypot(y).max(0.01)).min(0.5);
             v2(p.0 + x * k, p.1 + y * k)
         };
-        let g = self.path(|s| unsafe {
+        self.path(|s| unsafe {
             s.BeginFigure(part(0, 1), D2D1_FIGURE_BEGIN_FILLED);
             for i in 1..=4 {
                 // Along the side to where the corner begins, then around it.
@@ -332,10 +343,7 @@ impl<'a> Painter<'a> {
                 s.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT { point1: v2(points[i % 4].0, points[i % 4].1), point2: part(i, i + 1) });
             }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
-        });
-        if let (Some(g), Some(b)) = (g, self.brush(col)) {
-            unsafe { self.dc.FillGeometry(&g, &b, None) }
-        }
+        })
     }
     /// A smooth line through `values` (0..=1, left to right), optionally with a soft fill below.
     pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {

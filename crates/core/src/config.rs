@@ -226,9 +226,9 @@ impl Bar {
 
 impl Bar {
     /// Only what the bar cannot do without.
-    pub const SIMPLE: &'static [Island] = &[Island::Status, Island::Pill, Island::Apps];
+    pub const SIMPLE: &'static [Island] = &[Island::Apps, Island::Pill, Island::Status];
     /// The meters too.
-    pub const FULL: &'static [Island] = &[Island::Disk, Island::Memory, Island::Cpu, Island::Status, Island::Pill, Island::Apps, Island::Network];
+    pub const FULL: &'static [Island] = &[Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Pill, Island::Network, Island::Status];
     pub fn simple(&self) -> bool {
         self.order.iter().all(|i| i.fixed() || *i == Island::Tray)
     }
@@ -338,13 +338,17 @@ impl Default for General {
         }
     }
 }
+impl Look {
+    /// The colour of Skew itself.
+    pub const OWN: &'static str = "#ff6b57";
+}
 impl Default for Look {
     fn default() -> Self {
         Self {
             theme: Theme::Auto,
             glass: Glass::Live,
-            tint: 0.62,
-            accent: String::new(),
+            tint: 0.55,
+            accent: Look::OWN.into(),
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Snappy,
@@ -360,10 +364,10 @@ impl Default for Bar {
             order: Bar::SIMPLE.to_vec(),
             all_screens: true,
             apps_on: AppsOn::Everywhere,
-            floating_panels: false,
+            floating_panels: true,
             hide: Hide::Never,
             reserve_space: true,
-            icon_size: 26.0,
+            icon_size: 28.0,
             magnify: true,
             middle_click_closes: false,
             labels: true,
@@ -378,7 +382,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, timer: false, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -470,13 +474,13 @@ impl Config {
         }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
-        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
+        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Apps, 0), (Island::Status, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
-        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
-        self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.55 };
+        self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 28.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -516,8 +520,8 @@ mod tests {
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
-        assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
-        c.bar.floating_panels = true;
+        assert!(Config::parse("[bar]\nall_screens = false").bar.floating_panels);
+        c.bar.floating_panels = false;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
@@ -552,7 +556,7 @@ mod tests {
         c.bar.toggle_tray_pin("guid:1");
         c.bar.arrange(true);
         assert!(c.bar.simple());
-        assert_eq!(c.bar.order, [Island::Tray, Island::Status, Island::Pill, Island::Apps]);
+        assert_eq!(c.bar.order, [Island::Apps, Island::Pill, Island::Tray, Island::Status]);
         c.bar.arrange(false);
         assert!(c.bar.order.contains(&Island::Cpu) && c.bar.order.contains(&Island::Tray));
     }
@@ -568,7 +572,7 @@ mod tests {
     #[test]
     fn one_bad_value_costs_one_value() {
         let c = Config::parse("[look]\ntint = \"lots\"\nglass = \"solid\"\n[general]\nname = \"Ola\"\nsize = \"gigantic\"\n[bar]\norder = [\"cpu\", \"cpu\"]\n");
-        assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.62, "Ola", Size::Normal));
+        assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.55, "Ola", Size::Normal));
         for must in [Island::Pill, Island::Apps, Island::Status] {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }

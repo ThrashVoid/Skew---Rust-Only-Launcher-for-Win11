@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use windows::core::*;
 use windows::UI::Composition::*;
-use windows_numerics::{Matrix3x2, Vector2, Vector3};
+use windows_numerics::{Vector2, Vector3};
 
 fn v2(x: f32, y: f32) -> Vector2 {
     Vector2 { X: x, Y: y }
@@ -70,9 +70,12 @@ impl Frame {
             self.shape.SetFillBrush(&b)
         }
     }
-    /// Lean to the right by this share of the height, around the line `y`.
-    pub fn lean(&self, by: f32, y: f32) -> Result<()> {
-        self.shape.SetTransformMatrix(Matrix3x2 { M11: 1.0, M12: 0.0, M21: -by, M22: 1.0, M31: by * y, M32: 0.0 })
+    /// Lean to the right by this share of the height, wherever it goes, but by `most` pixels at the most.
+    pub fn lean(&self, by: f32, most: f32) -> Result<()> {
+        let k = format!("Min({by}, {most} / Max(g.Size.Y, 1))");
+        let e = self.geo.Compositor()?.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Matrix3x2(1, 0, -{k}, 1, {k} * (g.Offset.Y + g.Size.Y / 2), 0)")))?;
+        e.SetReferenceParameter(h!("g"), &self.geo)?;
+        self.shape.StartAnimation(h!("TransformMatrix"), &e)
     }
     pub fn at(&self) -> Option<Rect> {
         self.at.get()
