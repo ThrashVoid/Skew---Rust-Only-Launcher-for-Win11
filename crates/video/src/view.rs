@@ -29,6 +29,8 @@ const PAD: f32 = 18.0;
 /// The strip of small pictures, with its numbers above and its marks for key pictures below.
 const STRIP: f32 = 54.0;
 const RULER: f32 = 20.0;
+/// The top of the line over the strip, below the numbers.
+const KNOB: f32 = 5.0;
 const TICKS: f32 = 10.0;
 const SIDE: f32 = 264.0;
 const ROW: f32 = 62.0;
@@ -162,7 +164,7 @@ impl Head {
             v.SetOffset(Vector3 { X: 0.0, Y: y * s.scale, Z: 0.0 })?;
             Ok(v)
         };
-        let (line, knob) = (make(2.0, RULER + STRIP + 2.0, 0.0)?, make(10.0, 5.0, 0.0)?);
+        let (line, knob) = (make(2.0, STRIP + 2.0 + KNOB, RULER - KNOB)?, make(10.0, KNOB, RULER - KNOB)?);
         let all = s.visual.Children()?;
         all.RemoveAll()?;
         all.InsertAtTop(&line)?;
@@ -567,8 +569,8 @@ impl Editor {
         }
         if self.still.is_some() {
             let at = x(m.at);
-            ui.p.fill(rect(at - 1.0, whole.y, 2.0, RULER + STRIP + 2.0), 0.0, c.text);
-            ui.p.fill(rect(at - 5.0, whole.y, 10.0, 5.0), 0.0, c.text);
+            ui.p.fill(rect(at - 1.0, strip.y - KNOB, 2.0, STRIP + 2.0 + KNOB), 0.0, c.text);
+            ui.p.fill(rect(at - 5.0, strip.y - KNOB, 10.0, KNOB), 0.0, c.text);
         }
     }
     fn controls(&self, ui: &mut Ui<Act>, a: Rect) {
