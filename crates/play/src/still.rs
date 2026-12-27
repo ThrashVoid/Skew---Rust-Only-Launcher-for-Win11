@@ -50,7 +50,10 @@ impl Reader {
             let a = a.ok_or(E_FAIL)?;
             // Windows makes them small and turns them into colours of a screen.
             a.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)?;
-            let reader = MFCreateSourceReaderFromURL(&HSTRING::from(file), &a)?;
+            // Not by its name, which would be read as an address: `100%.mp4`, `#1.mp4`.
+            let bytes = MFCreateMFByteStreamOnStreamEx(&crate::file(file)?)?;
+            bytes.cast::<IMFAttributes>()?.SetString(&MF_BYTESTREAM_CONTENT_TYPE, crate::kind(file))?;
+            let reader = MFCreateSourceReaderFromByteStream(&bytes, &a)?;
             reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
             reader.SetStreamSelection(VIDEO, true)?;
             let native = reader.GetNativeMediaType(VIDEO, 0)?;

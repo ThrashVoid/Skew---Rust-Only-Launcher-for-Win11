@@ -37,14 +37,17 @@ fn small_pictures_come_from_the_right_place() {
         assert!(w[0].1 != w[1].1);
     }
     assert!(got.iter().all(|g| g.1.bgra.iter().map(|b| *b as u64).sum::<u64>() / g.1.bgra.len() as u64 > 90));
-    // And the first is not upside down: the corner with the clock is dark at the top.
+    // One is enough for whoever says so. And a name can hold anything.
     let mut n = 0;
-    pictures(&small(), &[0.0, 1.0], 36, |_, _| {
+    let odd = std::env::temp_dir().join(format!("100% #1 {} ü.mp4", std::process::id()));
+    std::fs::copy(small(), &odd).unwrap();
+    pictures(&odd, &[0.0, 1.0], 36, |_, _| {
         n += 1;
         false
     })
     .unwrap();
     assert_eq!(n, 1);
+    std::fs::remove_file(odd).unwrap();
 }
 
 #[test]

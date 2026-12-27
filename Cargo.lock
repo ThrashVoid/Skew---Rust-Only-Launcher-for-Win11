@@ -209,6 +209,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-video"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-cut",
+ "skew-platform",
+ "skew-play",
+ "skew-window",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "skew-window"
 version = "0.1.0"
 dependencies = [

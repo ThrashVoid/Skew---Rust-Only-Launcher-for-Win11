@@ -4,8 +4,6 @@ use windows::core::*;
 use windows::Foundation::{Size, TimeSpan, TypedEventHandler};
 use windows::Media::Core::MediaSource;
 use windows::Media::Playback::*;
-use windows::Storage::Streams::IRandomAccessStream;
-use windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile;
 use windows::UI::Composition::{CompositionStretch, Compositor, ContainerVisual, SpriteVisual};
 use windows_numerics::{Vector2, Vector3};
 
@@ -78,16 +76,7 @@ impl Player {
     /// Load a file and show its first picture. How that went comes as [`News`].
     pub fn open(&mut self, file: &Path) {
         (self.jumping, self.next, self.size) = (false, None, (0, 0));
-        let r = (|| -> Result<()> {
-            // Only for reading, whatever happens.
-            let stream: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(file), 0) }?;
-            let kind = match file.extension().map(|e| e.to_ascii_lowercase()).and_then(|e| e.into_string().ok()).as_deref() {
-                Some("mp4" | "m4v" | "m4a") => h!("video/mp4"),
-                Some("mov" | "qt") => h!("video/quicktime"),
-                _ => h!(""),
-            };
-            self.player.SetSource(&MediaSource::CreateFromStream(&stream, kind)?)
-        })();
+        let r = (|| -> Result<()> { self.player.SetSource(&MediaSource::CreateFromStream(&crate::file(file)?, crate::kind(file))?) })();
         if r.is_err() {
             (self.tell)(News::Failed);
         }
@@ -127,6 +116,10 @@ impl Player {
             }
             None => true,
         }
+    }
+    /// It is on its way to another moment, so its position means nothing.
+    pub fn busy(&self) -> bool {
+        self.jumping
     }
     /// From 0 to 1.
     pub fn volume(&self, v: f64) {

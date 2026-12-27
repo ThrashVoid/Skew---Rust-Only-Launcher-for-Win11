@@ -9,3 +9,21 @@ mod still;
 
 pub use player::{News, Player};
 pub use still::pictures;
+
+use std::path::Path;
+use windows::core::{h, Result, HSTRING};
+use windows::Storage::Streams::IRandomAccessStream;
+use windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile;
+
+/// Only for reading, whatever happens.
+fn file(path: &Path) -> Result<IRandomAccessStream> {
+    unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }
+}
+fn kind(path: &Path) -> &'static HSTRING {
+    match path.extension().map(|e| e.to_ascii_lowercase()).and_then(|e| e.into_string().ok()).as_deref() {
+        Some("mov" | "qt") => h!("video/quicktime"),
+        Some("mkv") => h!("video/x-matroska"),
+        Some("webm") => h!("video/webm"),
+        _ => h!("video/mp4"),
+    }
+}

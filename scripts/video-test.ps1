@@ -1,0 +1,128 @@
+# Runs the video editor on a real desktop: opens a video, plays it, takes a part out with the keyboard and saves it.
+#   pwsh scripts/video-test.ps1 -Exe target\fast\examples\video.exe -Cut target\fast\examples\cut.exe -Out shots
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Cut, [string]$Out = "video-test")
+# Lower a number when it got better, and raise one only for a reason that is worth its price.
+$limits = @{ open = 1200; memory = 160; idle = 0.5 }
+$ErrorActionPreference = "Stop"
+$Exe = (Resolve-Path $Exe).Path; $Cut = (Resolve-Path $Cut).Path
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+$slow = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { 2 } else { 1 }
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Win {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  public static IntPtr Of(uint of) {
+    IntPtr r = IntPtr.Zero;
+    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == of && IsWindowVisible(h)) r = h; return r == IntPtr.Zero; }, IntPtr.Zero);
+    return r;
+  }
+  public static uint Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
+}
+"@
+$failed = @()
+function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
+function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name } }
+function Shot($name) {
+  try {
+    $b = [Windows.Forms.SystemInformation]::VirtualScreen
+    $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+    $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+    $i.Save("$Out\$name.png"); $g.Dispose()
+    $i
+  } catch { Say "no picture of ${name}: $_" }
+}
+function Until($what, $seconds) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 5 }
+  $null
+}
+function Load($p, $seconds) {
+  $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
+  ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
+}
+function Keys($k, $wait = 500) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+# How many points differ between two pictures, in a hundred, looking at every fourth one.
+function Differ($a, $b) {
+  $n = 0; $all = 0
+  for ($y = 0; $y -lt $a.Height; $y += 8) { for ($x = 0; $x -lt $a.Width; $x += 8) { $all++; if ($a.GetPixel($x, $y).ToArgb() -ne $b.GetPixel($x, $y).ToArgb()) { $n++ } } }
+  100 * $n / $all
+}
+Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+# A name with everything that has a meaning somewhere.
+$work = "$env:TEMP\skew video #1 100%"
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $work | Out-Null
+$film = "$work\valley ü.mp4"
+Copy-Item crates\video\tests\valley.mp4 $film
+$sum = (Get-FileHash $film).Hash
+
+Say "Coming up"
+$p = Start-Process $Exe "`"$film`"" -PassThru
+$null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
+Start-Sleep 3; $p.Kill(); $p.WaitForExit()
+$p = Start-Process $Exe "`"$film`"" -PassThru
+$ms = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
+Check "open after $ms ms, at most $($limits.open * $slow)" ($null -ne $ms -and $ms -le $limits.open * $slow)
+Start-Sleep 5
+if ([Win]::Front() -ne $p.Id) { $null = [Win]::SetForegroundWindow([Win]::Of($p.Id)); Start-Sleep 1 }
+Check "it has the keyboard" ([Win]::Front() -eq $p.Id)
+$first = Shot "9-video"
+$l = Load $p 8
+Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow)
+$p.Refresh(); $mb = $p.PrivateMemorySize64 / 1MB
+Check ("it takes {0:n1} MB, at most {1}" -f $mb, ($limits.memory * $slow)) ($mb -le $limits.memory * $slow)
+
+Say "Playing"
+Keys " " 1500
+$a = Shot "9-video-playing"
+$l = Load $p 4
+Say ("      while it plays: {0:n1} % of one core, without a graphics card" -f $l)
+$b = Shot "9-video-later"
+$d = Differ $a $b
+Check ("the picture moves: {0:n1} % of the screen is different" -f $d) ($d -gt 5)
+Keys " "
+
+Say "Cutting"
+# Out of the middle: from 12.0 to 24.0, both key pictures.
+Keys "{HOME}"
+1..5 | ForEach-Object { Keys "^{RIGHT}" 250 }
+Keys "s"
+1..5 | ForEach-Object { Keys "^{RIGHT}" 250 }
+Keys "s"
+$null = Shot "9-video-pieces"
+Keys "{UP}"; Keys "{DEL}"
+Keys "^s" 200
+$cut = "$work\valley ü - cut.mp4"
+$ms = Until { (Test-Path $cut) -and (Get-Item $cut).Length -gt 0 } 20
+Check "saved after $ms ms" ($null -ne $ms)
+Start-Sleep 1
+$null = Shot "9-video-saved"
+Check "the original is as it was" ((Get-FileHash $film).Hash -eq $sum)
+Check "nothing half done is left" (@(Get-ChildItem $work).Count -eq 2)
+$was = & $Cut $film; $is = & $Cut $cut
+Say "      $($was[0])"; Say "      $($is[0])"
+$gone = [double]($was[0] -split " ")[0] - [double]($is[0] -split " ")[0]
+Check "it is $gone s shorter" ([Math]::Abs($gone - 12) -lt 0.2)
+Keys "^s" 1500
+Check "a second one gets a name of its own" (Test-Path "$work\valley ü - cut 2.mp4")
+
+Say "The result, in the editor"
+$q = Start-Process $Exe "`"$cut`"" -PassThru; Start-Sleep 4
+$null = Shot "9-video-result"
+Check "it can be opened again" (-not $q.HasExited)
+$q.Kill()
+Check "the first one still runs" (-not $p.HasExited)
+$p.CloseMainWindow() | Out-Null
+Check "it closes" ($p.WaitForExit(5000))
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+
+Say "$($failed.Count) failed"
+exit [int]($failed.Count -gt 0)
