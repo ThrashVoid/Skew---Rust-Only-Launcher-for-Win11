@@ -84,6 +84,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// The next thing `--measure` does.
+    Measure,
 }
 
 struct TrayMenu {
@@ -157,6 +159,7 @@ pub struct App {
     pub st: State,
     pub motion: Motion,
     pub run: Run,
+    pub measure: Option<crate::measure::Measure>,
     pub link: Link,
     rx: Receiver<Msg>,
     host: isize,
@@ -234,7 +237,7 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
-    quit: bool,
+    pub quit: bool,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -281,6 +284,7 @@ impl App {
             st,
             motion: Motion::default(),
             run,
+            measure: None,
             link,
             rx,
             host,
@@ -388,8 +392,10 @@ impl App {
     }
 
     pub fn main_loop(&mut self) {
+        let mut woke = Instant::now();
         while !self.quit {
             let next = self.settle();
+            self.measured(woke);
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
             unsafe {
@@ -401,6 +407,7 @@ impl App {
                     if !GetMessageW(&mut m, None, 0, 0).as_bool() {
                         self.quit = true;
                     }
+                    woke = Instant::now();
                     // Without this the key that wakes us up types nothing.
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
@@ -699,6 +706,7 @@ impl App {
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
+            Tick::Measure => self.measure(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
@@ -2255,14 +2263,16 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 }
 
 /// Start the interface and stay in it until the end.
-pub fn start(run: Run) -> Result<()> {
+pub fn start(run: Run, measure: Option<crate::measure::Measure>) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     // Animations need it for as long as the thread runs.
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
     // For dragging things onto the bar.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
-    App::new(run)?.main_loop();
+    let mut app = App::new(run)?;
+    app.measure = measure;
+    app.main_loop();
     Ok(())
 }
 

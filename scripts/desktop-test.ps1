@@ -4,6 +4,17 @@
 #   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
 # -Part runs only that part: basics, kill or install.
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test", [string]$Part = "")
+# What Skew may take. Lower a number when Skew got better, and raise one only for a reason that is worth its price.
+# These machines paint everything on the processor, so a normal computer is faster than this.
+$limits = [ordered]@{
+  "start"        = 1500  # ms until the dock is there
+  "drawn.most"   = 50    # ms from the request to a painted panel, 95 of 100 times
+  "shown.most"   = 80    # ms until Windows has it as well
+  "blocked"      = 150   # ms, the longest time a click would have to wait
+  "idle"         = 0.3   # % of one core with nothing going on
+  "memory.start" = 30    # MB that belong to Skew alone
+  "memory"       = 45    # MB after every panel was opened many times
+}
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -121,15 +132,23 @@ Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyC
   Say "closing $($_.ProcessName)"
   Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
 }
-# Explorer may build its taskbar only once that page is gone, and sometimes needs a nudge.
-if ($null -eq (Until "seen" 30)) {
+# Explorer may build its taskbar anew once that page is gone, so it has to stay for a while. Sometimes it needs a nudge.
+function Lasting($seconds) {
+  $t = [Diagnostics.Stopwatch]::StartNew(); $since = 0
+  while ($t.Elapsed.TotalSeconds -lt $seconds) {
+    if ((Taskbar) -ne "seen") { $since = $t.Elapsed.TotalSeconds }
+    if ($t.Elapsed.TotalSeconds - $since -gt 6) { return $true }
+    Start-Sleep -Milliseconds 200
+  }
+  $false
+}
+if (-not (Lasting 40)) {
   Say "no taskbar yet ($(Taskbar)), starting Explorer again"
   Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep 3
   if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-  Until "seen" 40 | Out-Null
+  Lasting 60 | Out-Null
 }
-Start-Sleep 2
 Say "in front: $([Desk]::Front())"
 Say "taskbar before: $(Taskbar)"
 Shot "0-before"
@@ -170,7 +189,28 @@ if ($m) {
   Say ("      processor at rest {0:n2} % of one core" -f (($p.TotalProcessorTime.TotalMilliseconds - $a) / 200))
 }
 
+Clean
+Say "How fast it is and what it costs"
+$p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
+Start-Sleep 8
+foreach ($i in 1..4) { Shot "6-measure-$i"; Start-Sleep -Milliseconds 350 }
+Check "the measuring ends" ($p.WaitForExit(120000))
+$n = @{}
+if (Test-Path "$Out\numbers.txt") {
+  Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; $k, $v = $_ -split " "; $n[$k] = [double]$v }
+}
+# Windows 11 is only there on ARM, where every instruction of Skew is translated first.
+$slow = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { 2 } else { 1 }
+foreach ($k in $limits.Keys) {
+  $most = $limits[$k] * $slow
+  Check "$k is $($n[$k]), at most $most" ($n.ContainsKey($k) -and $n[$k] -le $most)
+}
+Clean
+
 Say "A normal end"
+Start-Process $Exe
+Until "hidden" 20 | Out-Null
+Start-Sleep 3
 Run "--quit"
 $ms = Until "seen" 15
 Check "the taskbar is back after --quit" ($null -ne $ms)
