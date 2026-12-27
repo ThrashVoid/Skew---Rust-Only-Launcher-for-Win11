@@ -427,7 +427,7 @@ impl Tasks {
         let texts = [Some(percent(cpu)).filter(|s| *s != zero).unwrap_or_default(), bytes(memory), speed(moved)];
         for ((cell, heat), text) in cells.into_iter().zip(heat).zip(texts) {
             if heat > 0.04 {
-                ui.p.fill(rect(cell.x + 6.0, cell.y + 4.0, cell.w + 2.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
+                ui.p.fill(rect(cell.x + 12.0, cell.y + 4.0, cell.w - 4.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
             }
             ui.right(&text, cell, 12.5, if heat > 0.25 { 600 } else { 400 }, ink);
         }
