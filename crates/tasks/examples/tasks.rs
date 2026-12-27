@@ -1,4 +1,5 @@
 //! The task manager on its own, without the dock: `tasks`, or `tasks --picture out.png [light] [open|warn] [de]`.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
