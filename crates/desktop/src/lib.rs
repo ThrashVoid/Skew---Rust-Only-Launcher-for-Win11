@@ -4,11 +4,13 @@
 //! A process of its own, `skew --desktop`, so that it can never slow down the dock, and turning it off gives back all
 //! that it took. The wallpaper of Windows is not touched: ours lies over it, and is gone when we are.
 pub mod behind;
+mod cores;
 pub mod faces;
 pub mod gpu;
 pub mod host;
 pub mod media;
 pub mod shots;
+pub mod sound;
 pub mod studio;
 pub mod wall;
 
@@ -66,12 +68,13 @@ pub fn choose(args: &[String]) {
 }
 
 /// `skew --desktop`, with what comes after it: the number of the process to end with, or
-/// `--reload`, `--report`, `--quit` for the one that runs.
+/// `--reload`, `--report`, `--next` for the next wallpaper of those that take turns, and `--quit` for the one that runs.
 pub fn run(args: &[String]) {
     let first = args.first().map_or("", |s| s.as_str());
     match first {
         "--reload" => drop(host::tell(host::RELOAD)),
         "--report" => drop(host::tell(host::REPORT)),
+        "--next" => drop(host::tell(host::NEXT)),
         "--quit" => drop(host::tell(host::QUIT)),
         _ => {
             if let Err(e) = host::run(first.parse().ok()) {

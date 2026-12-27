@@ -6,6 +6,7 @@
 //! nothing else than answer, and no work of ours can ever hold up the desktop.
 use skew_platform::image::Pixels;
 use skew_platform::util::{hwnd, id};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use windows::core::*;
@@ -19,6 +20,8 @@ const CLASS: PCWSTR = w!("SkewBehind");
 /// Explorer makes room behind the icons when it is asked this.
 const MAKE_ROOM: u32 = 0x052C;
 const WORK: u32 = WM_APP + 1;
+/// How far putting up the windows has come. For the report: Explorer can hold it up at any of them.
+pub static STEP: AtomicU32 = AtomicU32::new(0);
 
 /// The windows of one screen, from the lowest to the highest. As plain numbers, because several threads use them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -94,12 +97,15 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
                 let now = std::mem::take(&mut *asks.lock().unwrap_or_else(|e| e.into_inner()));
                 let lost = LOST.take();
                 for (screens, tx) in now {
+                    STEP.store(1, Relaxed);
                     for s in up.drain(..) {
                         for h in [s.cover, s.live, s.base] {
                             let _ = DestroyWindow(hwnd(h));
                         }
                     }
+                    STEP.store(2, Relaxed);
                     let r = put(&screens, me.into());
+                    STEP.store(0, Relaxed);
                     if let Ok(v) = &r {
                         up.clone_from(v);
                     }
@@ -121,7 +127,11 @@ struct Place {
 fn place() -> Result<Place> {
     unsafe {
         let top = FindWindowW(w!("Progman"), None)?;
-        let _ = SendMessageTimeoutW(top, MAKE_ROOM, WPARAM(0xD), LPARAM(1), SMTO_NORMAL, 2000, None);
+        // Where there is room already, asking for it again would only make Explorer lay its own wallpaper anew.
+        let roomy = [w!("SHELLDLL_DefView"), w!("WorkerW")].iter().all(|c| FindWindowExW(Some(top), None, *c, None).is_ok());
+        if !roomy {
+            let _ = SendMessageTimeoutW(top, MAKE_ROOM, WPARAM(0xD), LPARAM(1), SMTO_NORMAL, 2000, None);
+        }
         // Since 24H2 the icons and the wallpaper are both inside of this window, and it has no surface of its own.
         if let Ok(icons) = FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None) {
             if GetWindowLongW(top, GWL_EXSTYLE) as u32 & WS_EX_NOREDIRECTIONBITMAP.0 != 0 || FindWindowExW(Some(top), None, w!("WorkerW"), None).is_ok() {
@@ -152,6 +162,7 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
         return Ok(vec![]);
     }
     let p = place()?;
+    STEP.store(3, Relaxed);
     let mut out = vec![];
     unsafe {
         for r in screens {
@@ -160,6 +171,7 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
             let make = |after: Option<HWND>| -> Result<HWND> {
                 let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY;
                 let h = CreateWindowExW(ex, CLASS, w!(""), WS_CHILD | WS_DISABLED, at[0].x, at[0].y, r.right - r.left, r.bottom - r.top, Some(p.parent), None, Some(me), None)?;
+                STEP.fetch_add(1, Relaxed);
                 let _ = SetWindowPos(h, Some(after.unwrap_or(HWND_TOP)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 Ok(h)
             };
@@ -175,6 +187,32 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
 }
 
 impl Sheets {
+    /// What there is behind the icons, from the front, for the report.
+    pub fn order(&self) -> String {
+        let mut s = String::new();
+        unsafe {
+            let mut at = GetParent(hwnd(self.base)).and_then(|p| GetWindow(p, GW_CHILD)).ok();
+            while let Some(h) = at {
+                let name = [(self.cover, "cover"), (self.live, "live"), (self.base, "base")].iter().find(|n| n.0 == id(h)).map_or_else(|| class(h), |n| n.1.into());
+                let hidden = GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 == 0;
+                s += &format!("{name}{} ", if hidden { " (hidden)" } else { "" });
+                at = GetWindow(h, GW_HWNDNEXT).ok();
+            }
+        }
+        s
+    }
+    /// Windows has laid its own wallpaper over them: put them right behind the icons again, as they are.
+    /// Nobody waits for that, as Explorer may be busy. `false` where they are gone.
+    pub fn mend(&self) -> bool {
+        unsafe {
+            if let Ok(icons) = GetParent(hwnd(self.base)).and_then(|p| FindWindowExW(Some(p), None, w!("SHELLDLL_DefView"), None)) {
+                for (h, after) in [(self.cover, icons), (self.live, hwnd(self.cover)), (self.base, hwnd(self.live))] {
+                    let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+            }
+            [self.base, self.live, self.cover].iter().all(|h| IsWindow(Some(hwnd(*h))).as_bool())
+        }
+    }
     /// They are all there, and the icons are still in front of them.
     pub fn stand(&self) -> bool {
         unsafe {
@@ -190,7 +228,8 @@ impl Sheets {
                     return false;
                 }
                 seen += (id(h) == self.cover || id(h) == self.base) as u32;
-                if seen < 2 && class(h) == "WorkerW" {
+                // One that is hidden lies over nothing.
+                if seen < 2 && class(h) == "WorkerW" && GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 != 0 {
                     return false;
                 }
                 at = GetWindow(h, GW_HWNDNEXT).ok();

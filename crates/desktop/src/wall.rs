@@ -3,7 +3,8 @@
 use crate::behind::{fade, lay, settled, show, Sheets};
 use crate::gpu::{Chain, Gpu, Now};
 use crate::media::{photo, Gif, Video};
-use skew_core::desktop::{Desktop, Fit, Pace, Play, Source, SLEEP};
+use crate::sound::{Speaker, Want};
+use skew_core::desktop::{Desktop, Fit, Pace, Play, Sound, Source, SLEEP};
 use skew_platform::image::{save_png, Pixels};
 use skew_platform::util::{self, hwnd};
 use std::collections::VecDeque;
@@ -31,6 +32,7 @@ pub struct Spec {
     pub source: Source,
     pub fit: Fit,
     pub play: Play,
+    pub sound: Sound,
     pub main: bool,
 }
 pub enum Ask {
@@ -51,6 +53,7 @@ pub struct Told {
 }
 
 struct Shared {
+    speaker: Speaker,
     asks: Mutex<VecDeque<Ask>>,
     told: Mutex<Vec<Told>>,
     bell: isize,
@@ -61,7 +64,7 @@ impl Wall {
     /// `changed` is called when the small picture is a new one.
     pub fn start(changed: impl Fn(Arc<Pixels>) + Send + 'static) -> Result<Wall> {
         let bell = unsafe { CreateEventW(None, false, false, None)? };
-        let s = Arc::new(Shared { asks: Default::default(), told: Default::default(), bell: bell.0 as isize });
+        let s = Arc::new(Shared { speaker: Speaker::default(), asks: Default::default(), told: Default::default(), bell: bell.0 as isize });
         let mine = s.clone();
         util::thread("wallpaper", move || {
             unsafe {
@@ -77,6 +80,10 @@ impl Wall {
         unsafe {
             let _ = SetEvent(HANDLE(self.0.bell as _));
         }
+    }
+    /// How it is with the sound.
+    pub fn sound(&self) -> String {
+        self.0.speaker.told()
     }
     pub fn told(&self) -> Vec<Told> {
         self.0.told.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -227,7 +234,7 @@ impl Live {
 
 /// The first picture of something that moves.
 pub fn still(gpu: Rc<Gpu>, source: &Source, size: (u32, u32), fit: Fit, play: &Play) -> Result<Pixels> {
-    let spec = Spec { name: String::new(), size, sheets: Sheets::default(), source: source.clone(), fit, play: *play, main: false };
+    let spec = Spec { name: String::new(), size, sheets: Sheets::default(), source: source.clone(), fit, play: *play, sound: Sound::default(), main: false };
     Live::open(gpu, &spec, 0.0)?.ok_or(Error::from(E_FAIL))?.picture(&spec)
 }
 
@@ -250,13 +257,14 @@ impl Painter {
             loop {
                 let a = self.shared.asks.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
                 match a {
-                    Some(Ask::Quit) => return,
+                    Some(Ask::Quit) => return self.shared.speaker.follow(None),
                     Some(Ask::Show(specs)) => self.specs(specs),
                     Some(Ask::Pace(n, p)) => self.pace(&n, p),
                     None => break,
                 }
             }
             let next = self.turn();
+            self.speak();
             self.tell();
             unsafe {
                 match (next, &timer) {
@@ -277,6 +285,17 @@ impl Painter {
                 }
             }
         }
+    }
+    /// The video on the main screen is heard while it moves.
+    fn speak(&self) {
+        let want = self.screens.iter().find(|s| s.spec.main && s.still.is_none() && s.pace != Pace::Still).and_then(|s| match (&s.live, &s.spec.source) {
+            (Some(l), Source::Video(path)) if s.spec.sound.volume > 0.0 => {
+                self.shared.speaker.at(l.position(), l.due);
+                Some(Want { path: path.clone(), volume: s.spec.sound.volume, polite: s.spec.sound.polite, speed: s.spec.play.speed })
+            }
+            _ => None,
+        });
+        self.shared.speaker.follow(want);
     }
     fn tell(&self) {
         let v = self.screens.iter().map(|s| Told {
