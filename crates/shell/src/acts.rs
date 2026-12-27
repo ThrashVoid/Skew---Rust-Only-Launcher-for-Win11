@@ -38,8 +38,12 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
+        self.catch(match a {
+            Act::Catch(p) if self.st.catching != Some(p) => Some(p),
+            _ => None,
+        });
         match a {
-            Act::None | Act::Slide(_) => {}
+            Act::None | Act::Slide(_) | Act::Catch(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {

@@ -41,6 +41,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// Nobody has pressed the new keys of a shortcut.
+    Catch,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -428,7 +430,7 @@ impl App {
             woke = Instant::now();
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
-            let mut slowest = (0, Duration::ZERO);
+            let (mut slowest, mut handled) = ((0, Duration::ZERO), Duration::ZERO);
             let busy = if self.measure.is_some() { crate::measure::own_time() } else { Duration::ZERO };
             unsafe {
                 let mut m = MSG::default();
@@ -445,6 +447,7 @@ impl App {
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
                     slowest.1 = woke.elapsed();
+                    handled = slowest.1;
                 }
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                     if m.message == WM_QUIT {
@@ -453,15 +456,18 @@ impl App {
                     let t = Instant::now();
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
-                    if t.elapsed() > slowest.1 {
-                        slowest = (m.message, t.elapsed());
+                    let took = t.elapsed();
+                    handled += took;
+                    if took > slowest.1 {
+                        slowest = (m.message, took);
                     }
                 }
             }
             if self.measure.is_some() && woke.elapsed().as_millis() > 0 {
-                // Whether it was our own work or somebody else let us wait.
+                // Whether it was our own work or somebody else let us wait. What is not handling happened inside Windows,
+                // which sends off what was painted while it looks for the next message.
                 let own = crate::measure::own_time().saturating_sub(busy).as_millis();
-                self.took(woke, Some(format!("window messages, {own} own, {} in {:#x}", slowest.1.as_millis(), slowest.0)));
+                self.took(woke, Some(format!("messages, {own} own, {} handling, {} of it {:#x}", handled.as_millis(), slowest.1.as_millis(), slowest.0)));
             }
             while let Some(e) = win::next() {
                 let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{e:?}")));
@@ -618,6 +624,7 @@ impl App {
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
+            Tick::Catch => self.catch(None),
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
                     Some(What::Widget(i)) => Some(*i),
@@ -1422,6 +1429,9 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
+        for (to, c) in keys::CHORDS.iter().zip(self.st.cfg.shortcuts.all()) {
+            to.store(c.pack(), Relaxed);
+        }
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
         let pad = on && !self.run.hands_off && self.st.cfg.voidpad.on(self.st.touchpad);
         if pad {
@@ -1987,6 +1997,7 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.shown.tip = None;
+        self.catch(None);
         let Some(p) = self.shown.panel.take() else { return };
         if p.what == What::Switcher {
             self.clear_switch();
@@ -2387,7 +2398,7 @@ impl App {
         if was.laptop != now.laptop {
             self.laptop();
         }
-        if was.voidpad != now.voidpad {
+        if was.voidpad != now.voidpad || was.shortcuts != now.shortcuts {
             self.take_keys();
         }
         if was.weather.town != now.weather.town {

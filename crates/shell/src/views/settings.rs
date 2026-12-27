@@ -6,6 +6,7 @@ use skew_core::config::*;
 use skew_core::date::minutes;
 use skew_core::i18n::{plural, tr};
 use skew_core::release::Version;
+use skew_core::shortcut::Place as Goal;
 use skew_core::usage::seats;
 use skew_core::{rect, Rect};
 use std::rc::Rc;
@@ -366,26 +367,46 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Taken over from Windows"));
-            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
+            l.toggle(tr("Windows key"), tr("Start, the apps on the bar and the shortcuts below"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
+            let clips = cfg.shortcuts.of(Goal::Clips);
             l.toggle(
-                "Win+V",
+                &if clips.vk == 0 { tr("What you copied").into() } else { clips.to_string() },
                 if cfg.feeds.clipboard { tr("What you copied, with pictures and a search") } else { tr("Needs “Remember what I copy”, under Privacy") },
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
             l.toggle("Ctrl+Shift+Esc", tr("Skew’s task manager instead of the one of Windows"), cfg.general.tasks_key, |c| c.general.tasks_key ^= true);
-            l.section(tr("All shortcuts"));
+            if cfg.general.win_key {
+                l.section(tr("Shortcuts you can change"));
+                for p in Goal::ALL {
+                    let name = match p {
+                        Goal::Search => tr("Search"),
+                        Goal::Quick => tr("Quick settings"),
+                        Goal::Sound => tr("Sound"),
+                        Goal::Tray => tr("Apps in the background"),
+                        Goal::Home => tr("Home panel"),
+                        Goal::Notifications => tr("Notifications"),
+                        Goal::Todo => tr("To do"),
+                        Goal::Clips => tr("What you copied"),
+                        Goal::Settings => tr("Settings"),
+                        Goal::Power => tr("Power"),
+                    };
+                    let waits = st.catching == Some(p);
+                    let label = if waits { tr("Press the new keys").into() } else { cfg.shortcuts.of(p).to_string() };
+                    l.button(name, "", &label, Act::Catch(p));
+                }
+                l.note(tr("Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing."));
+                if !cfg.shortcuts.usual() {
+                    l.button(tr("Usual shortcuts"), "", tr("Reset"), Act::Set(Rc::new(|c| c.shortcuts = Default::default())));
+                }
+            }
+            l.section(tr("Always the same"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
-                ("Win + A", tr("Quick settings")),
-                ("Win + N", tr("Notifications")),
-                ("Win + B", tr("Apps in the background")),
-                ("Win + V", tr("What you copied")),
-                ("Win + Ctrl + V", tr("Sound")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + Shift + Esc", tr("Task Manager")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),

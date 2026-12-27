@@ -13,6 +13,7 @@ use skew_core::config::{Bar, Edge, Island};
 use skew_core::edit::{Move, TextBox};
 use skew_core::i18n::tr;
 use skew_core::layout::{drop_index, move_item};
+use skew_core::shortcut::Place as Goal;
 use skew_core::{rect, Rect};
 use skew_platform::{audio, clipboard, keys, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -1078,6 +1079,18 @@ impl App {
 
     // Keys pressed anywhere, from the hook.
 
+    /// Wait for the new keys of a shortcut, or no longer.
+    pub fn catch(&mut self, p: Option<Goal>) {
+        if self.st.catching != p {
+            self.st.catching = p;
+            keys::catch(p.is_some());
+            self.cancel(Tick::Catch);
+            if p.is_some() {
+                self.after(Tick::Catch, keys::CATCHING_MS);
+            }
+            self.dirty |= topic::VIEW;
+        }
+    }
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
         let toggle = |a: &mut App, w: What, any: bool| {
@@ -1099,11 +1112,11 @@ impl App {
             // Opened by the hook already, which does not wait for us.
             Key::Tasks => self.close(false),
             Key::Win => toggle(self, What::Start, true),
-            Key::Search => toggle(self, What::Start, false),
-            Key::Clips => toggle(self, What::Clips, false),
-            Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
-            Key::Quick => toggle(self, What::Quick(Quick::Main), false),
-            Key::Notifications => {
+            Key::Go(Goal::Search) => toggle(self, What::Start, false),
+            Key::Go(Goal::Clips) => toggle(self, What::Clips, false),
+            Key::Go(Goal::Sound) => toggle(self, What::Quick(Quick::Sound), false),
+            Key::Go(Goal::Quick) => toggle(self, What::Quick(Quick::Main), false),
+            Key::Go(Goal::Notifications) => {
                 if self.panel() == Some(&What::Home) && self.st.tab != Tab::Notes {
                     self.set_field(None);
                     self.st.tab = Tab::Notes;
@@ -1113,10 +1126,34 @@ impl App {
                     toggle(self, What::Home, false);
                 }
             }
-            Key::Tray => {
+            Key::Go(Goal::Tray) => {
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
                 // The icons only have places once Quick settings has been painted.
                 self.focus_tray = true;
+            }
+            Key::Go(Goal::Home) => toggle(self, What::Home, false),
+            Key::Go(Goal::Todo) => {
+                if self.panel() == Some(&What::Home) && self.st.tab != Tab::Todo {
+                    self.set_field(None);
+                    self.st.tab = Tab::Todo;
+                    self.open(What::Home, Some(self.here()), None);
+                } else {
+                    self.st.tab = Tab::Todo;
+                    toggle(self, What::Home, false);
+                }
+            }
+            Key::Go(Goal::Settings) => toggle(self, What::Settings(Page::General), true),
+            Key::Go(Goal::Power) => {
+                let at = self.here();
+                if let Some((x, y)) = self.screens.iter().find(|s| s.m.id == at).map(|s| s.beside_dock(&self.st)) {
+                    self.open_menu(What::Menu(Menu::Power), at, x, y);
+                }
+            }
+            Key::Caught(c) => {
+                if let (Some(p), Some(c)) = (self.st.catching, c) {
+                    self.set(|cfg| cfg.shortcuts.set(p, c));
+                }
+                self.catch(None);
             }
             Key::App(n, new) => {
                 // Counted along the bar of the main screen, whatever the others show.
