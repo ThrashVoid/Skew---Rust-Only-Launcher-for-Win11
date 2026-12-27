@@ -500,7 +500,7 @@ fn table(stbl: &[u8], raw: bool, frame: u32) -> Result<Vec<Packet>, Fault> {
         (None, Some(b)) => {
             let n = be32(b, 4).ok_or_else(bad)? as usize;
             let rows = b.get(8..).filter(|r| r.len() / 8 >= n).ok_or_else(bad)?;
-            rows.chunks_exact(8).take(n).map(|r| be64(r, 0).unwrap_or(u64::MAX)).collect()
+            rows.as_chunks().0.iter().take(n).map(|r| u64::from_be_bytes(*r)).collect()
         }
         _ => return Err(bad()),
     };

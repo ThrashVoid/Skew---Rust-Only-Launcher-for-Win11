@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let (mut sources, mut pieces) = (vec![], vec![]);
-    for p in args.get(1..).unwrap_or_default().chunks_exact(2) {
+    for p in args.get(1..).unwrap_or_default().as_chunks::<2>().0 {
         let s = Source::open(Path::new(&p[0]))?;
         let (from, to) = p[1].split_once('-').ok_or("from-to")?;
         let piece = Piece { from: from.parse()?, to: if to.is_empty() { s.length } else { to.parse()? } };

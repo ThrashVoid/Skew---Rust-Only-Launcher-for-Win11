@@ -16,6 +16,8 @@ skew-motion = { path = "crates/motion" }
 skew-compose = { path = "crates/compose" }
 skew-platform = { path = "crates/platform" }
 skew-window = { path = "crates/window" }
+skew-cut = { path = "crates/cut" }
+skew-play = { path = "crates/play" }
 skew-tasks = { path = "crates/tasks" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

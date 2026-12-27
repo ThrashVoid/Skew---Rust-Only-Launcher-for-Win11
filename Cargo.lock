@@ -154,6 +154,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-play"
+version = "0.1.0"
+dependencies = [
+ "skew-cut",
+ "skew-platform",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "skew-shapes"
 version = "0.1.0"
 dependencies = [
