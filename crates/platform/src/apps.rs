@@ -145,6 +145,11 @@ fn entries() -> Vec<Entry> {
     }
     out
 }
+/// Names and versions of the programs in that list.
+pub fn versions() -> Vec<(String, String)> {
+    let all = LISTS.into_iter().flat_map(|(root, list)| reg_keys(root, list).into_iter().map(move |k| (root, format!("{list}\\{k}"))));
+    all.filter_map(|(root, at)| Some((reg_text(root, &at, "DisplayName").filter(|n| !n.is_empty())?, reg_text(root, &at, "DisplayVersion").unwrap_or_default()))).collect()
+}
 /// Whether an entry is still in the list.
 pub fn listed(e: &Entry) -> bool {
     let list = e.key.get(..1).and_then(|n| LISTS.get(n.parse::<usize>().ok()?));

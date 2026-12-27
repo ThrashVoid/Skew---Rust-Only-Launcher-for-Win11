@@ -1,0 +1,257 @@
+# The apps of the store. An app belongs here if it is written in Rust, free to use under an open licence, liked by many (1000 stars
+# or more), and published with a Windows installer by the people who make it. Copies made by others do not belong here.
+#
+# What is offered of each app is in pins.json, which is made by `skew-market` in the cloud and never by hand.
+#
+# file:  the installer among the files of a release, with * for what changes
+# entry: its name in the list of installed apps of Windows
+# like:  the program people may know it as a stand-in for
+# quiet: how the test in the cloud installs it without questions
+
+[[app]]
+id = "photocraft"
+name = "PhotoCraft"
+about = "Edit photos and paint with layers"
+like = "Photoshop"
+group = "create"
+repo = "storytold/photocraft"
+licence = "Apache-2.0"
+file = "photocraft-*-windows-x64.msi"
+
+[[app]]
+id = "vectorcraft"
+name = "VectorCraft"
+about = "Draw logos and illustrations that stay sharp at any size"
+like = "Illustrator"
+group = "create"
+repo = "storytold/vectorcraft"
+licence = "Apache-2.0"
+file = "vectorcraft-*-windows-x64.msi"
+
+[[app]]
+id = "filmcraft"
+name = "FilmCraft"
+about = "Cut and mix video on a timeline"
+like = "Premiere Pro"
+group = "create"
+repo = "storytold/filmcraft"
+licence = "Apache-2.0"
+file = "filmcraft-*-windows-x64.msi"
+
+[[app]]
+id = "effectcraft"
+name = "EffectCraft"
+about = "Motion graphics and visual effects"
+like = "After Effects"
+group = "create"
+repo = "storytold/effectcraft"
+licence = "Apache-2.0"
+file = "effectcraft-*-windows-x64.msi"
+
+[[app]]
+id = "lightcraft"
+name = "LightCraft"
+about = "Sort photos and develop raw files"
+like = "Lightroom"
+group = "create"
+repo = "storytold/lightcraft"
+licence = "Apache-2.0"
+file = "lightcraft-*-windows-x64.msi"
+
+[[app]]
+id = "soundcraft"
+name = "SoundCraft"
+about = "Record, clean up and mix sound"
+like = "Audition"
+group = "create"
+repo = "storytold/soundcraft"
+licence = "Apache-2.0"
+file = "soundcraft-*-windows-x64.msi"
+
+[[app]]
+id = "designcraft"
+name = "DesignCraft"
+about = "Lay out books, magazines and posters"
+like = "InDesign"
+group = "create"
+repo = "storytold/designcraft"
+licence = "Apache-2.0"
+file = "designcraft-*-windows-x64.msi"
+
+[[app]]
+id = "figcraft"
+name = "FigCraft"
+about = "Design apps and websites"
+like = "Figma"
+group = "create"
+repo = "storytold/figcraft"
+licence = "Apache-2.0"
+file = "figcraft-*-windows-x64.msi"
+
+[[app]]
+id = "cadcraft"
+name = "CADCraft"
+about = "Technical drawings and parts"
+like = "AutoCAD"
+group = "create"
+repo = "storytold/cadcraft"
+licence = "Apache-2.0"
+file = "cadcraft-*-windows-x64.msi"
+
+[[app]]
+id = "pdfcraft"
+name = "PdfCraft"
+about = "Read, change and sign PDF files"
+like = "Acrobat Pro"
+group = "office"
+repo = "storytold/pdfcraft"
+licence = "Apache-2.0"
+file = "pdfcraft-*-windows-x64.msi"
+
+[[app]]
+id = "wordcraft"
+name = "WordCraft"
+about = "Write letters, essays and reports"
+like = "Word"
+group = "office"
+repo = "storytold/wordcraft"
+licence = "Apache-2.0"
+file = "wordcraft-*-windows-x64.msi"
+
+[[app]]
+id = "gridcraft"
+name = "GridCraft"
+about = "Spreadsheets with formulas and charts"
+like = "Excel"
+group = "office"
+repo = "storytold/gridcraft"
+licence = "Apache-2.0"
+file = "gridcraft-*-windows-x64.msi"
+
+[[app]]
+id = "deckcraft"
+name = "DeckCraft"
+about = "Slides for talks and lessons"
+like = "PowerPoint"
+group = "office"
+repo = "storytold/deckcraft"
+licence = "Apache-2.0"
+file = "deckcraft-*-windows-x64.msi"
+
+[[app]]
+id = "rscode"
+name = "RSCode"
+about = "Code editor that looks and works like VS Code"
+like = "VS Code"
+group = "code"
+repo = "rokartur/rscode"
+licence = "Apache-2.0"
+file = "RSCodeUserSetup-x64-*.exe"
+quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=!runcode"
+
+[[app]]
+id = "zed"
+name = "Zed"
+about = "Very fast code editor for working together"
+group = "code"
+repo = "zed-industries/zed"
+# GitHub cannot tell, because there are three licences in it.
+licence = "GPL-3.0"
+file = "Zed-x86_64.exe"
+winget = "ZedIndustries.Zed"
+quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+
+[[app]]
+id = "lapce"
+name = "Lapce"
+about = "Light code editor with work on remote computers"
+group = "code"
+repo = "lapce/lapce"
+licence = "Apache-2.0"
+file = "Lapce-windows.msi"
+winget = "Lapce.Lapce"
+
+[[app]]
+id = "neovide"
+name = "Neovide"
+about = "A smooth window for Neovim, which has to be installed too"
+group = "code"
+repo = "neovide/neovide"
+licence = "MIT"
+file = "neovide.msi"
+winget = "Neovide.Neovide"
+
+[[app]]
+id = "alacritty"
+name = "Alacritty"
+about = "Simple and very fast terminal"
+group = "code"
+repo = "alacritty/alacritty"
+licence = "Apache-2.0"
+file = "Alacritty-*-installer.msi"
+winget = "Alacritty.Alacritty"
+
+[[app]]
+id = "rio"
+name = "Rio"
+about = "Terminal with tabs, splits and pictures"
+group = "code"
+repo = "raphamorim/rio"
+licence = "MIT"
+file = "rio-installer-x86_64.msi"
+winget = "raphamorim.rio"
+
+[[app]]
+id = "nushell"
+name = "Nushell"
+about = "Command line that understands tables and files"
+group = "code"
+repo = "nushell/nushell"
+licence = "MIT"
+file = "nu-*-x86_64-pc-windows-msvc.msi"
+winget = "Nushell.Nushell"
+
+[[app]]
+id = "rustdesk"
+name = "RustDesk"
+about = "See and control another computer from this one"
+like = "TeamViewer"
+warn = "It lets others control this computer. Never let in somebody who called you and asked for it."
+group = "tools"
+repo = "rustdesk/rustdesk"
+licence = "AGPL-3.0"
+file = "rustdesk-*-x86_64.msi"
+winget = "RustDesk.RustDesk"
+
+[[app]]
+id = "sniffnet"
+name = "Sniffnet"
+about = "Shows what your computer talks to on the internet"
+warn = "It needs Npcap, a free driver from another maker, which this store does not check."
+group = "tools"
+repo = "GyulyVGC/sniffnet"
+licence = "Apache-2.0"
+file = "Sniffnet_Windows_x64.msi"
+winget = "GyulyVGC.Sniffnet"
+
+[[app]]
+id = "espanso"
+name = "Espanso"
+about = "Turns short codes into whole texts while you type"
+group = "tools"
+repo = "espanso/espanso"
+licence = "GPL-3.0"
+file = "Espanso-Win-Installer-x86_64.exe"
+winget = "Espanso.Espanso"
+quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+
+[[app]]
+id = "halloy"
+name = "Halloy"
+about = "Chat on IRC"
+group = "tools"
+repo = "squidowl/halloy"
+licence = "GPL-3.0"
+file = "halloy-installer.exe"
+winget = "squidowl.halloy"
+quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"

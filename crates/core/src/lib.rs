@@ -11,6 +11,7 @@ pub mod i18n;
 pub mod ics;
 pub mod layout;
 pub mod looks;
+pub mod market;
 pub mod profile;
 pub mod quickadd;
 pub mod release;

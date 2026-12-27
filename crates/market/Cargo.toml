@@ -1,0 +1,14 @@
+[package]
+name = "skew-market"
+description = "Checks what the apps of the store have released. Runs in the cloud and is not part of Skew"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+skew-core.workspace = true
+skew-platform.workspace = true
+serde_json.workspace = true

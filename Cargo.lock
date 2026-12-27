@@ -136,6 +136,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-market"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "skew-core",
+ "skew-platform",
+]
+
+[[package]]
 name = "skew-motion"
 version = "0.1.0"
 

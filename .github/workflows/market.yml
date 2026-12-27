@@ -1,29 +1,87 @@
+# Looks once a week at what the apps of the store have released, checks it, and proposes a new pins.json.
 name: market
 on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["crates/market/**", "crates/core/src/market/**", ".github/workflows/market.yml"]
-  workflow_dispatch:
+    paths: ["crates/market/**", "crates/core/src/market/apps.toml", "crates/platform/src/trust.rs", ".github/workflows/market.yml"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
-  look:
+  tool:
     runs-on: windows-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - shell: pwsh
-        run: |
-          $repos = "rokartur/rscode","zed-industries/zed","lapce/lapce","storytold/artcraft","storytold/craft-launcher","storytold/photocraft","storytold/vectorcraft","storytold/filmcraft","storytold/lightcraft","storytold/pdfcraft","storytold/effectcraft","storytold/designcraft","storytold/figcraft","storytold/soundcraft","storytold/anicraft","storytold/wordcraft","storytold/gridcraft","storytold/deckcraft","storytold/cadcraft","GraphiteEditor/Graphite","CyberTimon/RapidRAW","rustdesk/rustdesk","alacritty/alacritty","wezterm/wezterm","raphamorim/rio","neovide/neovide","helix-editor/helix","nushell/nushell","GyulyVGC/sniffnet","espanso/espanso","squidowl/halloy","qarmin/czkawka","ruffle-rs/ruffle","gyroflow/gyroflow","rerun-io/rerun","woelper/oculante","starship/starship","ajeetdsouza/zoxide","rustdesk/rustdesk","spacedriveapp/spacedrive","Kindly-Inc/kindly","cocoindex-io/x","slint-ui/slint","typst/typst","sxyazi/yazi"
-          foreach ($r in $repos) {
-            $i = gh api "repos/$r" 2>$null | ConvertFrom-Json
-            if (-not $i.full_name) { "=== $r MISSING"; continue }
-            "=== $($i.full_name) stars=$($i.stargazers_count) licence=$($i.license.spdx_id) lang=$($i.language) archived=$($i.archived) created=$($i.created_at)"
-            $l = gh api "repos/$r/releases?per_page=8" | ConvertFrom-Json
-            foreach ($x in $l) { "  $($x.tag_name) pre=$($x.prerelease) $($x.published_at) files=$($x.assets.Count)" }
-            $n = $l | Where-Object { -not $_.prerelease -and $_.assets.Count } | Select-Object -First 1
-            foreach ($a in $n.assets) { if ($a.name -match 'win|\.exe|\.msi|x86_64-pc') { "    $($a.name) $($a.size) $($a.digest)" } }
-          }
-          exit 0
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: market-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --locked -p skew-market
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tool
+          path: target/debug/skew-market.exe
+
+  pin:
+    needs: tool
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tool
+      - run: .\skew-market.exe pin ${{ matrix.part }}/6 part-${{ matrix.part }}.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: part-*.json
+
+  join:
+    needs: pin
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tool
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          merge-multiple: true
+      - run: .\skew-market.exe join pins.json part-1.json part-2.json part-3.json part-4.json part-5.json part-6.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pins
+          path: pins.json
+
+  # Runs the installers, so it is given no key to anything.
+  try:
+    needs: join
+    runs-on: windows-latest
+    permissions: {}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{tool,pins}"
+          merge-multiple: true
+      - run: .\skew-market.exe try ${{ matrix.part }}/6 pins.json
