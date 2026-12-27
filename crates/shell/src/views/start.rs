@@ -4,6 +4,7 @@ use crate::ui::*;
 use skew_core::config::Edge;
 use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
+use skew_platform::apps::App;
 
 const PAD: f32 = 18.0;
 const COLS: usize = 5;
@@ -20,18 +21,32 @@ const LINE: f32 = 34.0;
 
 /// What is pinned in Start: the user's choice, or else the taskbar's pins.
 pub fn pinned(st: &State) -> Vec<String> {
-    match &st.cfg.bar.start_pins {
-        Some(p) => p.clone(),
-        None => st.pins().to_vec(),
-    }
+    let pins = st.cfg.bar.start_pins.as_deref().unwrap_or(st.pins());
+    pins.iter().filter(|p| st.startable(p) && !st.cfg.search.hidden.contains(p)).cloned().collect()
 }
-/// The apps listed below the pins.
-fn listed(st: &State) -> &[skew_platform::apps::App] {
-    if st.cfg.search.all_apps {
-        &st.apps
-    } else {
-        &[]
+/// What is listed below the pins, each with its title: the apps, the games, and, if they are wanted, the rest.
+fn listed(st: &State) -> Vec<(&'static str, Vec<&App>)> {
+    let s = &st.cfg.search;
+    if !s.all_apps {
+        return vec![];
     }
+    let (mut apps, mut games, mut rest) = (vec![], vec![], vec![]);
+    for a in &st.apps {
+        if a.extra || s.hidden.contains(&a.id) {
+            rest.push(a);
+        } else if a.id.starts_with("steam:") {
+            games.push(a);
+        } else {
+            apps.push(a);
+        }
+    }
+    if !s.everything {
+        rest.clear();
+    }
+    [(tr("All apps"), apps), (tr("Games"), games), (tr("Hidden and extras"), rest)].into_iter().filter(|s| !s.1.is_empty()).collect()
+}
+fn listed_height(st: &State) -> f32 {
+    listed(st).iter().map(|s| 34.0 + s.1.len().div_ceil(COLS) as f32 * TILE).sum()
 }
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
@@ -47,7 +62,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
-    let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
+    let apps = listed_height(st).min(34.0 + 2.4 * TILE);
     let list = pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
     (596.0, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
 }
@@ -74,9 +89,7 @@ pub fn draw(ui: &mut Ui) {
     if searching(st) {
         return results(ui, a, foot);
     }
-    let list = pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
-        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
+    let list = pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 } + listed_height(st);
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
@@ -137,12 +150,12 @@ pub fn body(ui: &mut Ui) {
         }
     }
     // The list takes a moment after the start.
-    if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    }
-    for row in listed(st).chunks(COLS) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id);
+    for (title, apps) in listed(st) {
+        ui.text(title, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        for row in apps.chunks(COLS) {
+            for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+                tile(ui, r, &app.id);
+            }
         }
     }
 }

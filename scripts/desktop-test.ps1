@@ -101,7 +101,7 @@ function Changed($a, $b) {
   $n / $all
 }
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
-function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch)" } | Select-Object -First 1 }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|apps)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
@@ -195,6 +195,44 @@ if ($m) {
   Say ("      processor at rest {0:n2} % of one core" -f (($p.TotalProcessorTime.TotalMilliseconds - $a) / 200))
 }
 
+Say "What Start lists"
+$menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
+$shell = New-Object -ComObject WScript.Shell
+$made = @{ "Skewprobe" = "$env:SystemRoot\System32\charmap.exe"; "Uninstall Skewprobe" = "$env:SystemRoot\System32\cleanmgr.exe"; "Skewprobe lost" = "$env:SystemDrive\nowhere\lost.exe" }
+foreach ($name in $made.Keys) { $l = $shell.CreateShortcut("$menu\$name.lnk"); $l.TargetPath = $made[$name]; $l.Save() }
+$list = @()
+foreach ($i in 1..10) {
+  Start-Sleep 2
+  Run @("--apps", "`"$Out\apps.txt`"")
+  $list = @(Get-Content "$Out\apps.txt" -Encoding utf8 -ErrorAction SilentlyContinue | ForEach-Object { $k, $icon, $name, $id, $target = $_ -split "`t"; [pscustomobject]@{ Kind = $k; Icon = $icon; Name = $name; Id = $id; Target = $target } })
+  if (@($list | Where-Object Name -match "Skewprobe").Count -eq 3) { break }
+}
+$list | ForEach-Object { Say "      $($_.Kind), $($_.Icon): $($_.Name)   [$($_.Id)]" }
+$kind = { param($n) ($list | Where-Object Name -eq $n | Select-Object -First 1).Kind }
+Check "apps are listed" (@($list | Where-Object Kind -eq "app").Count -gt 3)
+Check "a new program is one of them" ((& $kind "Skewprobe") -eq "app")
+Check "its uninstaller is not" ((& $kind "Uninstall Skewprobe") -eq "extra")
+Check "a shortcut to nowhere is not" ((& $kind "Skewprobe lost") -eq "extra")
+Check "each has a name" (@($list | Where-Object { -not "$($_.Name)".Trim() }).Count -eq 0)
+$bare = @($list | Where-Object { $_.Kind -eq "app" -and $_.Icon -ne "icon" })
+Check "each app has an icon ($($bare.Name -join ', '))" ($bare.Count -eq 0)
+$made.Keys | ForEach-Object { Remove-Item "$menu\$_.lnk" -Force }
+
+Say "Its own task manager"
+$tasks = { Copies | Where-Object { $_.CommandLine -match "--tasks" } | Select-Object -First 1 }
+$t = [Diagnostics.Stopwatch]::StartNew()
+[Windows.Forms.SendKeys]::SendWait("^+{ESC}")
+while (-not ((& $tasks) -and [Desk]::Windows((& $tasks).ProcessId)) -and $t.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
+Check "Ctrl+Shift+Esc opens it" ($null -ne (& $tasks) -and [Desk]::Windows((& $tasks).ProcessId) -gt 0)
+Say "      after $($t.ElapsedMilliseconds) ms, with the time it takes to look"
+Start-Sleep 3
+Check "the one of Windows stays away" ($null -eq (Get-Process Taskmgr -ErrorAction SilentlyContinue))
+Say "      in front: $([Desk]::Front())"
+Shot "8-tasks"
+[Windows.Forms.SendKeys]::SendWait("^+{ESC}")
+Start-Sleep 2
+Check "a second press brings no second one" (@(Copies | Where-Object { $_.CommandLine -match "--tasks" }).Count -eq 1)
+Check "Skew is still there" ($null -ne (Main))
 Clean
 Say "How fast it is and what it costs"
 $p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
@@ -227,6 +265,20 @@ if (Test-Path $gallery) {
   Start-Sleep 2
   foreach ($k in 1..3) { [Windows.Forms.SendKeys]::SendWait("{DOWN 5}"); Start-Sleep -Milliseconds 300 }
   Shot "7-window"
+  # As a screen reader does it: find the button by its name and press it.
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $p.Refresh()
+    $w = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+    $named = { param($t) $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $t)) }
+    $press = { param($t) (& $named $t).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
+    Check "a screen reader finds the rows" ($null -ne (& $named "Row 18"))
+    & $press "Reset"
+    Shot "7-window-asks"
+    Check "it can answer the sheet, and only that" (($null -ne (& $named "Keep")) -and ($null -eq (& $named "Row 18")))
+    & $press "Keep"
+    Check "the sheet goes" (($null -eq (& $named "Keep")) -and ($null -ne (& $named "Row 18")))
+  } catch { Check "a screen reader can use the window: $_" $false }
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh()
   Say ("      private memory {0} MB, at rest {1:n2} % of one core" -f [int]($p.PrivateMemorySize64 / 1MB), (($p.TotalProcessorTime.TotalMilliseconds - $a) / 100))
   $null = $p.CloseMainWindow()

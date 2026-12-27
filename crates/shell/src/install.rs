@@ -132,6 +132,8 @@ pub fn uninstall(how: &[String]) -> Done {
     }
     let to = home().join("skew.exe");
     call(Call::Quit);
+    // They are the same file, which could not go while they run.
+    skew_window::close_all();
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
     if claude_undo().is_ok() {

@@ -13,4 +13,5 @@ skew-motion.workspace = true
 skew-compose.workspace = true
 skew-platform.workspace = true
 windows.workspace = true
+windows-core.workspace = true
 windows-numerics.workspace = true
