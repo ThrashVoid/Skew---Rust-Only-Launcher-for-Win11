@@ -5,6 +5,7 @@ use skew_core::date::{self, Date};
 use skew_core::feeds::{self, Town, Weather};
 use skew_core::i18n::tr;
 use skew_core::ics::{self, Event};
+use skew_core::profile::{self, View};
 use skew_core::removal::Remove;
 use skew_core::stash::{is_shot, Picture, StashKind};
 use skew_core::usage::{self, Plan};
@@ -66,8 +67,10 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
-    /// The new picture of the profile, or none if the file could not be read.
-    ChosenPicture(Option<String>),
+    /// A picture whose part is to be chosen, with its file and the part to begin with.
+    Whole(Option<(String, Pixels, View)>),
+    /// The part is cut: its file, the file of the whole, and which part it is.
+    ChosenPicture(Option<(String, String, View)>),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -234,23 +237,48 @@ pub fn apps(link: &Link) {
     thread("apps", move || {
         // Quick to read, so the bar does not wait for the list of apps to have its pins.
         link.send(Msg::Pins(os::apps::taskbar_pins()));
-        let mut v = os::apps::installed();
-        for g in os::apps::steam() {
-            // Keep the Start shortcut and let the manifest supply the game folder.
-            if let Some(a) = v.iter_mut().find(|a| skew_core::tasks::same_steam_game(&a.id, &a.name, &g.id, &g.name)) {
-                if a.id == g.id && a.place.is_empty() {
-                    a.place = g.place;
-                }
-            } else {
-                v.push(g);
-            }
-        }
-        v.sort_by_key(|a| a.name.chars().flat_map(|c| skew_core::search::fold(c).to_lowercase()).collect::<String>());
+        let v = all_apps();
         // A newer scan has started in the meantime.
         if APPS.load(SeqCst) == turn {
             link.send(Msg::Apps(v));
         }
     });
+}
+fn all_apps() -> Vec<os::apps::App> {
+    let mut v = os::apps::installed();
+    for g in os::apps::steam() {
+        // Keep the Start shortcut and let the manifest supply the game folder.
+        if let Some(a) = v.iter_mut().find(|a| skew_core::tasks::same_steam_game(&a.id, &a.name, &g.id, &g.name)) {
+            if a.id == g.id && a.place.is_empty() {
+                a.place = g.place;
+            }
+        } else {
+            v.push(g);
+        }
+    }
+    v.sort_by_cached_key(|a| skew_core::clutter::key(&a.name));
+    v
+}
+/// Write down what Start knows, for when an app is missing or has no icon.
+pub fn list_apps(file: Option<String>) {
+    let (tx, rx) = channel();
+    thread("apps", move || {
+        let line = |a: os::apps::App| {
+            let icon = if crate::icons::load(&a.id, None).is_some() { "icon" } else { "no icon" };
+            format!("{}\t{icon}\t{}\t{}\t{}\r\n", if a.extra { "extra" } else { "app" }, a.name, a.id, a.target)
+        };
+        let _ = tx.send(all_apps().into_iter().map(line).collect::<String>());
+    });
+    let list = rx.recv().unwrap_or_default();
+    match file {
+        Some(f) => {
+            if let Err(e) = std::fs::write(&f, list) {
+                eprintln!("{f}: {e}");
+                std::process::exit(1);
+            }
+        }
+        None => print!("{list}"),
+    }
 }
 /// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
 /// work, so what counts is the list of Windows. After ten minutes nobody waits any more.
@@ -530,19 +558,40 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
     });
 }
 
-/// Let the user choose a picture for the profile. It is cut to a square and copied, so the original may go.
+/// Let the user choose a picture for the profile. It is copied, so the original may go.
 pub fn choose_picture(link: &Link, home: std::path::PathBuf) {
     let link = link.clone();
     thread("picture", move || {
         let Some(p) = crate::pick::file() else { return };
-        let name = skew_core::profile::picture_name(skew_platform::util::now());
-        let done = os::image::upright(&p, 4 * skew_core::profile::PICTURE).and_then(|p| {
-            let p = p.square();
-            let side = p.w.min(skew_core::profile::PICTURE);
+        let name = profile::whole_name(skew_platform::util::now());
+        let whole = os::image::upright(&p, WHOLE).and_then(|p| {
             let _ = std::fs::create_dir_all(&home);
-            os::image::save_png(&home.join(&name), &p.shrink(side, side))
+            os::image::save_png(&home.join(&name), &p).map(|()| p)
         });
-        link.send(Msg::ChosenPicture(done.is_ok().then_some(name)));
+        link.send(Msg::Whole(whole.ok().map(|p| (name, p, View::default()))));
+    });
+}
+/// The longer side of the whole picture: enough to come as close as `View` allows.
+const WHOLE: u32 = View::MOST as u32 * profile::PICTURE;
+/// Read the picture of the profile again, to choose another part.
+pub fn open_picture(link: &Link, home: std::path::PathBuf, name: String, view: View) {
+    let link = link.clone();
+    thread("picture", move || {
+        let p = os::image::load(&home.join(&name).to_string_lossy(), WHOLE);
+        link.send(Msg::Whole(p.ok().map(|p| (name, p, view))));
+    });
+}
+/// Cut the part out that was chosen.
+pub fn cut_picture(link: &Link, home: std::path::PathBuf, whole: String, view: View) {
+    let link = link.clone();
+    thread("picture", move || {
+        let name = profile::picture_name(skew_platform::util::now());
+        let done = os::image::load(&home.join(&whole).to_string_lossy(), WHOLE).and_then(|p| {
+            let (x, y, s) = view.part(p.w, p.h);
+            let side = s.min(profile::PICTURE);
+            os::image::save_png(&home.join(&name), &p.cut(x, y, s).shrink(side, side))
+        });
+        link.send(Msg::ChosenPicture(done.is_ok().then_some((name, whole, view))));
     });
 }
 

@@ -133,18 +133,19 @@ pub struct Shortcut {
 /// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
 /// from its window, or a name that only the shortcut on the taskbar uses. If the program is in no list of apps, it
 /// goes by its path, and if there is more to it than the program, by the shortcut. A pin that nobody recognises
-/// stays as it is.
+/// stays as it is, and one without a name goes: there is nothing to show or to start.
 pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for p in pins {
-        let known = apps.iter().any(|a| a.0 == p);
-        let shortcut = shortcuts.iter().find(|s| s.id == *p);
+    for p in pins.iter().filter(|p| !p.is_empty()) {
+        // Windows does not care about capitals here, and writes them now this way and now that.
+        let known = apps.iter().find(|a| a.0.eq_ignore_ascii_case(p));
+        let shortcut = shortcuts.iter().find(|s| s.id.eq_ignore_ascii_case(p));
         let exe = if p.contains(":\\") { p } else { shortcut.map_or("", |s| &s.program) };
-        let app = if known { None } else { match_app("", exe, apps) };
+        let app = known.or_else(|| match_app("", exe, apps).map(|i| &apps[i]));
         let id = match app {
-            Some(i) => apps[i].0,
-            None if known || apps.is_empty() => p,
-            None if exe.is_empty() => shortcut.map_or(p, |s| &s.file),
+            Some(a) => a.0,
+            None if apps.is_empty() => p,
+            None if exe.is_empty() => shortcut.map(|s| &s.file).filter(|f| !f.is_empty()).unwrap_or(p),
             None => exe,
         };
         let id = id.to_string();
@@ -153,6 +154,20 @@ pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> V
         }
     }
     out
+}
+
+/// Whether a pin can be started: it is in the list of apps, a file, or a game. Others are left out where pins are
+/// shown, but stay in the settings, because an app that is being updated is gone for a moment.
+/// `apps` is empty until the list has been read.
+pub fn startable(pin: &str, mut apps: impl Iterator<Item = impl AsRef<str>>) -> bool {
+    if pin.is_empty() {
+        return false;
+    }
+    if pin.contains(":\\") || pin.starts_with("steam:") {
+        return true;
+    }
+    let Some(first) = apps.next() else { return true };
+    first.as_ref() == pin || apps.any(|a| a.as_ref() == pin)
 }
 
 /// A window that names itself like a shortcut on the taskbar belongs to that one: it is how the profiles of a browser
@@ -245,6 +260,15 @@ mod tests {
         assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe", r"D:\only.exe"]));
         assert_eq!(mend(&good, &shortcuts, &apps), good);
         assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before the apps are known");
+    }
+    #[test]
+    fn a_pin_without_name_or_file_is_no_question_mark() {
+        let apps = [("Brave", r"C:\B\brave.exe"), ("Claude_x!App", "")];
+        let shortcuts = [Shortcut { id: "Gone_x!App".into(), ..Default::default() }];
+        assert_eq!(mend(&s(&["", "Gone_x!App", "brave", "CLAUDE_x!App"]), &shortcuts, &apps), s(&["Gone_x!App", "Brave", "Claude_x!App"]));
+        let can = |p: &str| startable(p, apps.iter().map(|a| a.0));
+        assert!(!can("") && !can("Gone_x!App") && can("Brave") && can(r"C:\Pins\1.lnk") && can("steam://rungameid/10"));
+        assert!(startable("Gone_x!App", [""; 0].iter()), "before the apps are known");
     }
     #[test]
     fn profiles_of_a_browser_stay_apart() {
