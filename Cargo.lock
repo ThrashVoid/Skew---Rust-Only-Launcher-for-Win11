@@ -136,6 +136,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-cut"
+version = "0.1.0"
+
+[[package]]
 name = "skew-motion"
 version = "0.1.0"
 

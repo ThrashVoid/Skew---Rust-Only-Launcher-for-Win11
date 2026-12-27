@@ -1,0 +1,8 @@
+[package]
+name = "skew-cut"
+description = "Cuts and joins MP4 and MOV without touching a single picture; no Windows in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
