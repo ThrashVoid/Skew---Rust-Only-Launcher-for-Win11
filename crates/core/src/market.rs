@@ -176,9 +176,20 @@ pub enum Status {
 /// `installed`: names and versions in the list of Windows.
 pub fn status(a: &App, pin: Option<&Pin>, installed: &[(String, String)]) -> Status {
     let name = plain(a.entry());
-    match (installed.iter().find(|i| plain(&i.0) == name), pin) {
+    judge(installed.iter().find(|i| plain(&i.0) == name).map(|i| i.1.as_str()), pin)
+}
+/// The same for all of them, without going through the whole list for each.
+pub fn statuses(pins: &Pins, installed: &[(String, String)]) -> BTreeMap<&'static str, Status> {
+    let mut there = BTreeMap::new();
+    for (name, version) in installed {
+        there.entry(plain(name)).or_insert(version.as_str());
+    }
+    apps().iter().map(|a| (a.id.as_str(), judge(there.get(&plain(a.entry())).copied(), pins.apps.get(&a.id)))).collect()
+}
+fn judge(version: Option<&str>, pin: Option<&Pin>) -> Status {
+    match (version, pin) {
         // Some installers do not say which version they are. Then nothing can be said about a newer one either.
-        (Some((_, v)), Some(p)) if !numbers(v).is_empty() && newer(&p.version, v) => Status::Old(v.clone()),
+        (Some(v), Some(p)) if !numbers(v).is_empty() && newer(&p.version, v) => Status::Old(v.into()),
         (Some(_), _) => Status::Installed,
         (None, Some(_)) => Status::Ready,
         (None, None) => Status::Missing,
@@ -328,6 +339,10 @@ mod tests {
         assert_eq!(status(a, Some(&p), &there("0.23.0")), Status::Old("0.23.0".into()));
         assert_eq!(status(a, Some(&p), &there("")), Status::Installed);
         assert_eq!(status(a, None, &there("0.23.0")), Status::Installed);
+        let list = [there("0.23.0"), vec![("Zed".into(), "9999".into())]].concat();
+        let (pins, all) = (Pins::own(apps()), statuses(&Pins::own(apps()), &list));
+        assert_eq!(all.len(), apps().len());
+        assert!(apps().iter().all(|a| all[a.id.as_str()] == status(a, pins.apps.get(&a.id), &list)));
     }
     #[test]
     fn looking_for_one() {

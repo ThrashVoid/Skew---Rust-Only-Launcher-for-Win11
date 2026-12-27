@@ -36,7 +36,9 @@ pub enum News {
 #[derive(Default)]
 pub struct Market {
     pub pins: Pins,
-    pub installed: Vec<(String, String)>,
+    installed: Vec<(String, String)>,
+    /// What follows from these two. The store asks for it with every repaint.
+    status: BTreeMap<&'static str, Status>,
     pub group: Option<Group>,
     /// The one that is looked at more closely.
     pub open: Option<&'static str>,
@@ -49,7 +51,10 @@ pub struct Market {
 }
 impl Market {
     pub fn status(&self, a: &Offer) -> Status {
-        market::status(a, self.pins.apps.get(&a.id), &self.installed)
+        self.status.get(a.id.as_str()).cloned().unwrap_or(Status::Missing)
+    }
+    fn compare(&mut self) {
+        self.status = market::statuses(&self.pins, &self.installed);
     }
     pub fn shown(&self, st: &State) -> Vec<&'static Offer> {
         market::find(st.draft(Field::Market), self.group)
@@ -61,12 +66,14 @@ impl Market {
     pub fn ready(&mut self) {
         if self.pins.made == 0 {
             self.pins = Pins::own(market::apps());
+            self.compare();
         }
     }
     /// For pictures of the interface.
     pub fn pretend(&mut self, busy: bool) {
         self.ready();
         self.installed = vec![("Zed".into(), "9999".into()), ("Alacritty".into(), "0.1".into())];
+        self.compare();
         if busy {
             self.steps = BTreeMap::from([("vectorcraft", Step::Fetching(0.46)), ("filmcraft", Step::Installing), ("effectcraft", Step::Failed(tr("What arrived is not what was published").into()))]);
         }
@@ -161,8 +168,10 @@ impl App {
         let m = &mut self.st.market;
         m.ready();
         if !m.busy() {
-            // Left behind if Skew ended while an installer was open.
-            let _ = std::fs::remove_dir_all(folder());
+            if m.asked.is_none() {
+                // Left behind if Skew ended while an installer was open.
+                let _ = std::fs::remove_dir_all(folder());
+            }
             m.steps.clear();
         }
         let ask = m.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(3600));
@@ -217,8 +226,12 @@ impl App {
                     m.asked = None;
                 }
                 m.pins = std::mem::take(&mut m.pins).or(p);
+                m.compare();
             }
-            News::Installed(v) => m.installed = v,
+            News::Installed(v) => {
+                m.installed = v;
+                m.compare();
+            }
             News::Step(id, s) => {
                 let failed = if let Step::Failed(e) = &s { Some(e.clone()) } else { None };
                 m.steps.insert(id, s);
@@ -229,6 +242,7 @@ impl App {
             News::Ended(id, v) => {
                 m.steps.remove(id);
                 m.installed = v;
+                m.compare();
                 // Somebody who closed the installer needs no message about it.
                 if market::apps().iter().any(|a| a.id == id && m.status(a) == Status::Installed) {
                     self.say(&tr("{} is installed").replace("{}", name(id)), tr("You find it in Start"));
