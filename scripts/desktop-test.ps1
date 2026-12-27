@@ -227,6 +227,9 @@ if (Test-Path $gallery) {
   Start-Sleep 2
   foreach ($k in 1..3) { [Windows.Forms.SendKeys]::SendWait("{DOWN 5}"); Start-Sleep -Milliseconds 300 }
   Shot "7-window"
+  [Windows.Forms.SendKeys]::SendWait("{DELETE}"); Start-Sleep -Milliseconds 500
+  Shot "7-window-asks"
+  [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep -Milliseconds 300
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh()
   Say ("      private memory {0} MB, at rest {1:n2} % of one core" -f [int]($p.PrivateMemorySize64 / 1MB), (($p.TotalProcessorTime.TotalMilliseconds - $a) / 100))
   $null = $p.CloseMainWindow()

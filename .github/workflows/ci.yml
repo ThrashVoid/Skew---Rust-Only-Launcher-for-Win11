@@ -58,6 +58,7 @@ jobs:
             foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
           }
           foreach ($t in "dark","light") { .\target\fast\examples\gallery.exe "views\gallery-$t.png" $t 2>&1 | Write-Host }
+          .\target\fast\examples\gallery.exe "views\gallery-asks.png" dark ask 2>&1 | Write-Host
           exit 0
       - uses: actions/upload-artifact@v4
         with:

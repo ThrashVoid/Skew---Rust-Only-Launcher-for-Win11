@@ -235,6 +235,11 @@ struct List<A> {
     now: Option<(usize, usize)>,
     y: Animated,
 }
+struct Sheet<A> {
+    plane: Plane<A>,
+    veil: SpriteVisual,
+    r: Rect,
+}
 struct Menu<A> {
     plane: Plane<A>,
     items: Vec<Item<A>>,
@@ -245,6 +250,7 @@ struct Menu<A> {
 enum On {
     Base,
     List(Id),
+    Sheet,
     Menu,
 }
 struct Press<A> {
@@ -269,6 +275,7 @@ struct Host<A: App> {
     base: Plane<A::Act>,
     caret: SpriteVisual,
     lists: HashMap<Id, List<A::Act>>,
+    sheet: Option<Sheet<A::Act>>,
     menu: Option<Menu<A::Act>>,
     fields: HashMap<Id, TextBox>,
     field: Option<Id>,
@@ -387,6 +394,7 @@ impl<A: App> Host<A> {
             self.base.holder.Children()?.Remove(&l.plane.holder)?;
         }
         self.base.glow.color(&self.gfx, self.c.glow)?;
+        self.drop_sheet();
         self.shut_menu();
         self.paint.push(Paint::All);
         Ok(())
@@ -423,6 +431,7 @@ impl<A: App> Host<A> {
             self.base.layer.paint(w, h, k, |p| app.draw(&mut Ui { p, c, active, most, fields, field, out: &mut out }))?;
             self.base.out = out;
             self.arrange()?;
+            self.paint_sheet()?;
             self.place_caret()?;
             let title = self.app.title();
             if title != self.title {
@@ -462,7 +471,8 @@ impl<A: App> Host<A> {
                 let plane = Plane::new(&self.gfx, &self.c)?;
                 let bar = Frame::new(&self.gfx, (8000.0, 8000.0), 0.0, self.c.faint)?;
                 plane.holder.Children()?.InsertAtTop(&bar.visual)?;
-                self.base.holder.Children()?.InsertAtTop(&plane.holder)?;
+                // Under a sheet or a menu that is open.
+                self.base.holder.Children()?.InsertAbove(&plane.holder, &self.base.moving)?;
                 self.lists.insert(id, List { plane, bar, area, row, rows, now: None, y: Animated::new(0.0) });
             }
             let l = self.lists.get_mut(id).unwrap();
@@ -533,8 +543,57 @@ impl<A: App> Host<A> {
             self.paint.push(Paint::All);
         }
     }
+    fn paint_sheet(&mut self) -> Result<()> {
+        let Some((w, h)) = self.app.sheet() else {
+            self.drop_sheet();
+            return Ok(());
+        };
+        let k = self.scale;
+        let (w, h) = (w.min(self.size.0 - 24.0), h.min(self.size.1 - 24.0));
+        let r = rect(((self.size.0 - w) / 2.0).round(), ((self.size.1 - h) * 0.4).round(), w, h);
+        let fresh = self.sheet.is_none();
+        if fresh {
+            let plane = Plane::new(&self.gfx, &self.c)?;
+            let veil = self.gfx.compositor.CreateSpriteVisual()?;
+            veil.SetBrush(&self.brush(Color::BLACK.alpha(if self.c.dark { 0.45 } else { 0.25 }))?)?;
+            let kids = self.base.holder.Children()?;
+            kids.InsertAtTop(&veil)?;
+            kids.InsertAtTop(&plane.holder)?;
+            self.shut_menu();
+            self.sheet = Some(Sheet { plane, veil, r });
+            self.hover = None;
+        }
+        let Some(s) = &mut self.sheet else { return Ok(()) };
+        s.r = r;
+        s.veil.SetSize(Vector2 { X: (self.size.0 * k).ceil(), Y: (self.size.1 * k).ceil() })?;
+        s.plane.place(px(r, k))?;
+        let mut out = Out::default();
+        let (app, c, active, fields, field) = (&self.app, self.c, self.active, &self.fields, self.field);
+        s.plane.layer.paint(w, h, k, |p| draw_sheet(app, &mut Ui { p, c, active, most: false, fields, field, out: &mut out }))?;
+        s.plane.out = out;
+        if fresh {
+            let t = self.motion.content_out();
+            fade(&s.veil, Some(0.0), 1.0, t, Duration::ZERO)?;
+            fade(&s.plane.holder, Some(0.0), 1.0, t, Duration::ZERO)?;
+        }
+        Ok(())
+    }
+    fn drop_sheet(&mut self) {
+        if let Some(s) = self.sheet.take() {
+            if let Ok(kids) = self.base.holder.Children() {
+                let _ = kids.Remove(&s.veil);
+                let _ = kids.Remove(&s.plane.holder);
+            }
+            self.hover = None;
+        }
+    }
+    /// Where the fields are: on the sheet while there is one. With the place of that surface in the window.
+    fn front(&self) -> (&Out<A::Act>, f32, f32) {
+        self.sheet.as_ref().map_or((&self.base.out, 0.0, 0.0), |s| (&s.plane.out, s.r.x, s.r.y))
+    }
     fn place_caret(&mut self) -> Result<()> {
-        let at = self.base.out.caret.filter(|_| self.active);
+        let (front, dx, dy) = self.front();
+        let at = front.caret.filter(|_| self.active).map(|r| rect(r.x + dx, r.y + dy, r.w, r.h));
         self.caret.SetIsVisible(at.is_some())?;
         if let Some(r) = at {
             let r = px(r, self.scale);
@@ -659,6 +718,14 @@ impl<A: App> Host<A> {
         if let Some(m) = &self.menu {
             return m.r.contains(p.0, p.1).then(|| find(&m.plane.out, p.0 - m.r.x, p.1 - m.r.y)).flatten().map(|s| (On::Menu, s));
         }
+        let base = find(&self.base.out, p.0, p.1).map(|s| (On::Base, s));
+        if let Some(s) = &self.sheet {
+            if s.r.contains(p.0, p.1) {
+                return find(&s.plane.out, p.0 - s.r.x, p.1 - s.r.y).map(|s| (On::Sheet, s));
+            }
+            // The window itself can still be closed and moved out of the way.
+            return base.filter(|b| matches!(b.1.act, Hit::Least | Hit::Most | Hit::Close));
+        }
         for (id, l) in &self.lists {
             if l.area.contains(p.0, p.1) {
                 let top = l.now.map_or(0.0, |n| n.0 as f32 * l.row);
@@ -667,12 +734,13 @@ impl<A: App> Host<A> {
                 }
             }
         }
-        find(&self.base.out, p.0, p.1).map(|s| (On::Base, s))
+        base
     }
     fn plane(&self, on: On) -> Option<&Plane<A::Act>> {
         match on {
             On::Base => Some(&self.base),
             On::List(id) => self.lists.get(id).map(|l| &l.plane),
+            On::Sheet => self.sheet.as_ref().map(|s| &s.plane),
             On::Menu => self.menu.as_ref().map(|m| &m.plane),
         }
     }
@@ -720,8 +788,11 @@ impl<A: App> Host<A> {
             self.point(Some(p));
             return;
         }
+        if hit.is_none() && self.sheet.as_ref().is_some_and(|s| !s.r.contains(p.0, p.1)) {
+            return self.call(|a, cx| a.leave_sheet(cx));
+        }
         // The bar of a list is easier to catch than it looks.
-        let bar = self.lists.iter().find_map(|(id, l)| {
+        let bar = self.lists.iter().filter(|_| self.sheet.is_none()).find_map(|(id, l)| {
             let near = rect(l.area.right() - 14.0, l.area.y, 14.0, l.area.h).contains(p.0, p.1);
             let b = l.bar.at().filter(|_| near)?.scale(1.0 / self.scale);
             let y = p.1 - l.area.y;
@@ -750,7 +821,9 @@ impl<A: App> Host<A> {
     }
     /// Put the caret of a field at `x`.
     fn place(&mut self, id: Id, x: f32, select: bool) {
-        let Some((_, r, size)) = self.base.out.edits.iter().find(|e| e.0 == id).copied() else { return };
+        let (front, dx, _) = self.front();
+        let Some((_, r, size)) = front.edits.iter().find(|e| e.0 == id).copied() else { return };
+        let x = x - dx;
         let t = self.fields.entry(id).or_default();
         t.place(self.gfx.shared.char_at(&t.text, size, 400, x - r.x), select);
     }
@@ -818,6 +891,9 @@ impl<A: App> Host<A> {
     }
     fn wheel(&mut self, by: f32, p: (f32, f32)) {
         self.shut_menu();
+        if self.sheet.is_some() {
+            return;
+        }
         if let Some((id, y)) = self.lists.iter().find(|l| l.1.area.contains(p.0, p.1)).map(|(id, l)| (*id, l.y.target())) {
             self.scroll_to(id, y - by * NOTCH, false);
         }
@@ -834,6 +910,9 @@ impl<A: App> Host<A> {
             if self.edit(id, k) {
                 return;
             }
+        }
+        if self.sheet.is_some() && k.code == VK_ESCAPE.0 {
+            return self.call(|a, cx| a.leave_sheet(cx));
         }
         let mut used = false;
         self.call(|a, cx| {
@@ -968,6 +1047,12 @@ impl<A: App> Host<A> {
     }
 }
 
+fn draw_sheet<A: App>(app: &A, ui: &mut Ui<A::Act>) {
+    let r = ui.area();
+    ui.p.fill(r, 16.0, ui.c.solid);
+    ui.p.stroke(r, 16.0, 1.0, ui.c.line);
+    app.draw_sheet(r, ui);
+}
 fn mods() -> Mods {
     let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
     Mods { ctrl: held(VK_CONTROL), shift: held(VK_SHIFT), alt: held(VK_MENU) }
@@ -1243,6 +1328,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             base,
             caret,
             lists: HashMap::new(),
+            sheet: None,
             menu: None,
             fields: HashMap::new(),
             field: None,
@@ -1321,6 +1407,12 @@ pub fn snapshot<A: App>(app: &A, size: (f32, f32), scale: f32, dark: bool, scrol
                 }
             });
             p.unclip();
+        }
+        if let Some((w, h)) = app.sheet() {
+            p.fill(whole, 0.0, Color::BLACK.alpha(if dark { 0.45 } else { 0.25 }));
+            p.inner(rect(((whole.w - w) / 2.0).round(), ((whole.h - h) * 0.4).round(), w, h), |p| {
+                draw_sheet(app, &mut Ui { p, c, active: true, most: false, fields: &fields, field: None, out: &mut Out::default() });
+            });
         }
     })?;
     Ok(Pixels { w, h, bgra })
