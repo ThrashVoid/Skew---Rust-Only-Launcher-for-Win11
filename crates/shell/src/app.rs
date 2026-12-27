@@ -41,6 +41,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// Nobody has pressed the new keys of a shortcut.
+    Catch,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -618,6 +620,7 @@ impl App {
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
+            Tick::Catch => self.catch(None),
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
                     Some(What::Widget(i)) => Some(*i),
@@ -1422,6 +1425,9 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
+        for (to, c) in keys::CHORDS.iter().zip(self.st.cfg.shortcuts.all()) {
+            to.store(c.pack(), Relaxed);
+        }
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
         let pad = on && !self.run.hands_off && self.st.cfg.voidpad.on(self.st.touchpad);
         if pad {
@@ -1987,6 +1993,7 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.shown.tip = None;
+        self.catch(None);
         let Some(p) = self.shown.panel.take() else { return };
         if p.what == What::Switcher {
             self.clear_switch();
@@ -2387,7 +2394,7 @@ impl App {
         if was.laptop != now.laptop {
             self.laptop();
         }
-        if was.voidpad != now.voidpad {
+        if was.voidpad != now.voidpad || was.shortcuts != now.shortcuts {
             self.take_keys();
         }
         if was.weather.town != now.weather.town {

@@ -10,6 +10,7 @@ use skew_core::feeds::{Town, Weather};
 use skew_core::ics::Event;
 use skew_core::market::Group;
 use skew_core::release::{Release, Version};
+use skew_core::shortcut::Place as Goal;
 use skew_core::stash::{Sort, Stash};
 use skew_core::store::{OwnEvent, ScreenTime, Todo};
 use skew_core::tasks::Task;
@@ -269,6 +270,8 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    /// Choose new keys for this.
+    Catch(Goal),
     Autostart(bool),
     /// Our file manager.
     Files,
@@ -518,6 +521,8 @@ pub struct State {
     pub selected: usize,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
+    /// The shortcut that waits for its new keys.
+    pub catching: Option<Goal>,
     pub switch: Vec<isize>,
     pub monitor: isize,
     /// The main one of the screens with a bar.
@@ -607,6 +612,7 @@ impl State {
             selected: 0,
             screen_day: 0,
             wifi_ask: None,
+            catching: None,
             switch: vec![],
             monitor: 0,
             main: 0,

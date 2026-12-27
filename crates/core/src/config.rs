@@ -1,6 +1,7 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::{Color, Palette};
 use crate::feeds::Town;
+use crate::shortcut::Shortcuts;
 use serde::{Deserialize, Serialize};
 pub use skew_shapes::pixel::Skin;
 use std::collections::BTreeMap;
@@ -165,6 +166,7 @@ pub struct Config {
     pub ai: Ai,
     pub laptop: Laptop,
     pub voidpad: VoidPad,
+    pub shortcuts: Shortcuts,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -586,6 +588,7 @@ impl Config {
             ai: section(&t, "ai"),
             laptop: section(&t, "laptop"),
             voidpad: section(&t, "voidpad"),
+            shortcuts: section(&t, "shortcuts"),
         };
         if !t.contains_key("voidpad") {
             c.voidpad.take_from_laptop(t.get("laptop"));
@@ -622,6 +625,7 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        self.shortcuts.repair();
         self.voidpad.sensitivity = self.voidpad.sensitivity.clamp(VoidPad::LEAST, VoidPad::MOST);
     }
     pub fn load(path: &Path) -> Config {
