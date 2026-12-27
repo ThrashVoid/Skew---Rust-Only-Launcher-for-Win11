@@ -28,6 +28,13 @@ public static class Desk {
     }, IntPtr.Zero);
     return v.ToArray();
   }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public static string Front() {
+    var h = GetForegroundWindow(); var c = new StringBuilder(128); var t = new StringBuilder(128);
+    GetClassName(h, c, 128); GetWindowText(h, t, 128);
+    return c + " \"" + t + "\"";
+  }
   public static int Windows(uint of) {
     int n = 0;
     EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == of && IsWindowVisible(h)) n++; return true; }, IntPtr.Zero);
@@ -68,6 +75,20 @@ function Shot($name) {
     $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
   } catch { Say "no picture of ${name}: $_" }
 }
+# How much of the strip where our bar stands, over the taskbar, looks different in two pictures. From 0 to 1.
+function Changed($a, $b) {
+  if (-not ((Test-Path "$Out\$a.png") -and (Test-Path "$Out\$b.png"))) { return 0 }
+  $p = New-Object Drawing.Bitmap "$Out\$a.png"; $q = New-Object Drawing.Bitmap "$Out\$b.png"
+  $n = 0; $all = 0
+  for ($y = $p.Height - 48; $y -lt $p.Height - 12; $y += 4) {
+    for ($x = 0; $x -lt $p.Width; $x += 4) {
+      $c = $p.GetPixel($x, $y); $d = $q.GetPixel($x, $y); $all++
+      if ([Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B) -gt 24) { $n++ }
+    }
+  }
+  $p.Dispose(); $q.Dispose()
+  $n / $all
+}
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
 function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
@@ -95,6 +116,21 @@ if ((Taskbar) -eq "none") {
   Start-Process explorer.exe
   Start-Sleep 10
 }
+# A new machine may still ask its first questions, on a page that covers everything. Without it gone nothing can be seen or measured.
+Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object {
+  Say "closing $($_.ProcessName)"
+  Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+}
+# Explorer may build its taskbar only once that page is gone, and sometimes needs a nudge.
+if ($null -eq (Until "seen" 30)) {
+  Say "no taskbar yet ($(Taskbar)), starting Explorer again"
+  Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep 3
+  if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+  Until "seen" 40 | Out-Null
+}
+Start-Sleep 2
+Say "in front: $([Desk]::Front())"
 Say "taskbar before: $(Taskbar)"
 Shot "0-before"
 if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing can be tested."; exit 3 }
@@ -112,6 +148,8 @@ Start-Sleep 6
 Shot "1-try"
 Check "it runs" ($null -ne (Main))
 Check "the taskbar stays" ((Taskbar) -eq "seen")
+$share = Changed "0-before" "1-try"
+Check ("the bar can be seen ({0:p0} of its strip changed)" -f $share) ($share -gt 0.05)
 Clean
 
 Say "Replacing the taskbar"

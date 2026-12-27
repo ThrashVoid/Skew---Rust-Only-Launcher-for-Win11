@@ -99,13 +99,14 @@ jobs:
           path: new/views
       - uses: actions/download-artifact@v4
         with:
-          pattern: desktop-windows-11-arm-*
-          merge-multiple: true
+          pattern: desktop-*
           path: new/desktop
       - name: Make them small and commit them
         run: |
           command -v convert || { sudo apt-get update -q && sudo apt-get install -qy imagemagick; }
           rm -rf docs/images && mkdir -p docs/images
+          for d in new/desktop/desktop-*; do for f in "$d"/*.png; do mv "$f" "new/desktop/${d##*/}-$(basename "$f")"; done; done
+          rm -f new/desktop/*-0-before.png new/desktop/*-kill-*.png new/desktop/*-5-after.png
           for f in new/*/*.png; do
             convert "$f" -background '#26242e' -flatten -quality 82 "docs/images/$(basename "$f" .png).jpg"
           done

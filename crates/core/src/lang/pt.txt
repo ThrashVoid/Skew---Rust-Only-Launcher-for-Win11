@@ -380,6 +380,7 @@ Your data = Seus dados
 Open folder = Abrir pasta
 Version = Versão
 Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft. = Software livre sob a licença GPL 3.0. Um projeto independente, sem ligação com a Microsoft.
+Based on Smooth 0.6.0 by the Smooth contributors, changed since 27 December 2026. Smooth's makers have no part in Skew. = Baseado no Smooth 0.6.0, dos colaboradores do Smooth, com alterações desde 27 de dezembro de 2026. Os autores do Smooth não participam do Skew.
 The Windows taskbar comes back at once = A barra de tarefas do Windows volta na hora
 Accent = Destaque
 As in Windows = Como no Windows
