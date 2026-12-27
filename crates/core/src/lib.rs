@@ -15,6 +15,7 @@ pub mod ics;
 pub mod laptop;
 pub mod layout;
 pub mod looks;
+pub mod lyrics;
 pub mod market;
 pub mod media;
 pub mod procs;

@@ -559,6 +559,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.toggle(tr("Look up lyrics"), tr("Sends title, artist and length of a song to LRCLIB while you look at it"), cfg.feeds.lyrics, |c| c.feeds.lyrics ^= true);
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(skew_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

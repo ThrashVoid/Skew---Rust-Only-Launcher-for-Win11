@@ -6,6 +6,7 @@ use skew_core::desktop::{Desktop, Source};
 use skew_core::feeds::{self, Town, Weather};
 use skew_core::i18n::tr;
 use skew_core::ics::{self, Event};
+use skew_core::lyrics;
 use skew_core::profile::{self, View};
 use skew_core::removal::Remove;
 use skew_core::stash::{is_shot, Picture, StashKind};
@@ -56,6 +57,7 @@ pub enum Msg {
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
+    Words(crate::state::Song, Vec<lyrics::Line>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
@@ -359,6 +361,34 @@ pub fn weather(link: &Link, t: &Town) {
     );
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+}
+/// The words of a song: from SkewPlay, which keeps them on this computer, or, if `online`, from LRCLIB.
+pub fn words(link: &Link, song: crate::state::Song, online: bool) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let mut found = skewplay(&song.0).unwrap_or_default();
+        if let Some(ask) = lyrics::Song::new(&song.0, &song.1, song.2 as f64).filter(|_| online && found.is_empty()) {
+            for url in ask.addresses() {
+                match os::web::get(&url) {
+                    Ok(json) => found = ask.read(&json),
+                    Err(e) if os::web::missing(&e) => {}
+                    // No network, or a server in trouble: do not add to it.
+                    Err(_) => break,
+                }
+                if !found.is_empty() {
+                    break;
+                }
+            }
+        }
+        link.send(Msg::Words(song, found));
+    });
+}
+fn skewplay(title: &str) -> Option<Vec<lyrics::Line>> {
+    let read = |p: PathBuf| std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() < 4 << 20).and_then(|_| std::fs::read_to_string(p).ok());
+    // Its folder still has the name it had before.
+    let now = read(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"NIGTUBE-Rust\now.json"))?;
+    let (file, shift) = lyrics::playing(&now, title)?;
+    Some(lyrics::theirs(&read(file.into())?, shift))
 }
 pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.

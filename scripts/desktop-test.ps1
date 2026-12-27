@@ -2,7 +2,7 @@
 # the Windows taskbar always comes back, and uninstalling leaves nothing behind.
 # It hides the taskbar of whoever runs it, so it is meant for a build machine.
 #   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
-# -Part runs only that part: basics, blocks, shortcuts, kill, laptop or install.
+# -Part runs only that part: basics, blocks, shortcuts, lyrics, kill, laptop or install.
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test", [string]$Part = "")
 # What Skew may take. Lower a number when Skew got better, and raise one only for a reason that is worth its price.
 # These machines paint everything on the processor, so a normal computer is faster than this.
@@ -198,9 +198,6 @@ function Measured {
   Clean
 }
 
-if ($Part -in "", "shortcuts") {
-Say "Shortcuts that can be changed"
-$settings = "$env:SKEW_HOME\profiles\main\config.toml"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $ui = [Windows.Automation.AutomationElement]
 # Something Skew shows, found by its name as a screen reader does it.
@@ -223,6 +220,10 @@ function Click($name) {
   Start-Sleep -Milliseconds 600
 }
 $win = 0x5B; $esc = 0x1B
+
+if ($Part -in "", "shortcuts") {
+Say "Shortcuts that can be changed"
+$settings = "$env:SKEW_HOME\profiles\main\config.toml"
 Add-Content $settings "[shortcuts]`ntodo = `"win+t`"`nsettings = `"win+comma`""
 Start-Process $Exe
 Check "it comes up" ($null -ne (Until "hidden" 30))
@@ -253,6 +254,42 @@ Check "Win+J opens the search" ($null -ne (Named "Search apps, files and the web
 Shot "s-search"
 [Desk]::Press($esc); Start-Sleep 1
 Clean
+}
+
+if ($Part -in "", "lyrics") {
+Say "The words of a song"
+# What SkewPlay leaves for others. Nothing is asked online here.
+$theirs = Join-Path $env:LOCALAPPDATA "NIGTUBE-Rust"
+$fresh = -not (Test-Path $theirs)
+if ($fresh) {
+  New-Item -ItemType Directory $theirs | Out-Null
+  $lines = 0..44 | ForEach-Object { @{ time = $_ * 2; text = "Line number $_" } }
+  @{ lines = @($lines) } | ConvertTo-Json -Depth 4 | Set-Content "$theirs\song.json"
+  @{ version = 1; title = "Skew test song"; lyricsOffset = 0; lyrics = "$theirs\song.json" } | ConvertTo-Json | Set-Content "$theirs\now.json"
+  # Tells Windows about a song, as every player does.
+  $player = Start-Process (Join-Path (Split-Path $Exe) "player.exe") "`"Skew test song`"", "Nobody", "90" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\skew-player.txt" -RedirectStandardError "$env:TEMP\skew-player-error.txt"
+  Start-Sleep 3
+  Check "a player plays" (-not $player.HasExited)
+  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[shortcuts]`nhome = `"win+c`""
+  Start-Process $Exe
+  Check "it comes up" ($null -ne (Until "hidden" 30))
+  Start-Sleep 4
+  [Desk]::Press($win, 0x43); Start-Sleep 1
+  Check "the home panel shows a line" ($null -ne (Named "Lyrics"))
+  Shot "l-home"
+  Click "Lyrics"
+  Check "the panel has the last line that fits" ($null -ne (Named "Line number 20" 40))
+  Shot "l-panel"
+  Click "Line number 20"
+  Shot "l-there"
+  Check "a click goes there" ($null -ne (Named "Line number 21") -and $null -eq (Named "Line number 2" 1))
+  [Desk]::Press($esc)
+  Clean
+  Get-Content "$env:TEMP\skew-player.txt", "$env:TEMP\skew-player-error.txt" | ForEach-Object { Say "      the player: $_" }
+  Stop-Process -Id $player.Id -Force -ErrorAction SilentlyContinue
+  Remove-Item $theirs -Recurse -Force
+} else { Say "      SkewPlay is on this computer, and its files are left alone" }
+Remove-Item "$env:TEMP\skew-player.txt", "$env:TEMP\skew-player-error.txt" -Force -ErrorAction SilentlyContinue
 }
 
 if ($Part -in "", "blocks") {

@@ -28,3 +28,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.
 - Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. The home panel, the to-do list, Settings and the power menu can have some too, and have none until you choose them.
 - Start can be compact: a narrow list with the pinned apps as icons above it. The switch is in Settings, under Search.
+- Synced lyrics in the home panel, and a panel of their own where a click on a line goes there. SkewPlay's are used as they are; for other players a switch under Privacy allows asking LRCLIB. It is off at first.
