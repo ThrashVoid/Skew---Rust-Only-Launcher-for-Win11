@@ -1,7 +1,7 @@
 //! The window itself: its frame, what it shows, and everything that reaches it.
 use crate::ui::{Hit, Out, Spot, Ui};
 use crate::uia::{self, Ask as Asked, Node, Role};
-use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, EASE};
+use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage, EASE};
 use skew_compose::glass::{fade, go, ui_color};
 use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
@@ -293,6 +293,9 @@ struct Host<A: App> {
     base: Plane<A::Act>,
     caret: SpriteVisual,
     lists: HashMap<Id, List<A::Act>>,
+    stages: HashMap<Id, Stage>,
+    /// The graphics card they were filled with, counted.
+    filled: u64,
     sheet: Option<Sheet<A::Act>>,
     menu: Option<Menu<A::Act>>,
     fields: HashMap<Id, TextBox>,
@@ -396,6 +399,7 @@ impl<A: App> Host<A> {
         self.call(|a, cx| ok = a.closing(cx));
         if ok {
             self.done = true;
+            self.clear_stages();
             let _ = unsafe { DestroyWindow(hwnd(self.window)) };
         }
     }
@@ -422,6 +426,7 @@ impl<A: App> Host<A> {
         for (_, l) in self.lists.drain() {
             self.base.holder.Children()?.Remove(&l.plane.holder)?;
         }
+        self.clear_stages();
         self.base.glow.color(&self.gfx, self.c.glow)?;
         self.drop_sheet();
         self.shut_menu();
@@ -460,6 +465,7 @@ impl<A: App> Host<A> {
             self.base.layer.paint(w, h, k, |p| app.draw(&mut Ui { p, c, active, most, fields, field, out: &mut out }))?;
             self.base.out = out;
             self.arrange()?;
+            self.set_stages()?;
             self.paint_sheet()?;
             self.place_caret()?;
             self.place_ring()?;
@@ -519,6 +525,47 @@ impl<A: App> Host<A> {
             self.paint_rows(id, true)?;
         }
         Ok(())
+    }
+    /// Stages that were announced, where they were announced; the others go.
+    fn set_stages(&mut self) -> Result<()> {
+        let wanted = std::mem::take(&mut self.base.out.stages);
+        let gone: Vec<Id> = self.stages.keys().filter(|id| !wanted.iter().any(|w| w.0 == **id)).copied().collect();
+        for id in gone {
+            self.drop_stage(id);
+        }
+        let now = self.gfx.generation();
+        let lost = std::mem::replace(&mut self.filled, now) != now;
+        for (id, r) in wanted {
+            let r = px(r, self.scale);
+            let (size, at) = ((r.w.round(), r.h.round()), (r.x.round(), r.y.round()));
+            let fresh = !self.stages.contains_key(id);
+            if fresh {
+                let visual = self.gfx.compositor.CreateContainerVisual()?;
+                visual.SetClip(&self.gfx.compositor.CreateInsetClip()?)?;
+                self.base.holder.Children()?.InsertAbove(&visual, &self.base.moving)?;
+                self.stages.insert(id, Stage { visual, compositor: self.gfx.compositor.clone(), size, scale: self.scale, c: self.c });
+            }
+            let s = self.stages.get_mut(id).unwrap();
+            glide(&s.visual, at.0, at.1, None)?;
+            if fresh || lost || s.size != size || s.scale != self.scale {
+                (s.size, s.scale) = (size, self.scale);
+                s.visual.SetSize(Vector2 { X: size.0, Y: size.1 })?;
+                self.app.staged(id, Some(s));
+            }
+        }
+        Ok(())
+    }
+    fn drop_stage(&mut self, id: Id) {
+        if let Some(s) = self.stages.remove(id) {
+            self.app.staged(id, None);
+            if let Ok(kids) = self.base.holder.Children() {
+                let _ = kids.Remove(&s.visual);
+            }
+        }
+    }
+    fn clear_stages(&mut self) {
+        let all: Vec<Id> = self.stages.keys().copied().collect();
+        all.into_iter().for_each(|id| self.drop_stage(id));
     }
     /// Paint the rows around where the list is going, if they are not there yet, or `again`.
     fn paint_rows(&mut self, id: Id, again: bool) -> Result<()> {
@@ -1046,6 +1093,12 @@ impl<A: App> Host<A> {
         }
         if let Some((id, y)) = self.lists.iter().find(|l| l.1.area.contains(p.0, p.1)).map(|(id, l)| (*id, l.y.target())) {
             self.scroll_to(id, y - by * NOTCH, false);
+        } else {
+            self.call(|a, cx| {
+                if !a.wheel(by, p, mods(), cx) {
+                    cx.still();
+                }
+            });
         }
         self.hover = None;
     }
@@ -1507,6 +1560,8 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             base,
             caret,
             lists: HashMap::new(),
+            stages: HashMap::new(),
+            filled: 0,
             sheet: None,
             menu: None,
             fields: HashMap::new(),
