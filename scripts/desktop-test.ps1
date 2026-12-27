@@ -198,7 +198,11 @@ if ($m) {
 Say "What Start lists"
 $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
 $shell = New-Object -ComObject WScript.Shell
-$made = @{ "Skewprobe" = "$env:SystemRoot\System32\charmap.exe"; "Uninstall Skewprobe" = "$env:SystemRoot\System32\cleanmgr.exe"; "Skewprobe lost" = "$env:SystemDrive\nowhere\lost.exe" }
+# What lies in Windows' own folders counts as a tool of Windows, so the new program lies elsewhere.
+$probe = "$env:LOCALAPPDATA\Skewprobe"
+New-Item -ItemType Directory -Force $probe | Out-Null
+Copy-Item "$env:SystemRoot\System32\charmap.exe" "$probe\skewprobe.exe" -Force
+$made = @{ "Skewprobe" = "$probe\skewprobe.exe"; "Uninstall Skewprobe" = "$env:SystemRoot\System32\cleanmgr.exe"; "Skewprobe lost" = "$env:SystemDrive\nowhere\lost.exe" }
 foreach ($name in $made.Keys) { $l = $shell.CreateShortcut("$menu\$name.lnk"); $l.TargetPath = $made[$name]; $l.Save() }
 $list = @()
 foreach ($i in 1..10) {
@@ -217,6 +221,7 @@ Check "each has a name" (@($list | Where-Object { -not "$($_.Name)".Trim() }).Co
 $bare = @($list | Where-Object { $_.Kind -eq "app" -and $_.Icon -ne "icon" })
 Check "each app has an icon ($($bare.Name -join ', '))" ($bare.Count -eq 0)
 $made.Keys | ForEach-Object { Remove-Item "$menu\$_.lnk" -Force }
+Remove-Item $probe -Recurse -Force -ErrorAction SilentlyContinue
 
 Say "Its own file manager"
 $t = [Diagnostics.Stopwatch]::StartNew()
