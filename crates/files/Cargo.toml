@@ -1,0 +1,14 @@
+[package]
+name = "skew-files"
+description = "The file manager of Skew: what it decides, and its window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+skew-platform.workspace = true

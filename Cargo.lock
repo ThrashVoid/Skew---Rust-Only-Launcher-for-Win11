@@ -136,6 +136,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-files"
+version = "0.1.0"
+dependencies = [
+ "skew-core",
+ "skew-platform",
+]
+
+[[package]]
 name = "skew-motion"
 version = "0.1.0"
 
