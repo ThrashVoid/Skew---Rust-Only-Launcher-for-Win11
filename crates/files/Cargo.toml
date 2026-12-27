@@ -9,6 +9,10 @@ license.workspace = true
 
 [dependencies]
 skew-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 skew-platform.workspace = true
+skew-window.workspace = true
+windows.workspace = true

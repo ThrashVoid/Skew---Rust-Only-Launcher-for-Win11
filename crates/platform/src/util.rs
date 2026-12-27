@@ -386,6 +386,43 @@ pub fn give_back() {
     }
 }
 
+/// Like `reg_set_text`, but whatever key has to be made for it is gone when the user signs out.
+pub fn reg_set_for_now(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
+    unsafe {
+        let mut k = HKEY::default();
+        RegCreateKeyExW(root, &HSTRING::from(path), None, None, REG_OPTION_VOLATILE, KEY_READ | KEY_WRITE, None, &mut k, None).ok()?;
+        let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
+        let r = RegSetKeyValueW(k, None, &HSTRING::from(name), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok();
+        let _ = RegCloseKey(k);
+        r
+    }
+}
+pub fn reg_exists(root: HKEY, path: &str) -> bool {
+    unsafe {
+        let mut k = HKEY::default();
+        let ok = RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok();
+        if ok {
+            let _ = RegCloseKey(k);
+        }
+        ok
+    }
+}
+/// Removes a key only if there is nothing in it.
+pub fn reg_delete_empty(root: HKEY, path: &str) {
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_err() {
+            return;
+        }
+        let (mut keys, mut values) = (1, 1);
+        let known = RegQueryInfoKeyW(k, None, None, None, Some(&mut keys), None, None, Some(&mut values), None, None, None, None).is_ok();
+        let _ = RegCloseKey(k);
+        if known && keys == 0 && values == 0 {
+            let _ = RegDeleteKeyW(root, &HSTRING::from(path));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

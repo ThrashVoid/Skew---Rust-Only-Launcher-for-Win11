@@ -3,6 +3,9 @@
 pub mod list;
 pub mod names;
 pub mod ops;
+pub mod takeover;
 pub mod trail;
 pub mod undo;
 
+#[cfg(windows)]
+pub mod disk;

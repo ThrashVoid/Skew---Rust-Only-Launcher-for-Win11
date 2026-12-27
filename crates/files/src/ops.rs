@@ -99,11 +99,22 @@ impl From<Error> for Problem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Done {
     /// New. `whole`: with everything that is in it; otherwise only the folder itself.
-    Made { path: PathBuf, whole: bool },
-    Moved { from: PathBuf, to: PathBuf },
-    Binned { from: PathBuf, bin: PathBuf },
+    Made {
+        path: PathBuf,
+        whole: bool,
+    },
+    Moved {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    Binned {
+        from: PathBuf,
+        bin: PathBuf,
+    },
     /// An empty folder that was removed.
-    Gone { path: PathBuf },
+    Gone {
+        path: PathBuf,
+    },
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -469,7 +480,11 @@ impl Work<'_> {
             let (now, new) = (d.facts(&t.from)?, d.facts(&part)?);
             // The size of a link is not that of the file it leads to.
             let whole = matches!(begin.kind, Kind::Link { .. }) || new.is_some_and(|n| n.size == begin.size);
-            if now == Some(begin) && whole { Ok(()) } else { Err(Problem::Changed) }
+            if now == Some(begin) && whole {
+                Ok(())
+            } else {
+                Err(Problem::Changed)
+            }
         });
         if let Err(e) = whole.and_then(|()| self.swap(&part, to, old).map_err(Problem::from)) {
             let _ = d.remove(&part);

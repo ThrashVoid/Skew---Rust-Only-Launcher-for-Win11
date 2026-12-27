@@ -107,7 +107,11 @@ impl List {
         let mut shown: Vec<usize> = (0..self.all.len())
             .filter(|i| {
                 let e = &self.all[*i];
-                (self.hidden || !e.hidden) && (words.is_empty() || { let n = e.name.to_lowercase(); words.iter().all(|w| n.contains(w)) })
+                (self.hidden || !e.hidden)
+                    && (words.is_empty() || {
+                        let n = e.name.to_lowercase();
+                        words.iter().all(|w| n.contains(w))
+                    })
             })
             .collect();
         let (all, sort) = (&self.all, self.sort);
