@@ -258,27 +258,6 @@ Clean
 
 if ($Part -in "", "lyrics") {
 Say "The words of a song"
-# A minute and a half of silence, played by a program of its own that tells Windows a title, as every player does.
-$song = Join-Path $env:TEMP "skew-song.wav"
-$rate = 8000; $size = $rate * 90
-$w = New-Object IO.BinaryWriter ([IO.File]::Create($song))
-$w.Write([Text.Encoding]::ASCII.GetBytes("RIFF")); $w.Write([int](36 + $size)); $w.Write([Text.Encoding]::ASCII.GetBytes("WAVEfmt "))
-$w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]$rate); $w.Write([int]$rate); $w.Write([int16]1); $w.Write([int16]8)
-$w.Write([Text.Encoding]::ASCII.GetBytes("data")); $w.Write([int]$size); $w.Write([byte[]](,[byte]128 * $size)); $w.Close()
-Set-Content "$env:TEMP\skew-player.ps1" @'
-[void][Windows.Media.Playback.MediaPlayer, Windows.Media, ContentType = WindowsRuntime]
-[void][Windows.Media.Core.MediaSource, Windows.Media, ContentType = WindowsRuntime]
-[void][Windows.Media.Playback.MediaPlaybackItem, Windows.Media, ContentType = WindowsRuntime]
-$item = New-Object Windows.Media.Playback.MediaPlaybackItem ([Windows.Media.Core.MediaSource]::CreateFromUri([Uri]"$env:TEMP\skew-song.wav"))
-$d = $item.GetDisplayProperties()
-$d.Type = [Windows.Media.MediaPlaybackType]::Music
-$d.MusicProperties.Title = "Skew test song"; $d.MusicProperties.Artist = "Nobody"
-$item.ApplyDisplayProperties($d)
-$p = New-Object Windows.Media.Playback.MediaPlayer
-$p.Source = $item
-$p.Play()
-foreach ($i in 1..80) { Start-Sleep 1; if ($i -eq 5) { "$($p.PlaybackSession.PlaybackState) $($p.PlaybackSession.Position) of $($p.PlaybackSession.NaturalDuration)" | Set-Content "$env:TEMP\skew-player.txt" } }
-'@
 # What SkewPlay leaves for others. Nothing is asked online here.
 $theirs = Join-Path $env:LOCALAPPDATA "NIGTUBE-Rust"
 $fresh = -not (Test-Path $theirs)
@@ -287,31 +266,30 @@ if ($fresh) {
   $lines = 0..44 | ForEach-Object { @{ time = $_ * 2; text = "Line number $_" } }
   @{ lines = @($lines) } | ConvertTo-Json -Depth 4 | Set-Content "$theirs\song.json"
   @{ version = 1; title = "Skew test song"; lyricsOffset = 0; lyrics = "$theirs\song.json" } | ConvertTo-Json | Set-Content "$theirs\now.json"
-  $player = Start-Process powershell.exe "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$env:TEMP\skew-player.ps1`"" -PassThru -WindowStyle Hidden
-  Start-Sleep 9
-  $state = Get-Content "$env:TEMP\skew-player.txt" -ErrorAction SilentlyContinue
-  Say "      the player says: $state"
-  if ("$state" -match "^Playing") {
-    Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[shortcuts]`nhome = `"win+c`""
-    Start-Process $Exe
-    Check "it comes up" ($null -ne (Until "hidden" 30))
-    Start-Sleep 4
-    [Desk]::Press($win, 0x43); Start-Sleep 1
-    Check "the home panel shows a line" ($null -ne (Named "Lyrics"))
-    Shot "l-home"
-    Click "Lyrics"
-    Check "the panel has the last line that fits" ($null -ne (Named "Line number 20" 40))
-    Shot "l-panel"
-    Click "Line number 20"
-    Shot "l-there"
-    Check "a click goes there" ($null -ne (Named "Line number 21") -and $null -eq (Named "Line number 2" 1))
-    [Desk]::Press($esc)
-    Clean
-  } else { Say "      this machine plays nothing, so there is nothing to see" }
+  # Tells Windows about a song, as every player does.
+  $player = Start-Process (Join-Path (Split-Path $Exe) "player.exe") "`"Skew test song`"", "Nobody", "90" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\skew-player.txt" -RedirectStandardError "$env:TEMP\skew-player-error.txt"
+  Start-Sleep 3
+  Check "a player plays" (-not $player.HasExited)
+  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[shortcuts]`nhome = `"win+c`""
+  Start-Process $Exe
+  Check "it comes up" ($null -ne (Until "hidden" 30))
+  Start-Sleep 4
+  [Desk]::Press($win, 0x43); Start-Sleep 1
+  Check "the home panel shows a line" ($null -ne (Named "Lyrics"))
+  Shot "l-home"
+  Click "Lyrics"
+  Check "the panel has the last line that fits" ($null -ne (Named "Line number 20" 40))
+  Shot "l-panel"
+  Click "Line number 20"
+  Shot "l-there"
+  Check "a click goes there" ($null -ne (Named "Line number 21") -and $null -eq (Named "Line number 2" 1))
+  [Desk]::Press($esc)
+  Clean
+  Get-Content "$env:TEMP\skew-player.txt", "$env:TEMP\skew-player-error.txt" | ForEach-Object { Say "      the player: $_" }
   Stop-Process -Id $player.Id -Force -ErrorAction SilentlyContinue
   Remove-Item $theirs -Recurse -Force
 } else { Say "      SkewPlay is on this computer, and its files are left alone" }
-Remove-Item $song, "$env:TEMP\skew-player.ps1", "$env:TEMP\skew-player.txt" -Force -ErrorAction SilentlyContinue
+Remove-Item "$env:TEMP\skew-player.txt", "$env:TEMP\skew-player-error.txt" -Force -ErrorAction SilentlyContinue
 }
 
 if ($Part -in "", "blocks") {

@@ -53,6 +53,12 @@ jobs:
         with:
           name: gallery
           path: target/fast/examples/gallery.exe
+      # Says that a song is playing, for the test of the lyrics.
+      - run: cargo build --profile fast --locked -p skew-platform --example player
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player
+          path: target/fast/examples/player.exe
       - run: cargo build --profile fast --locked -p skew-tasks --example tasks
       - uses: actions/upload-artifact@v4
         with:
@@ -131,6 +137,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: gallery
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
           path: bin
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
