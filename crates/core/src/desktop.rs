@@ -563,7 +563,8 @@ impl Desktop {
             ok(&mut w.y, 0.0, 1.0, 0.5);
             ok(&mut w.scale, 0.5, 2.5, 1.0);
         }
-        self.widgets.truncate(40);
+        // Room for each of them more than once; only a broken file has more.
+        self.widgets.truncate(4 * Kind::ALL.len());
         self.library.truncate(60);
     }
     /// What belongs on this screen, with nothing taking turns.
@@ -670,6 +671,12 @@ pub const SLEEP: Duration = Duration::from_secs(8);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_desktop_with_one_of_each_widget_keeps_them_all() {
+        let mut d = Desktop { widgets: Kind::ALL.map(|kind| Widget { kind, ..Widget::default() }).into(), ..Desktop::default() };
+        d.repair();
+        assert_eq!(d.widgets.len(), Kind::ALL.len());
+    }
     #[test]
     fn what_a_name_means() {
         assert_eq!(Source::parse("scene:folds"), Source::Scene("folds".into()));
