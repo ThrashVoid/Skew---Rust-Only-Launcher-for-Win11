@@ -1397,7 +1397,7 @@ impl App {
             self.volume_shown();
         }
     }
-    fn take_keys(&self) {
+    fn take_keys(&mut self) {
         let g = &self.st.cfg.general;
         let on = !self.run.trial && !self.game;
         let win_only = !self.run.trial && self.game && g.win_key;
