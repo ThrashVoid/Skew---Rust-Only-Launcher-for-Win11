@@ -1950,7 +1950,10 @@ impl App {
     /// dock stands still by now, and whoever clicks later gets an answer at once.
     fn warm(&mut self) {
         let all = [What::Start, What::Home, What::Quick(Quick::Main), What::Market, What::Settings(Page::General)];
-        let Some(what) = all.get(self.warm) else { return self.later(Tick::Trim, 5000) };
+        let Some(what) = all.get(self.warm) else {
+            // What was painted is gone by now, and so is the need for the memory it took.
+            return self.later(Tick::Trim, 150);
+        };
         if self.shown.panel.is_some() || self.shown.menu.is_some() || self.game {
             return self.later(Tick::Warm, if self.game { 60_000 } else { 3000 });
         }
