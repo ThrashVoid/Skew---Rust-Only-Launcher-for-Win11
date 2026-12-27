@@ -8,7 +8,7 @@ use skew_core::procs::{percent, By, Care, Group, History, Id, Kind, Proc, Row};
 use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::procs::{self, Ended, Looker};
-use skew_platform::{apps, stats, util, wins};
+use skew_platform::{stats, util, wins};
 use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui, EASE, LEAN};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -538,7 +538,7 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     let link = l.clone();
     util::thread("names", move || {
         for path in names {
-            let icon = if apps::has_icon(&path) { apps::icon(&path, 40) } else { None };
+            let icon = procs::icon(&path, 40);
             if !link.send(Msg::Known(path.clone(), wins::describe(&path), icon)) {
                 return;
             }
@@ -619,7 +619,7 @@ pub fn picture(args: &[String]) -> Result<()> {
     t.m.seen(wins);
     t.m.looked(all, false);
     for g in made {
-        let icon = apps::icon(&g.0, 64).map(|p| Bitmap::new(p.w, p.h, p.bgra));
+        let icon = procs::icon(&g.0, 64).map(|p| Bitmap::new(p.w, p.h, p.bgra));
         t.icons.insert(g.0.clone(), icon);
         t.m.named(g.0, g.1.into());
     }
