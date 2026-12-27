@@ -84,7 +84,14 @@ $ids = @($list.Id | Select-Object -Unique)
 Say "$([Environment]::OSVersion.Version), $($ids.Count) changes with $($list.Count) values"
 Check "there is something to change" ($ids.Count -gt 25)
 $guard = "wuauserv", "WinDefend", "mpssvc", "wscsvc", "UsoSvc", "BITS", "CryptSvc"
-function Safe { ($guard | ForEach-Object { "$_=$((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$_" -ErrorAction SilentlyContinue).Start)" }) -join " " }
+# BITS sets itself to 2 while it has downloads waiting and to 3 when it has none. Only 4, disabled, would be somebody's doing.
+function Safe {
+  ($guard | ForEach-Object {
+    $start = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$_" -ErrorAction SilentlyContinue).Start
+    if ($_ -eq "BITS" -and $start -in 2, 3) { $start = "2 or 3" }
+    "$_=$start"
+  }) -join " "
+}
 $safe = Safe
 $before = Snapshot
 
@@ -99,7 +106,8 @@ Check "PowerShell finds all $($list.Count) values changed" ($wrong.Count -eq 0)
 $wrong | ForEach-Object { Say "      $($_.Hive)\$($_.Path) $($_.Name): $(Read1 $_.Hive $_.Path $_.Name), not $($_.On)" }
 Check "a note for each change" ((Notes) -eq $ids.Count)
 Check "applying it again works" ((Skew "--apply all") -eq 0)
-Check "updates, Defender and the firewall start as before: $safe" ((Safe) -eq $safe)
+$then = Safe
+Check "updates, Defender and the firewall start as before: $safe, now $then" ($then -eq $safe)
 Check "undoing works" ((Skew "--undo all") -eq 0)
 Same "after that"
 
