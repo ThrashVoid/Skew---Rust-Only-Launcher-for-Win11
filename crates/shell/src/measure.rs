@@ -8,7 +8,7 @@ use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use windows::core::Result;
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Graphics::Dwm::DwmFlush;
@@ -22,6 +22,7 @@ const ROUNDS: usize = 8;
 const REST: u64 = 30_000;
 /// Milliseconds that are worth a note.
 const SLOW: f64 = 16.0;
+const SLOW_SHOWN: f64 = 60.0;
 
 const PANELS: [(&str, What); 5] = [("start", What::Start), ("home", What::Home), ("store", What::Market), ("quick", What::Quick(Quick::Main)), ("settings", What::Settings(Page::General))];
 
@@ -90,28 +91,35 @@ fn share(v: &mut [f64], p: f64) -> f64 {
 
 impl Measure {
     pub fn new(file: Option<PathBuf>) -> Measure {
-        let pace = Arc::new(Mutex::new(vec![]));
-        let moving = Arc::new(AtomicBool::new(false));
-        let (p, m) = (pace.clone(), moving.clone());
+        Measure {
+            file,
+            step: Step::Begin,
+            asked: None,
+            drawn: vec![],
+            shown: Default::default(),
+            first: 0.0,
+            start: 0.0,
+            before: 0,
+            rest: None,
+            pace: Default::default(),
+            moving: Default::default(),
+            longest: 0.0,
+            notes: vec![],
+        }
+    }
+    /// Watch the pictures of the desktop until nothing moves any more. The thread ends then, or it would count as work at rest.
+    fn watch(&self) {
+        self.moving.store(true, Relaxed);
+        let (pace, moving) = (self.pace.clone(), self.moving.clone());
         std::thread::spawn(move || {
             let mut last = None::<Instant>;
-            // The strong count falls when the measuring is over.
-            while Arc::strong_count(&p) > 1 {
-                if !m.load(Relaxed) {
-                    last = None;
-                    std::thread::sleep(Duration::from_millis(4));
-                    continue;
-                }
-                if unsafe { DwmFlush() }.is_err() {
-                    return;
-                }
+            while moving.load(Relaxed) && unsafe { DwmFlush() }.is_ok() {
                 let now = Instant::now();
                 if let Some(t) = last.replace(now) {
-                    p.lock().unwrap().push((now - t).as_secs_f64() * 1e3);
+                    pace.lock().unwrap().push((now - t).as_secs_f64() * 1e3);
                 }
             }
         });
-        Measure { file, step: Step::Begin, asked: None, drawn: vec![], shown: Default::default(), first: 0.0, start: 0.0, before: 0, rest: None, pace, moving, longest: 0.0, notes: vec![] }
     }
     fn report(&mut self) -> String {
         let mut s = String::new();
@@ -133,6 +141,9 @@ impl Measure {
         let (at, used) = self.rest.unwrap_or((Instant::now(), 0.0));
         let _ = writeln!(s, "idle {:.3}", (times().1 - used) / at.elapsed().as_secs_f64().max(0.001) / 10.0);
         let _ = writeln!(s, "memory.start {:.1}\nmemory {:.1}", mb(self.before), mb(private()));
+        for (i, (name, ms)) in shown.iter().enumerate().filter(|(_, x)| x.1 > SLOW_SHOWN) {
+            let _ = writeln!(s, "# slow {ms:.1} to show {name}, number {i}");
+        }
         for n in &self.notes {
             let _ = writeln!(s, "{n}");
         }
@@ -184,7 +195,7 @@ impl App {
         let (next, wait) = match m.step {
             Step::Begin => {
                 m.before = private();
-                m.moving.store(true, Relaxed);
+                m.watch();
                 (Step::Open(0), 100)
             }
             Step::Open(n) => {

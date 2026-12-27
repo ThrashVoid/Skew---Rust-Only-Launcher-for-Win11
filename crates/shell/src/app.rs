@@ -394,11 +394,14 @@ impl App {
     pub fn main_loop(&mut self) {
         let mut woke = Instant::now();
         while !self.quit {
+            let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("painting {:#x}", self.dirty)));
             let next = self.settle();
+            self.took(t, name.filter(|_| t.elapsed().as_millis() > 0));
             self.measured(woke);
             woke = Instant::now();
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
             // other way, however similar, leaves its changes lying around until something else happens.
+            let mut name = None;
             unsafe {
                 let mut m = MSG::default();
                 let due = next.is_some_and(|t| t <= Instant::now());
@@ -409,6 +412,7 @@ impl App {
                         self.quit = true;
                     }
                     woke = Instant::now();
+                    name = self.measure.as_ref().map(|_| format!("window message {:#x}", m.message));
                     // Without this the key that wakes us up types nothing.
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
@@ -421,6 +425,7 @@ impl App {
                     DispatchMessageW(&m);
                 }
             }
+            self.took(woke, name.filter(|_| woke.elapsed().as_millis() > 0));
             while let Some(e) = win::next() {
                 let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{e:?}")));
                 self.event(e);
