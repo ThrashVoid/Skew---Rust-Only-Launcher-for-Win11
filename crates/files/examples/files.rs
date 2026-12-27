@@ -1,4 +1,5 @@
 //! The file manager on its own: `files [path]` opens it, `files --picture list out.png [light]` draws it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
