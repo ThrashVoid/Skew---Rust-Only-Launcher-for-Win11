@@ -4,6 +4,7 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Cut, [s
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
 $limits = @{ open = 1200; memory = 160; idle = 0.5 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path; $Cut = (Resolve-Path $Cut).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path

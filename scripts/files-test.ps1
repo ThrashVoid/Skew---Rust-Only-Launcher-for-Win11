@@ -8,6 +8,7 @@ $limits = @{
   "idle"   = 0.3  # % of one core with nothing going on
 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path

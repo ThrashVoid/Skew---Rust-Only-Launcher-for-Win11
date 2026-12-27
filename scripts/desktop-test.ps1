@@ -18,6 +18,7 @@ $limits = [ordered]@{
   "memory"       = 45    # MB after every panel was opened many times
 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
