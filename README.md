@@ -5,6 +5,14 @@ A desktop shell for Windows 11, written entirely in Rust. No Electron, no Chromi
 > **State: in the works.** There is no release yet. This is the first of several builds: the bar, Start and the guard that
 > always gives the Windows taskbar back.
 
+![The bar with every meter switched on](docs/images/bar-dark.jpg)
+
+| Start | Home | Quick settings |
+|---|---|---|
+| ![Start](docs/images/start-dark.jpg) | ![Home panel](docs/images/home-dark.jpg) | ![Quick settings](docs/images/quick-light.jpg) |
+
+Drawn by the program itself, with made-up data.
+
 ## What is planned
 
 | Build | |
