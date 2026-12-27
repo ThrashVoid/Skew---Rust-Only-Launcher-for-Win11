@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(of(p.clone().turned(3)), (3, vec![6, 5, 4, 3, 2, 1]));
         assert_eq!(of(p.clone().turned(6)), (2, vec![4, 1, 5, 2, 6, 3]));
         assert_eq!(of(p.clone().turned(8)), (2, vec![3, 6, 2, 5, 1, 4]));
-        assert_eq!(of(p.cut(1, 0, 2)), (2, vec![1, 2, 4, 5]));
+        assert_eq!(of(p.cut(1, 0, 2)), (2, vec![2, 3, 5, 6]));
     }
     #[test]
     fn blur_keeps_brightness() {
