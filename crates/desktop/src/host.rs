@@ -694,7 +694,12 @@ impl Host {
             saver: battery.is_some_and(|b| b.saver),
             calm: !sys.animations || unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0,
         };
+        let hidden = self.seen.iter().all(|s| *s == 0.0);
         self.seen = self.monitors.iter().map(|s| if m.away || fullscreen { 0.0 } else { seen(free(s), &windows) }).collect();
+        // Behind something large Explorer may have built its desktop anew.
+        if hidden && self.seen.iter().any(|s| *s > 0.0) && !self.stands() {
+            self.timer(RETRY, Some(50));
+        }
         // Not every end of a window is told, such as when its program is killed. So look again while one is in the way.
         self.timer(WATCH, (!m.away && self.seen.iter().any(|s| *s < SLIVER)).then_some(2000));
         let paces: Vec<_> = self.monitors.iter().zip(&self.seen).map(|(_, s)| pace(Moment { seen: if fullscreen { 0.0 } else { *s }, ..m }, self.cfg.play.on_battery)).collect();

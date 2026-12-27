@@ -63,6 +63,18 @@ function Until($what, $seconds) {
   while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 30 }
   $null
 }
+# How long until our wallpaper is behind the icons. A new Explorer on Windows 11 may bring the page with the first
+# questions back, which covers everything: it is closed, and the time counts from when the desktop can be seen.
+function Back($seconds) {
+  $t = [Diagnostics.Stopwatch]::StartNew(); $pages = 0; $script:asked = 0
+  while ($t.Elapsed.TotalSeconds -lt $seconds) {
+    $script:asked++; $a = Ask
+    if ($a.text -match "window Shell_OOBEProxy" -and $pages -lt 12) { $pages++; $null = Clear-Desk; $t.Restart(); continue }
+    if ($a.stands) { if ($pages) { Say "      closed the page with questions $pages times" }; return [int]$t.ElapsedMilliseconds }
+    Start-Sleep -Milliseconds 30
+  }
+  Say $a.text; $null
+}
 function Load($seconds) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
   ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
@@ -266,15 +278,13 @@ Get-Process explorer | Stop-Process -Force
 Start-Sleep 3
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
 $null = Until { [Sys]::Icons() } 60
-$ms = Until { $script:last = Ask; $last.stands } 40
-if ($null -eq $ms) { Say $last.text }
+$ms = Back 40
 Check "it is back $ms ms after the new one has its icons, at most $($limits.again * $slow)" ($null -ne $ms -and $ms -le $limits.again * $slow)
 if ([Sys]::Bury()) {
   $was = (Ask).stands
-  $n = 0; $ms = Until { $script:n++; $script:last = Ask; $last.stands } 20
-  if ($null -eq $ms) { Say $last.text }
+  $ms = Back 20
   Check "when Explorer puts its own wallpaper in front, ours is back after $ms ms" ($null -ne $ms -and $ms -le 5000)
-  Say "      it was behind it: $($was -eq $false), asked $n times"
+  Say "      it was behind it: $($was -eq $false), asked $asked times"
 }
 foreach ($i in 1..3) { Clear-Desk }
 $a = (Ask).frames; Start-Sleep 1; Check "and moves" ((Ask).frames -gt $a)
