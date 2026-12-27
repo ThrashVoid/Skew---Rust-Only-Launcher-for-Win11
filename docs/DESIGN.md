@@ -352,6 +352,23 @@ In `%LOCALAPPDATA%\Skew` (or the folder in `SKEW_HOME`):
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
 
+## Cutting videos
+
+`crates/cut` reads the table of an MP4 or MOV file, picks the packets a piece needs, and writes them into a new file with a new table. No picture is
+unpacked, so none gets worse, and it is as fast as copying. It knows nothing of Windows.
+
+- Most packets only say what has changed, so a piece can only begin at a key picture. It begins at the one before the mark, and the editor shows what
+  comes along with it. It ends at the mark, or at most a few pictures later, where no picture misses another.
+- Pieces that follow each other in the source are saved as one, without a seam.
+- Sound comes in packets of some 20 ms, which never fit exactly. Every piece takes up the sound where the clock of the new file is, so what is off never adds up.
+- What a phone hid when somebody shortened a video stays hidden at the beginning of the new file.
+- The name of the new file is taken before anything is written, and only an unused one can be. The file is written under another name first.
+
+`cargo test -p skew-cut -- --include-ignored` cuts a dozen kinds of video and has FFmpeg compare every picture with the source. Skew itself has no FFmpeg.
+
+`crates/play` shows videos with what Windows has. The pictures go from the graphics card to the compositor without passing through the program, and
+the line over the strip is moved by the compositor. It is made for the editor and for a player later. `crates/video` is the editor, a process of its own.
+
 ## The file manager
 
 `skew.exe --files [path]` is a program of its own: a slow disk or a crash there never touches the dock, and it costs nothing while it is closed.
