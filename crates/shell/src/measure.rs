@@ -19,7 +19,9 @@ use windows::Win32::System::Threading::*;
 /// How often every panel opens.
 const ROUNDS: usize = 8;
 /// How long nothing happens for the measurement at rest.
-const REST: u64 = 12_000;
+const REST: u64 = 30_000;
+/// Milliseconds that are worth a note.
+const SLOW: f64 = 16.0;
 
 const PANELS: [(&str, What); 4] = [("start", What::Start), ("home", What::Home), ("quick", What::Quick(Quick::Main)), ("settings", What::Settings(Page::General))];
 
@@ -57,6 +59,8 @@ pub struct Measure {
     pace: Arc<Mutex<Vec<f64>>>,
     moving: Arc<AtomicBool>,
     longest: f64,
+    /// What took long while panels moved, and all that happened at rest.
+    notes: Vec<String>,
 }
 
 fn ticks(t: FILETIME) -> u64 {
@@ -107,7 +111,7 @@ impl Measure {
                 }
             }
         });
-        Measure { file, step: Step::Begin, asked: None, drawn: vec![], shown: Default::default(), first: 0.0, start: 0.0, before: 0, rest: None, pace, moving, longest: 0.0 }
+        Measure { file, step: Step::Begin, asked: None, drawn: vec![], shown: Default::default(), first: 0.0, start: 0.0, before: 0, rest: None, pace, moving, longest: 0.0, notes: vec![] }
     }
     fn report(&mut self) -> String {
         let mut s = String::new();
@@ -129,11 +133,23 @@ impl Measure {
         let (at, used) = self.rest.unwrap_or((Instant::now(), 0.0));
         let _ = writeln!(s, "idle {:.3}", (times().1 - used) / at.elapsed().as_secs_f64().max(0.001) / 10.0);
         let _ = writeln!(s, "memory.start {:.1}\nmemory {:.1}", mb(self.before), mb(private()));
+        for n in &self.notes {
+            let _ = writeln!(s, "{n}");
+        }
         s
     }
 }
 
 impl App {
+    /// This was done, in the time since then.
+    pub fn took(&mut self, since: Instant, what: Option<String>) {
+        let (Some(m), Some(what)) = (&mut self.measure, what) else { return };
+        let ms = since.elapsed().as_secs_f64() * 1e3;
+        if m.notes.len() < 60 && (m.rest.is_some() || ms > SLOW && m.moving.load(Relaxed)) {
+            let what: String = what.chars().take(60).collect();
+            m.notes.push(format!("# {} {ms:.1} {what}", if m.rest.is_some() { "at rest" } else { "slow" }));
+        }
+    }
     /// Something was painted, or nothing had to be. `since`: when the loop woke up.
     pub fn measured(&mut self, since: Instant) {
         let Some(m) = &mut self.measure else { return };
@@ -150,6 +166,9 @@ impl App {
         if m.first == 0.0 {
             m.first = ms;
             return;
+        }
+        if ms > SLOW {
+            m.notes.push(format!("# slow {ms:.1} to draw {name} (awake for {:.1})", since.elapsed().as_secs_f64() * 1e3));
         }
         m.drawn.push((name, ms));
         let shown = m.shown.clone();

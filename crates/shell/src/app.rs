@@ -421,17 +421,23 @@ impl App {
                 }
             }
             while let Some(e) = win::next() {
+                let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{e:?}")));
                 self.event(e);
+                self.took(t, name);
             }
             self.link.awake();
             while let Ok(m) = self.rx.try_recv() {
+                let (t, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("message {:?}", std::mem::discriminant(&m))));
                 self.message(m);
+                self.took(t, name);
             }
             let now = Instant::now();
             let due: Vec<Tick> = self.timers.iter().filter(|t| t.1 <= now).map(|t| t.0).collect();
             for t in due {
                 self.cancel(t);
+                let (at, name) = (Instant::now(), self.measure.as_ref().map(|_| format!("{t:?}")));
                 self.tick(t);
+                self.took(at, name);
             }
         }
         self.leave();

@@ -192,12 +192,10 @@ if ($m) {
 Clean
 Say "How fast it is and what it costs"
 $p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
-Start-Sleep 8
-foreach ($i in 1..4) { Shot "6-measure-$i"; Start-Sleep -Milliseconds 350 }
 Check "the measuring ends" ($p.WaitForExit(120000))
 $n = @{}
 if (Test-Path "$Out\numbers.txt") {
-  Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; $k, $v = $_ -split " "; $n[$k] = [double]$v }
+  Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; if ($_ -notmatch "^#") { $k, $v = $_ -split " "; $n[$k] = [double]$v } }
 }
 # Windows 11 is only there on ARM, where every instruction of Skew is translated first.
 $slow = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { 2 } else { 1 }
@@ -205,6 +203,11 @@ foreach ($k in $limits.Keys) {
   $most = $limits[$k] * $slow
   Check "$k is $($n[$k]), at most $most" ($n.ContainsKey($k) -and $n[$k] -le $most)
 }
+Clean
+# Once more for the pictures: taking them would have spoiled the times.
+Start-Process $Exe "--measure", "`"$Out\again.txt`""
+Start-Sleep 5
+foreach ($i in 1..5) { Start-Sleep -Milliseconds 420; Shot "6-panel-$i" }
 Clean
 
 Say "A normal end"
