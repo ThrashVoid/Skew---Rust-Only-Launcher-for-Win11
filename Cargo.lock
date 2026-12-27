@@ -136,6 +136,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-desktop"
+version = "0.1.0"
+dependencies = [
+ "skew-compose",
+ "skew-core",
+ "skew-platform",
+ "skew-window",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "skew-motion"
 version = "0.1.0"
 
