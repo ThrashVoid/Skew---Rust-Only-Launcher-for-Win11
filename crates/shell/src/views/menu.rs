@@ -2,7 +2,9 @@
 use crate::search;
 use crate::state::*;
 use crate::ui::*;
+use crate::views::voidpad;
 use skew_compose::painter::Shared;
+use skew_core::config::{Config, HoldKey, Swipe, Tap};
 use skew_core::i18n::tr;
 use skew_core::rect;
 use skew_core::removal::{self, Remove};
@@ -115,6 +117,26 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(skew_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
+        Menu::Sideways => {
+            let now = st.cfg.voidpad.sideways;
+            Swipe::ALL.iter().map(|s| choice(voidpad::swipe(*s), *s == now, |c, s| c.voidpad.sideways = s, *s)).collect()
+        }
+        Menu::Upright => {
+            let now = st.cfg.voidpad.upright;
+            Swipe::ALL.iter().map(|s| choice(voidpad::swipe(*s), *s == now, |c, s| c.voidpad.upright = s, *s)).collect()
+        }
+        Menu::Tap => {
+            let now = st.cfg.voidpad.tap;
+            Tap::ALL.iter().map(|t| choice(voidpad::tap(*t), *t == now, |c, t| c.voidpad.tap = t, *t)).collect()
+        }
+        Menu::TwoFingers => {
+            let now = st.cfg.voidpad.two_fingers;
+            Tap::ALL.iter().map(|t| choice(voidpad::tap(*t), *t == now, |c, t| c.voidpad.two_fingers = t, *t)).collect()
+        }
+        Menu::HoldKey => {
+            let now = st.cfg.voidpad.key;
+            HoldKey::ALL.iter().map(|k| choice((NONE, k.name()), *k == now, |c, k| c.voidpad.key = k, *k)).collect()
+        }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
@@ -159,6 +181,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v
         }
     }
+}
+
+/// One of several, with a tick at the one that is in use.
+fn choice<T: Copy + 'static>((glyph, label): (char, &str), on: bool, set: fn(&mut Config, T), to: T) -> Option<Item> {
+    Some(Item { glyph: if on { g::CHECK } else { glyph }, label: label.into(), act: Act::Set(std::rc::Rc::new(move |c| set(c, to))), bad: false })
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {

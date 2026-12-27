@@ -5,6 +5,7 @@ use crate::overlay::{grows_from, panel_owner, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use skew_core::config::VoidPad;
 use skew_core::edit::TextBox;
 use skew_core::i18n::tr;
 use skew_core::removal::Remove;
@@ -409,6 +410,13 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::QuitVoidPad => skew_platform::util::thread("voidpad", skew_platform::pad::quit_app),
+            Act::CopyVoidPad => {
+                if let Some(v) = skew_platform::pad::from_app() {
+                    let listen = self.st.cfg.voidpad.listen;
+                    self.set(|c| c.voidpad = VoidPad { listen, ..v });
+                }
+            }
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());

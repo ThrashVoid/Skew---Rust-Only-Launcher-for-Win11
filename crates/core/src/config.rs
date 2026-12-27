@@ -60,12 +60,20 @@ choice!(
     When { OnBattery, Always, Never }
 );
 choice!(
-    /// What is held for gestures on the touchpad.
-    HoldKey { CapsLock, RightCtrl, RightAlt }
+    /// Whether VoidPad listens. `Auto`: where there is a touchpad.
+    Listen { Auto, On, Off }
 );
 choice!(
-    /// How far a finger has to go.
-    Reach { Normal, Short, Long }
+    /// What is held for gestures on the touchpad.
+    HoldKey { CapsLock, RightCtrl, RightAlt, RightShift, LeftCtrl, LeftAlt }
+);
+choice!(
+    /// What swiping along one axis of the touchpad does.
+    Swipe { Tracks, Volume, Nothing }
+);
+choice!(
+    /// What tapping it does.
+    Tap { PlayPause, Mute, Next, Previous, Nothing }
 );
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
@@ -155,6 +163,7 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub laptop: Laptop,
+    pub voidpad: VoidPad,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -349,14 +358,75 @@ pub struct Laptop {
     pub save: bool,
     /// Effects that cost less.
     pub light: bool,
-    /// Music on the touchpad while a key is held. Also with the plug in, and with a touchpad on a desktop computer.
-    pub gestures: bool,
-    pub key: HoldKey,
-    pub swipe: Reach,
 }
 impl Default for Laptop {
     fn default() -> Self {
-        Self { when: When::OnBattery, save: true, light: true, gestures: true, key: HoldKey::CapsLock, swipe: Reach::Normal }
+        Self { when: When::OnBattery, save: true, light: true }
+    }
+}
+
+/// Music on the touchpad while a key is held. The same settings as in the VoidPad app.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoidPad {
+    pub listen: Listen,
+    pub key: HoldKey,
+    /// From 1, long swipes, to 10, very short ones.
+    pub sensitivity: u8,
+    pub sideways: Swipe,
+    pub upright: Swipe,
+    pub tap: Tap,
+    pub two_fingers: Tap,
+    pub swap_tracks: bool,
+    pub freeze_pointer: bool,
+    /// Say in the pill what a gesture did.
+    pub feedback: bool,
+    /// The settings of the app were looked for. That happens once, so it never undoes a choice made here.
+    pub looked: bool,
+}
+impl Default for VoidPad {
+    fn default() -> Self {
+        Self {
+            listen: Listen::Auto,
+            key: HoldKey::CapsLock,
+            sensitivity: 5,
+            sideways: Swipe::Tracks,
+            upright: Swipe::Volume,
+            tap: Tap::PlayPause,
+            two_fingers: Tap::Mute,
+            swap_tracks: false,
+            freeze_pointer: true,
+            feedback: true,
+            looked: false,
+        }
+    }
+}
+impl VoidPad {
+    pub const LEAST: u8 = 1;
+    pub const MOST: u8 = 10;
+    pub fn on(&self, touchpad: bool) -> bool {
+        match self.listen {
+            Listen::Auto => touchpad,
+            Listen::On => true,
+            Listen::Off => false,
+        }
+    }
+    /// The first builds kept three of these with laptop mode.
+    fn take_from_laptop(&mut self, old: Option<&toml::Value>) {
+        let text = |k: &str| old.and_then(|t| t.get(k)).and_then(|v| v.as_str());
+        if old.and_then(|t| t.get("gestures")).and_then(|v| v.as_bool()) == Some(false) {
+            self.listen = Listen::Off;
+        }
+        match text("key") {
+            Some("right-ctrl") => self.key = HoldKey::RightCtrl,
+            Some("right-alt") => self.key = HoldKey::RightAlt,
+            _ => {}
+        }
+        match text("swipe") {
+            Some("short") => self.sensitivity = 8,
+            Some("long") => self.sensitivity = 2,
+            _ => {}
+        }
     }
 }
 
@@ -501,7 +571,11 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             laptop: section(&t, "laptop"),
+            voidpad: section(&t, "voidpad"),
         };
+        if !t.contains_key("voidpad") {
+            c.voidpad.take_from_laptop(t.get("laptop"));
+        }
         c.repair();
         c
     }
@@ -534,6 +608,7 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        self.voidpad.sensitivity = self.voidpad.sensitivity.clamp(VoidPad::LEAST, VoidPad::MOST);
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -565,6 +640,23 @@ mod tests {
         assert!(!saved.bar.magnify);
     }
 
+    #[test]
+    fn gestures_move_out_of_laptop_mode() {
+        let c = Config::parse("[laptop]\nwhen = \"never\"\ngestures = false\nkey = \"right-ctrl\"\nswipe = \"short\"");
+        assert_eq!(c.laptop.when, When::Never);
+        assert_eq!(c.voidpad, VoidPad { listen: Listen::Off, key: HoldKey::RightCtrl, sensitivity: 8, ..Default::default() });
+        // Once they have moved, what is left behind says nothing any more.
+        let c = Config::parse("[laptop]\ngestures = false\nswipe = \"long\"\n[voidpad]\ntap = \"next\"\nsensitivity = 99");
+        assert_eq!(c.voidpad, VoidPad { tap: Tap::Next, sensitivity: 10, ..Default::default() });
+        assert_eq!(Config::parse(&c.text().unwrap()), c);
+        assert_eq!(Config::parse("[laptop]\ngestures = true").voidpad, VoidPad::default());
+    }
+    #[test]
+    fn voidpad_waits_for_a_touchpad_unless_told_otherwise() {
+        let v = VoidPad::default();
+        assert!(v.on(true) && !v.on(false));
+        assert!(VoidPad { listen: Listen::On, ..v.clone() }.on(false) && !VoidPad { listen: Listen::Off, ..v }.on(true));
+    }
     #[test]
     fn round_trip() {
         let mut c = Config::default();
