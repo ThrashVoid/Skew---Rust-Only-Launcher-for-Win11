@@ -147,6 +147,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-files"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "skew-compose",
+ "skew-core",
+ "skew-platform",
+ "skew-window",
+ "windows",
+]
+
+[[package]]
 name = "skew-market"
 version = "0.1.0"
 dependencies = [
@@ -184,6 +197,7 @@ dependencies = [
  "serde_json",
  "skew-compose",
  "skew-core",
+ "skew-files",
  "skew-motion",
  "skew-platform",
  "skew-tasks",

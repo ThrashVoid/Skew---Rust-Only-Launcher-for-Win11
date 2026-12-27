@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn pictures_of_the_store() {
-        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        skew_platform::util::hold_com();
         let apps = skew_core::market::apps();
         for a in apps {
             let icon = load(&format!("{STORE}{}", a.id), None).unwrap_or_else(|| panic!("no icon of {}", a.name));

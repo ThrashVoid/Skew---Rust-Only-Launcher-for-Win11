@@ -234,6 +234,21 @@ Windows keeps it on its screen otherwise. Everything is posted, never sent, so a
 
 The live picture is moved, not registered again, or it would blink with every step of the mouse.
 
+## Task manager
+
+`skew --tasks` is a process of its own, so a dock that hangs cannot take it along. It runs above normal priority, because it is needed most when
+everything else is starving. `core/procs.rs` turns two looks at the system into loads and groups, `tasks/model.rs` decides what a click does, and
+`tasks/view.rs` draws. One call to Windows brings the numbers of all processes, without opening any of them, and nothing is read while the window
+is minimised.
+
+- **Ctrl+Shift+Esc is taken by the keyboard hook of the dock and by nothing else.** A registry entry for `Taskmgr.exe` would need an administrator,
+  and would leave the computer with no task manager at all if `skew.exe` went missing. This way nothing has to be undone after a crash.
+- Ctrl+Alt+Del keeps offering the one from Windows. That one is started as well if ours shows no sign of life within 6 seconds.
+- What Windows calls critical is never ended, not even as administrator. The names of core processes count only in their own folder.
+  The number of a process can be handed on to another one, so its time of birth is compared before anything is ended.
+- Programs with windows are asked to close first, and a second click ends them. Skew itself is told to quit, so that the taskbar comes back.
+- *Data* is everything a process reads and writes, on disk, network or elsewhere. Windows tells these apart only for administrators.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Skew has one of the same name in front of Explorer's, reads each request, and
@@ -337,6 +352,25 @@ In `%LOCALAPPDATA%\Skew` (or the folder in `SKEW_HOME`):
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
+
+## The file manager
+
+`skew.exe --files [path]` is a program of its own: a slow disk or a crash there never touches the dock, and it costs nothing while it is closed.
+Its decisions are in plain code that knows no Windows (`list`, `names`, `trail`, `ops`, `undo`); `disk` and `takeover` carry them out.
+
+People's files come first, so these hold for every copy, move, rename and delete, and `tests/safety.rs` stops the work at every single step to prove it:
+
+- Nothing is ever written over. A taken name is asked about before anything starts, and “keep both” is chosen until somebody says otherwise.
+- A copy grows under a name of its own (`~skew….part`) and gets its real name once it is whole. A move to another drive removes the original only after that.
+- What is replaced or deleted goes to the Recycle Bin. Where there is none, Skew asks before it deletes for good, and it never replaces there.
+- Links are treated as links. What they lead to is neither copied nor deleted.
+- Undo takes back what really happened, not what was planned, and leaves alone what has changed since.
+
+Folders open in Skew through keys for this user only, which Windows forgets by itself at sign-out (they are volatile), so Explorer is back even if Skew is
+never started again. What was there before is written down in `explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back.
+
+Windows gives these to nobody, so they stay Explorer's: the Open and Save windows of other programs, “Show in folder” from programs that ask Explorer
+directly, the Control Panel, the Recycle Bin and other places that are not on a disk, and the inside of ZIP files.
 
 ## Trying things
 

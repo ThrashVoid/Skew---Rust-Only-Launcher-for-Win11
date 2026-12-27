@@ -15,6 +15,7 @@ skew-core = { path = "crates/core" }
 skew-motion = { path = "crates/motion" }
 skew-compose = { path = "crates/compose" }
 skew-platform = { path = "crates/platform" }
+skew-files = { path = "crates/files" }
 skew-window = { path = "crates/window" }
 skew-tasks = { path = "crates/tasks" }
 serde = { version = "1", features = ["derive"] }

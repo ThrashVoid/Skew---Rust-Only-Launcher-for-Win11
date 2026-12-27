@@ -294,7 +294,16 @@ pub fn foreground(w: HWND) {
     }
 }
 
+/// COM takes down what threads without an apartment of their own share as soon as the last one that asked for it ends,
+/// also under those that still use it, such as the ones of the graphics driver. So one is held for good.
+pub fn hold_com() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
+    hold_com();
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         f();
@@ -426,6 +435,43 @@ pub fn give_back() {
     let how = HEAP_OPTIMIZE_RESOURCES_INFORMATION { Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, Flags: 0 };
     unsafe {
         let _ = HeapSetInformation(None, HeapOptimizeResources, Some(&how as *const _ as _), size_of_val(&how));
+    }
+}
+
+/// Like `reg_set_text`, but whatever key has to be made for it is gone when the user signs out.
+pub fn reg_set_for_now(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
+    unsafe {
+        let mut k = HKEY::default();
+        RegCreateKeyExW(root, &HSTRING::from(path), None, None, REG_OPTION_VOLATILE, KEY_READ | KEY_WRITE, None, &mut k, None).ok()?;
+        let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
+        let r = RegSetKeyValueW(k, None, &HSTRING::from(name), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok();
+        let _ = RegCloseKey(k);
+        r
+    }
+}
+pub fn reg_exists(root: HKEY, path: &str) -> bool {
+    unsafe {
+        let mut k = HKEY::default();
+        let ok = RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok();
+        if ok {
+            let _ = RegCloseKey(k);
+        }
+        ok
+    }
+}
+/// Removes a key only if there is nothing in it.
+pub fn reg_delete_empty(root: HKEY, path: &str) {
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_err() {
+            return;
+        }
+        let (mut keys, mut values) = (1, 1);
+        let known = RegQueryInfoKeyW(k, None, None, None, Some(&mut keys), None, None, Some(&mut values), None, None, None, None).is_ok();
+        let _ = RegCloseKey(k);
+        if known && keys == 0 && values == 0 {
+            let _ = RegDeleteKeyW(root, &HSTRING::from(path));
+        }
     }
 }
 

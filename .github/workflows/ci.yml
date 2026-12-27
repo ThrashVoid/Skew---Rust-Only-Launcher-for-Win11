@@ -21,7 +21,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
       - uses: actions/cache@v4
         with:
           path: |
@@ -39,7 +39,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
       - run: cargo build --release --locked -p skew-shell
       - run: target\release\skew.exe --version
       - uses: actions/upload-artifact@v4

@@ -2,6 +2,7 @@
 //!
 //! Windows hands over the whole list in a single call. Asking process by process takes a hundred times as long on a computer that
 //! is out of breath, and the most important ones do not answer at all.
+use crate::image::{self, Pixels};
 use crate::util::{process_path, text};
 use skew_core::procs::{care, Care, Id, Meter, Proc, Raw};
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use windows::core::BOOL;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
-use windows::Win32::UI::WindowsAndMessaging::GetShellWindow;
+use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetShellWindow, PrivateExtractIconsW, HICON};
 
 #[link(name = "ntdll", kind = "raw-dylib")]
 extern "system" {
@@ -203,6 +204,25 @@ pub fn restart_desktop(id: Id) -> Ended {
     r
 }
 
+/// The first icon in a program, straight from the file. Asking the shell for the same picture costs 40 MB that never come back,
+/// and it gives every program without an icon the same blank one.
+pub fn icon(path: &str, px: i32) -> Option<Pixels> {
+    let mut name = [0u16; 260];
+    let long: Vec<u16> = path.encode_utf16().collect();
+    // The last place is for the zero at the end.
+    name[..259].get_mut(..long.len())?.copy_from_slice(&long);
+    unsafe {
+        let mut h = [HICON::default()];
+        PrivateExtractIconsW(&name, 0, px, px, Some(&mut h), None, 0);
+        if h[0].is_invalid() {
+            return None;
+        }
+        let p = image::from_hicon(h[0]);
+        let _ = DestroyIcon(h[0]);
+        p.map(image::trim)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,6 +270,14 @@ mod tests {
         assert_eq!(end(id), Ended::Done);
         assert!(c.wait().is_ok());
         assert_eq!(end(id), Ended::Gone);
+    }
+    #[test]
+    fn icons_come_from_the_file() {
+        let p = icon(&format!(r"{}\explorer.exe", windows_folder()), 40).unwrap();
+        assert!(p.w > 20 && p.w <= 40 && p.h > 20 && p.h <= 40, "{}x{}", p.w, p.h);
+        assert!(icon(&format!(r"{}\System32\lsass.exe", windows_folder()), 40).is_none(), "it has none");
+        assert!(icon(r"C:\not\there.exe", 40).is_none());
+        assert!(icon(&"x".repeat(400), 40).is_none());
     }
     #[test]
     fn one_look_is_quick() {
