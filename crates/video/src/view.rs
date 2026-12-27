@@ -8,7 +8,7 @@ use skew_cut::{export, free_name, Fault, Source};
 use skew_platform::image::{save_png, Pixels};
 use skew_platform::util;
 use skew_play::{pictures, News, Player};
-use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui, EASE, LEAN};
+use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -545,9 +545,9 @@ impl Editor {
             }
             ui.p.stroke(rect(l, strip.y - 1.0, r - l, strip.h + 2.0), 8.0, if on { 2.5 } else { 1.0 }, ink);
             if on {
-                for (at, side) in [(l, 0.0), (r - 9.0, 1.0)] {
+                for at in [l, r - 9.0] {
                     ui.p.fill(rect(at, strip.y - 1.0, 9.0, strip.h + 2.0), 4.0, ink);
-                    ui.p.slant(rect(at + 3.0, strip.cy() - 7.0, 4.0 - side, 14.0), LEAN / 2.0, 1.0, c.on_accent);
+                    ui.p.fill(rect(at + 3.5, strip.cy() - 7.0, 2.0, 14.0), 1.0, c.on_accent);
                 }
             }
             ui.p.unclip();
@@ -599,10 +599,10 @@ impl Editor {
         ui.icon_button(small(mid.cut_left(36.0)), g::KEY_BACK, tr("Previous keyframe"), Act::Key(false));
         ui.icon_button(small(mid.cut_left(36.0)), g::BACK, tr("One picture back"), Act::Frame(-1));
         let play = mid.cut_left(52.0).center(48.0, 36.0);
-        ui.p.slant(play, EASE, 9.0, c.accent);
+        ui.p.fill(play, play.h / 2.0, c.accent);
         let on = self.playing || self.wanted;
         ui.p.icon(if on { g::PAUSE } else { g::PLAY }, play, 16.0, c.on_accent);
-        ui.spot(play, tr(if on { "Pause" } else { "Play" }), Some(9.0), Act::Play);
+        ui.spot(play, tr(if on { "Pause" } else { "Play" }), Some(play.h / 2.0), Act::Play);
         ui.icon_button(small(mid.cut_left(36.0)), g::ON, tr("One picture on"), Act::Frame(1));
         ui.icon_button(small(mid.cut_left(36.0)), g::KEY_ON, tr("Next keyframe"), Act::Key(true));
     }
@@ -615,8 +615,8 @@ impl Editor {
             a.cut_right(16.0);
             ui.text(tr("Saving…"), a.cut_left(90.0), 13.0, 600, c.text);
             let bar = a.center(a.w, 8.0);
-            ui.p.slant(bar, LEAN, 3.0, c.track);
-            ui.p.slant(rect(bar.x, bar.y, (bar.w * *share as f32).max(12.0), bar.h), LEAN, 3.0, c.accent);
+            ui.p.fill(bar, bar.h / 2.0, c.track);
+            ui.p.fill(rect(bar.x, bar.y, (bar.w * *share as f32).max(12.0), bar.h), bar.h / 2.0, c.accent);
             return;
         }
         let w = wide(ui, tr("Save"));
@@ -632,7 +632,7 @@ impl Editor {
                 let r = a.cut_left(w);
                 let lit = self.m.joined == on;
                 if lit {
-                    ui.p.slant(r, EASE, 9.0, c.track);
+                    ui.p.fill(r, r.h / 2.0, c.track);
                 }
                 ui.center(
                     tr(label),
@@ -648,7 +648,7 @@ impl Editor {
                     },
                 );
                 if can || !on {
-                    ui.spot(r, tr(label), Some(9.0), Act::Join(on));
+                    ui.spot(r, tr(label), Some(r.h / 2.0), Act::Join(on));
                 }
                 a.cut_left(4.0);
             }
@@ -678,7 +678,7 @@ impl Editor {
         let r = a.center(460.0, 250.0);
         let mut b = r;
         let face = b.cut_top(92.0).center(104.0, 76.0);
-        ui.p.slant(face, LEAN / 2.0, 14.0, c.track);
+        ui.p.fill(face, 24.0, c.track);
         ui.p.icon(g::CUT, face, 30.0, c.accent);
         b.cut_top(10.0);
         let busy = self.opening > 0;
@@ -787,7 +787,7 @@ impl App for Editor {
         let q = r.inset(0.0, 3.0);
         if on {
             ui.p.fill(q, 12.0, c.track);
-            ui.p.slant(rect(q.x + 5.0, q.cy() - 9.0, 10.0, 18.0), LEAN, 1.5, c.accent);
+            ui.p.fill(rect(q.x + 8.0, q.cy() - 9.0, 3.0, 18.0), 1.5, c.accent);
         }
         ui.spot(q, &format!("{} {}", tr("Piece"), i + 1), Some(12.0), Act::Row(i));
         let mut a = q.inset(20.0, 0.0);
