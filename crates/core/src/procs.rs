@@ -311,7 +311,7 @@ impl Default for History {
     }
 }
 
-/// `12.5 %` below ten with a digit after the point, and never `0.0` for something that does work.
+/// Below ten with a digit after the point, and never `0.0` for something that does work.
 pub fn percent(share: f32) -> String {
     let p = share.clamp(0.0, 1.0) * 100.0;
     let s = match p {
@@ -319,7 +319,7 @@ pub fn percent(share: f32) -> String {
         p if p < 9.95 => format!("{p:.1}"),
         p => format!("{p:.0}"),
     };
-    format!("{} %", if crate::i18n::decimal_comma() { s.replace('.', ",") } else { s })
+    crate::i18n::percent(if crate::i18n::decimal_comma() { s.replace('.', ",") } else { s })
 }
 
 #[cfg(test)]
@@ -445,9 +445,9 @@ mod tests {
     }
     #[test]
     fn percentages() {
-        assert_eq!(percent(0.0004), "0 %");
-        assert_eq!(percent(0.0012), "0.1 %");
-        assert_eq!(percent(0.0996), "10 %");
-        assert_eq!(percent(1.5), "100 %");
+        assert_eq!(percent(0.0004), "0%");
+        assert_eq!(percent(0.0012), "0.1%");
+        assert_eq!(percent(0.0996), "10%");
+        assert_eq!(percent(1.5), "100%");
     }
 }
