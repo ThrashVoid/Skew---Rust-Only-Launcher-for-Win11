@@ -219,6 +219,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         "welcome3" => What::Welcome(3),
+        "crop" => {
+            // The cover of the song, twice as wide as it is high.
+            let one = st.cover.as_ref()?.0.clone();
+            let mut wide = Vec::with_capacity(one.bgra.len() * 2);
+            for line in one.bgra.chunks(one.w as usize * 4) {
+                wide.extend_from_slice(line);
+                wide.extend(line.chunks(4).rev().flatten());
+            }
+            let view = skew_core::profile::View { x: 0.4, y: 0.5, zoom: 1.5 };
+            st.crop = Some(Crop { whole: Bitmap::new(one.w * 2, one.h, wide), name: String::new(), view, back: What::Welcome(1) });
+            What::Crop
+        }
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),

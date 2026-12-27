@@ -116,7 +116,8 @@ pub fn picture(ui: &mut Ui, r: Rect) {
     ui.p.circle(b.cx(), b.cy(), s / 2.0 + 2.0, ui.c.card);
     ui.p.circle(b.cx(), b.cy(), s / 2.0, ui.c.accent);
     ui.p.icon(g::BRUSH, b, s * 0.5, ui.c.on_accent);
-    ui.spot(r, tr("Choose a picture"), r.h / 2.0, Act::ChoosePicture).tip = Some(tr("Choose a picture").into());
+    let label = if ui.st.cfg.general.picture.is_empty() { tr("Choose a picture") } else { tr("Change or crop the picture") };
+    ui.spot(r, label, r.h / 2.0, Act::AdjustPicture).tip = Some(label.into());
 }
 pub fn name(ui: &mut Ui, r: Rect) {
     let hint = ui.st.user.split(' ').next().filter(|n| !n.is_empty()).unwrap_or(tr("What to call you")).to_string();

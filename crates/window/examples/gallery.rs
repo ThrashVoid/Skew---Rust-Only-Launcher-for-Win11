@@ -1,4 +1,4 @@
-//! Everything a window can do, with nothing behind it. `gallery` opens it, `gallery picture.png [light]` draws it.
+//! Everything a window can do, with nothing behind it. `gallery` opens it, `gallery picture.png [light] [ask]` draws it.
 use skew_core::{rect, Rect};
 use skew_window::*;
 
@@ -6,12 +6,15 @@ struct Gallery {
     chosen: usize,
     count: usize,
     found: usize,
+    asking: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 enum Act {
     Row(usize),
     More,
+    Ask,
     Reset,
+    Keep,
 }
 enum Msg {
     Counted(usize),
@@ -32,7 +35,7 @@ impl App for Gallery {
         let mut foot = a.cut_bottom(52.0).inset(16.0, 9.0);
         ui.button(foot.cut_right(120.0), None, "Add more", Kind::Main, Act::More);
         foot.cut_right(10.0);
-        ui.button(foot.cut_right(90.0), None, "Reset", Kind::Normal, Act::Reset);
+        ui.button(foot.cut_right(90.0), None, "Reset", Kind::Normal, Act::Ask);
         ui.text(&format!("{} rows, counted {}", self.count, self.found), foot, 13.0, 400, ui.c.dim);
         ui.list("rows", a.inset(8.0, 0.0), 34.0, self.count);
     }
@@ -46,12 +49,27 @@ impl App for Gallery {
         ui.right(&format!("{} KB", i * 37 % 911), q.inset(14.0, 0.0), 12.5, 400, ui.c.dim);
         ui.spot(q, &format!("Row {i}"), Some(9.0), Act::Row(i));
     }
+    fn sheet(&self) -> Option<(f32, f32)> {
+        self.asking.then_some((380.0, 158.0))
+    }
+    fn draw_sheet(&self, r: Rect, ui: &mut Ui<Act>) {
+        let mut a = r.inset(22.0, 18.0);
+        ui.text("Start again?", a.cut_top(28.0), 17.0, 600, ui.c.text);
+        ui.text(&format!("This leaves 100 of {} rows.", self.count), a.cut_top(30.0), 13.0, 400, ui.c.dim);
+        let mut foot = a.cut_bottom(34.0);
+        ui.button(foot.cut_right(100.0), None, "Reset", Kind::Danger, Act::Reset);
+        foot.cut_right(10.0);
+        ui.button(foot.cut_right(100.0), None, "Keep", Kind::Normal, Act::Keep);
+    }
+    fn leave_sheet(&mut self, _: &mut Cx<Self>) {
+        self.asking = false;
+    }
     fn act(&mut self, act: Act, how: How, cx: &mut Cx<Self>) {
         match act {
             Act::Row(i) => {
                 self.chosen = i;
                 if how.button == Button::Right {
-                    cx.menu(how.at, vec![Item::new('\u{E710}', "Add more", Act::More).hint("Ctrl+N"), Item::Line, Item::new('\u{E72C}', "Reset", Act::Reset)]);
+                    cx.menu(how.at, vec![Item::new('\u{E710}', "Add more", Act::More).hint("Ctrl+N"), Item::Line, Item::new('\u{E72C}', "Reset", Act::Ask)]);
                 }
             }
             Act::More => {
@@ -61,8 +79,10 @@ impl App for Gallery {
                     l.send(Msg::Counted((0..n).count()));
                 });
             }
+            Act::Ask => self.asking = true,
+            Act::Keep => self.asking = false,
             Act::Reset => {
-                *self = Gallery { chosen: 0, count: 100, found: 0 };
+                *self = Gallery { chosen: 0, count: 100, found: 0, asking: false };
                 cx.rewind("rows");
             }
         }
@@ -71,6 +91,7 @@ impl App for Gallery {
         match k.code {
             0x26 => self.chosen = self.chosen.saturating_sub(1),
             0x28 => self.chosen = (self.chosen + 1).min(self.count - 1),
+            0x2E => self.asking = true,
             _ => return false,
         }
         cx.see("rows", self.chosen);
@@ -89,8 +110,8 @@ impl App for Gallery {
 }
 
 fn main() -> windows::core::Result<()> {
-    let new = Gallery { chosen: 3, count: 1000, found: 0 };
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let new = Gallery { chosen: 3, count: 1000, found: 0, asking: args.last().is_some_and(|a| a == "ask") };
     match args.first() {
         Some(f) => skew_platform::image::save_png(f.as_ref(), &snapshot(&new, (820.0, 560.0), 2.0, args.get(1).is_none_or(|a| a != "light"), 0.0)?),
         None => run(Options { name: "Skew.Gallery", size: (820.0, 560.0), least: (480.0, 320.0) }, |_| new),

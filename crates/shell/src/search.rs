@@ -71,6 +71,11 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
     v.push(if start { (g::UNPIN, tr("Unpin from Start"), Act::StartPin(id.into(), false)) } else { (g::PIN, tr("Pin to Start"), Act::StartPin(id.into(), true)) });
     let bar = st.pins().iter().any(|p| p == id);
     v.push(if bar { (g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.into())) } else { (g::PIN, tr("Pin to the bar"), Act::Pin(id.into())) });
+    if st.cfg.search.hidden.iter().any(|h| h == id) {
+        v.push((g::EYE, tr("Show in Start again"), Act::HideInStart(id.into(), false)));
+    } else if st.app(id).is_some_and(|a| !a.extra) {
+        v.push((g::HIDE, tr("Hide from Start"), Act::HideInStart(id.into(), true)));
+    }
     let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
         Remove::No => vec![],
         // Steam asks by itself, and the list of Windows has a button of its own.
@@ -112,8 +117,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
-    for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
+    let s = &st.cfg.search;
+    for a in st.apps.iter().filter(|a| s.everything || !s.hidden.contains(&a.id)) {
+        // The same name twice says nothing: the app itself is enough.
+        if a.extra && st.apps.iter().any(|b| !b.extra && b.name == a.name) {
+            continue;
+        }
+        if let Some(s) = search::score(q, &a.name).map(|s| if a.extra { s - 120 } else { s }) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
             v.push(app_hit(st, &a.id, s + known));
@@ -131,7 +141,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
         ("Colour picker", g::PICKER, Act::ColorPicker),
-        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
+        ("Task Manager", g::SPEED, Act::Tasks),
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {
@@ -210,6 +220,22 @@ mod tests {
         pins_changed(&mut st);
         assert!(can(&st, false) && !can(&st, true));
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
+    }
+    #[test]
+    fn hidden_apps_stay_hidden_until_everything_is_shown() {
+        let mut st = state();
+        let found = |st: &State, q: &str| results(st, q).iter().filter_map(|h| if let Act::Launch(id) = &h.act { Some(id.clone()) } else { None }).collect::<Vec<_>>();
+        st.cfg.search.hidden = vec!["notepad".into()];
+        assert_eq!(found(&st, "not"), ["notion"]);
+        st.cfg.search.everything = true;
+        assert_eq!(found(&st, "not"), ["notion", "notepad"]);
+        assert!(with_app(&st, "notepad").concat().iter().any(|m| matches!(&m.2, Act::HideInStart(id, false) if id == "notepad")));
+        // A pin of one that is hidden, or that cannot be started, does not show either.
+        st.cfg.bar.start_pins = Some(["notepad", "", "steam", "gone"].map(String::from).to_vec());
+        assert_eq!(crate::views::start::pinned(&st), ["steam"]);
+        // Extras can be found, but after the apps.
+        st.apps.push(skew_platform::apps::App { id: "x".into(), name: "Steam Uninstall".into(), extra: true, ..Default::default() });
+        assert_eq!(found(&st, "steam"), ["steam", "x"]);
     }
     #[test]
     fn an_app_can_be_found_and_removed() {
