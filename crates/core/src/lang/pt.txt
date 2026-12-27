@@ -621,3 +621,6 @@ Turns short codes into whole texts while you type = Transforma códigos curtos e
 Chat on IRC = Converse no IRC
 Pictures from its makers = Imagens dos seus criadores
 Screenshot of {} = Captura de tela de {}
+Read, mark up and fill in PDF files = Leia, anote e preencha arquivos PDF
+Write notes and documents in Markdown = Escreva notas e documentos em Markdown
+Look at pictures and touch them up = Veja imagens e faça retoques

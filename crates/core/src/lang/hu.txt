@@ -618,3 +618,6 @@ Turns short codes into whole texts while you type = Gépelés közben rövid kó
 Chat on IRC = Csevegés IRC-n
 Pictures from its makers = A készítők képei
 Screenshot of {} = Képernyőkép: {}
+Read, mark up and fill in PDF files = PDF-fájlok olvasása, jelölése és kitöltése
+Write notes and documents in Markdown = Jegyzetek és dokumentumok írása Markdownban
+Look at pictures and touch them up = Képek nézegetése és javítgatása

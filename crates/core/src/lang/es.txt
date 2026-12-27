@@ -620,3 +620,6 @@ Turns short codes into whole texts while you type = Convierte abreviaturas en te
 Chat on IRC = Chatea en IRC
 Pictures from its makers = Imágenes de sus creadores
 Screenshot of {} = Captura de pantalla de {}
+Read, mark up and fill in PDF files = Lee, anota y rellena archivos PDF
+Write notes and documents in Markdown = Escribe notas y documentos en Markdown
+Look at pictures and touch them up = Mira imágenes y retócalas

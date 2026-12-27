@@ -139,6 +139,27 @@ licence = "Apache-2.0"
 file = "deckcraft-*-windows-x64.msi"
 
 [[app]]
+id = "darkline"
+name = "Darkline"
+about = "Read, mark up and fill in PDF files"
+like = "Acrobat Reader"
+group = "office"
+repo = "anomalyco/darkline"
+licence = "Apache-2.0"
+file = "darkline-setup-*-windows-x64.exe"
+quiet = "--silent"
+
+[[app]]
+id = "ferrite"
+name = "Ferrite"
+about = "Write notes and documents in Markdown"
+like = "Typora"
+group = "office"
+repo = "OlaProeis/Ferrite"
+licence = "MIT"
+file = "ferrite-windows-x64.msi"
+
+[[app]]
 id = "rscode"
 name = "RSCode"
 about = "Code editor that looks and works like VS Code"
@@ -210,6 +231,16 @@ repo = "nushell/nushell"
 licence = "MIT"
 file = "nu-*-x86_64-pc-windows-msvc.msi"
 winget = "Nushell.Nushell"
+
+[[app]]
+id = "oculante"
+name = "Oculante"
+about = "Look at pictures and touch them up"
+group = "tools"
+repo = "woelper/oculante"
+licence = "MIT"
+file = "oculante_setup.exe"
+quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 
 [[app]]
 id = "rustdesk"

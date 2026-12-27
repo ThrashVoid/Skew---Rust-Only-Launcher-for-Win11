@@ -617,3 +617,6 @@ Turns short codes into whole texts while you type = Превращает кор�
 Chat on IRC = Общение в IRC
 Pictures from its makers = Изображения от разработчиков
 Screenshot of {} = Снимок экрана: {}
+Read, mark up and fill in PDF files = Чтение, пометки и заполнение файлов PDF
+Write notes and documents in Markdown = Заметки и документы в Markdown
+Look at pictures and touch them up = Просмотр и лёгкая правка изображений

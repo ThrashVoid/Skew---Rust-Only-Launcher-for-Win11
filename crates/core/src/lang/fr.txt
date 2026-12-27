@@ -618,3 +618,6 @@ Turns short codes into whole texts while you type = Transforme des abréviations
 Chat on IRC = Discuter sur IRC
 Pictures from its makers = Images de ses créateurs
 Screenshot of {} = Capture d’écran de {}
+Read, mark up and fill in PDF files = Lire, annoter et remplir des fichiers PDF
+Write notes and documents in Markdown = Écrire des notes et des documents en Markdown
+Look at pictures and touch them up = Regarder des images et les retoucher

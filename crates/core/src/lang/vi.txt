@@ -621,3 +621,6 @@ Turns short codes into whole texts while you type = Biến mã ngắn thành c�
 Chat on IRC = Trò chuyện trên IRC
 Pictures from its makers = Hình ảnh từ nhà phát triển
 Screenshot of {} = Ảnh chụp màn hình của {}
+Read, mark up and fill in PDF files = Đọc, đánh dấu và điền tệp PDF
+Write notes and documents in Markdown = Viết ghi chú và tài liệu bằng Markdown
+Look at pictures and touch them up = Xem ảnh và chỉnh sửa nhẹ
