@@ -247,8 +247,8 @@ pub struct App {
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
-    /// The first panel has nothing left to load.
-    warm: bool,
+    /// How many panels were painted ahead, so that they have nothing left to load.
+    warm: usize,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// About updates, from one run to the next.
@@ -360,7 +360,7 @@ impl App {
             taking: None,
             reveal: false,
             apps_at: None,
-            warm: false,
+            warm: 0,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
@@ -1129,7 +1129,7 @@ impl App {
                 self.windows();
                 self.refresh_search();
                 self.dirty |= topic::APPS | topic::SEARCH;
-                if !self.warm {
+                if self.warm == 0 {
                     // Start has something to show now.
                     self.later(Tick::Warm, 400);
                 }
@@ -1945,17 +1945,21 @@ impl App {
         self.soft = true;
         self.dirty |= topic::VIEW;
     }
-    /// Paint Start once where nobody sees it. The first panel after the computer was turned on makes Windows read
-    /// fonts and parts of its graphics from the disk, which was measured to take up to 0.8 seconds. The dock stands
-    /// still by now, and whoever clicks later gets an answer at once.
+    /// Paint each panel once where nobody sees it, one at a time. The first one after the computer was turned on makes
+    /// Windows read fonts and parts of its graphics from the disk, which was measured to take up to 0.8 seconds. The
+    /// dock stands still by now, and whoever clicks later gets an answer at once.
     fn warm(&mut self) {
-        if std::mem::replace(&mut self.warm, true) || self.shown.panel.is_some() || self.game {
-            return;
+        let all = [What::Start, What::Home, What::Quick(Quick::Main), What::Market, What::Settings(Page::General)];
+        let Some(what) = all.get(self.warm) else { return self.later(Tick::Trim, 5000) };
+        if self.shown.panel.is_some() || self.shown.menu.is_some() || self.game {
+            return self.later(Tick::Warm, if self.game { 60_000 } else { 3000 });
         }
-        let Some(i) = self.screens.iter().position(|s| s.m.id == self.here()) else { return };
-        if self.screens[i].warm(&self.st, self.motion).is_ok() {
-            self.later(Tick::Trim, 5000);
+        self.warm += 1;
+        let here = self.here();
+        if let Some(s) = self.screens.iter_mut().find(|s| s.m.id == here) {
+            let _ = s.warm(&self.st, self.motion, what);
         }
+        self.later(Tick::Warm, 150);
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
