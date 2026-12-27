@@ -23,3 +23,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - Debloat tools: 30 changes to Windows with a page that shows each value first, undo for all of them, and removing preinstalled apps.
 - A video editor that cuts and joins MP4 and MOV without encoding them again. The original is never written to.
 - VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.
+- A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.

@@ -938,3 +938,7 @@ Choose none = Kijelölés törlése
 Skew has changed settings of Windows for you. Put them back as they were? = A Skew módosította a Windows néhány beállítását. Visszaállítod az eredetit?
 Not everything could be put back. Remove Skew anyway? = Nem sikerült mindent visszaállítani. Így is eltávolítod a Skew-t?
 Turn off ads and clutter in Windows, and take it back at any time = Kapcsold ki a hirdetéseket és a felesleget a Windowsban, bármikor visszavonható
+Look = Megjelenés
+Made of = Anyag
+Blocks = Kockák
+Blocks have letters and icons of squares, and cost the least = A kockák betűi és ikonjai négyzetekből állnak, és ez a legtakarékosabb

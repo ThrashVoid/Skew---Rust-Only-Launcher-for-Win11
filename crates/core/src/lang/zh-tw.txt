@@ -940,3 +940,7 @@ Choose none = 取消選擇
 Skew has changed settings of Windows for you. Put them back as they were? = Skew 為你變更過 Windows 設定。要恢復原狀嗎？
 Not everything could be put back. Remove Skew anyway? = 有些設定無法恢復。仍要移除 Skew 嗎？
 Turn off ads and clutter in Windows, and take it back at any time = 關閉 Windows 中的廣告和多餘內容，隨時可以恢復
+Look = 外觀
+Made of = 材質
+Blocks = 方塊
+Blocks have letters and icons of squares, and cost the least = 方塊風格的文字和圖示由方格組成，最省資源

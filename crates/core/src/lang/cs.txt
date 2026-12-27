@@ -938,3 +938,7 @@ Choose none = Nevybrat nic
 Skew has changed settings of Windows for you. Put them back as they were? = Skew za vás změnil některá nastavení Windows. Vrátit je do původního stavu?
 Not everything could be put back. Remove Skew anyway? = Všechno se vrátit nepodařilo. Přesto Skew odebrat?
 Turn off ads and clutter in Windows, and take it back at any time = Vypněte reklamy a zbytečnosti ve Windows a kdykoli to vraťte zpět
+Look = Vzhled
+Made of = Materiál
+Blocks = Bloky
+Blocks have letters and icons of squares, and cost the least = Bloky mají písmo a ikony ze čtverečků a jsou nejméně náročné

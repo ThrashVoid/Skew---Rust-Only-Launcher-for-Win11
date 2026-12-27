@@ -2,7 +2,7 @@
 # the Windows taskbar always comes back, and uninstalling leaves nothing behind.
 # It hides the taskbar of whoever runs it, so it is meant for a build machine.
 #   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
-# -Part runs only that part: basics, kill, laptop or install.
+# -Part runs only that part: basics, blocks, kill, laptop or install.
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test", [string]$Part = "")
 # What Skew may take. Lower a number when Skew got better, and raise one only for a reason that is worth its price.
 # These machines paint everything on the processor, so a normal computer is faster than this.
@@ -169,6 +169,54 @@ Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
 Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
 
+function Measured {
+  Say "How fast it is and what it costs"
+  $p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
+  Check "the measuring ends" ($p.WaitForExit(120000))
+  $n = @{}
+  if (Test-Path "$Out\numbers.txt") {
+    Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; if ($_ -notmatch "^#") { $k, $v = $_ -split " "; $n[$k] = [double]$v } }
+  }
+  # Windows 11 is only there on ARM, where every instruction of Skew is translated first.
+  $slow = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { 2 } else { 1 }
+  foreach ($k in $limits.Keys) {
+    $most = $limits[$k] * $slow
+    Check "$k is $($n[$k]), at most $most" ($n.ContainsKey($k) -and $n[$k] -le $most)
+  }
+  Clean
+  # Once more for the pictures: taking them would have spoiled the times.
+  Start-Process $Exe "--measure", "`"$Out\again.txt`""
+  Start-Sleep 5
+  foreach ($i in 1..5) { Start-Sleep -Milliseconds 420; Shot "6-panel-$i" }
+  Clean
+}
+
+if ($Part -in "", "blocks") {
+$settings = "$env:SKEW_HOME\profiles\main\config.toml"
+$before = Get-Content $settings -Raw
+Set-Content $settings "$before`n[look]`nskin = `"pixel`""
+Say "The blocky look"
+Start-Process $Exe
+Check "it comes up" ($null -ne (Until "hidden" 20))
+Start-Sleep 5
+Shot "a-dock"
+foreach ($w in "tasks", "files", "debloat") {
+  $p = Start-Process $Exe "--$w" -PassThru
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+  Check "$w opens" ([Desk]::Windows($p.Id) -gt 0)
+  Start-Sleep 3
+  Shot "a-$w"
+  $null = $p.CloseMainWindow()
+  Check "$w closes" ($p.WaitForExit(5000))
+  if (-not $p.HasExited) { $p.Kill() }
+}
+Clean
+# It has to keep to the same limits as glass.
+Measured
+Set-Content $settings $before
+}
+
 if ($Part -in "", "basics") {
 Say "--try changes nothing"
 Start-Process $Exe --try
@@ -279,25 +327,7 @@ Start-Sleep 2
 Check "a second press brings no second one" (@(Copies | Where-Object { $_.CommandLine -match "--tasks" }).Count -eq 1)
 Check "Skew is still there" ($null -ne (Main))
 Clean
-Say "How fast it is and what it costs"
-$p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
-Check "the measuring ends" ($p.WaitForExit(120000))
-$n = @{}
-if (Test-Path "$Out\numbers.txt") {
-  Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; if ($_ -notmatch "^#") { $k, $v = $_ -split " "; $n[$k] = [double]$v } }
-}
-# Windows 11 is only there on ARM, where every instruction of Skew is translated first.
-$slow = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { 2 } else { 1 }
-foreach ($k in $limits.Keys) {
-  $most = $limits[$k] * $slow
-  Check "$k is $($n[$k]), at most $most" ($n.ContainsKey($k) -and $n[$k] -le $most)
-}
-Clean
-# Once more for the pictures: taking them would have spoiled the times.
-Start-Process $Exe "--measure", "`"$Out\again.txt`""
-Start-Sleep 5
-foreach ($i in 1..5) { Start-Sleep -Milliseconds 420; Shot "6-panel-$i" }
-Clean
+Measured
 
 $gallery = Join-Path (Split-Path $Exe) "gallery.exe"
 if (Test-Path $gallery) {

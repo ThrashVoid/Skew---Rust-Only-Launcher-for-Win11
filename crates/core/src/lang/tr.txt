@@ -940,3 +940,7 @@ Choose none = Hiçbirini seçme
 Skew has changed settings of Windows for you. Put them back as they were? = Skew sizin için Windows ayarlarını değiştirdi. Eski hâline döndürülsün mü?
 Not everything could be put back. Remove Skew anyway? = Her şey geri alınamadı. Skew yine de kaldırılsın mı?
 Turn off ads and clutter in Windows, and take it back at any time = Windows’taki reklamları ve gereksizleri kapatın, istediğiniz zaman geri alın
+Look = Görünüm
+Made of = Malzeme
+Blocks = Bloklar
+Blocks have letters and icons of squares, and cost the least = Blokların harfleri ve simgeleri karelerden oluşur ve en hafifidir

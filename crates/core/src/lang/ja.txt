@@ -940,3 +940,7 @@ Choose none = 選択を解除
 Skew has changed settings of Windows for you. Put them back as they were? = SkewはWindowsの設定を変更しました。元に戻しますか？
 Not everything could be put back. Remove Skew anyway? = 一部を元に戻せませんでした。それでもSkewを削除しますか？
 Turn off ads and clutter in Windows, and take it back at any time = Windowsの広告や不要なものをオフにします。いつでも元に戻せます
+Look = 外観
+Made of = 素材
+Blocks = ブロック
+Blocks have letters and icons of squares, and cost the least = ブロックは文字とアイコンが四角でできていて、最も軽量です

@@ -941,3 +941,7 @@ Choose none = Bỏ chọn tất cả
 Skew has changed settings of Windows for you. Put them back as they were? = Skew đã thay đổi một số cài đặt Windows cho bạn. Khôi phục như cũ?
 Not everything could be put back. Remove Skew anyway? = Không thể khôi phục tất cả. Vẫn gỡ Skew?
 Turn off ads and clutter in Windows, and take it back at any time = Tắt quảng cáo và những thứ thừa trong Windows, có thể hoàn tác bất cứ lúc nào
+Look = Giao diện
+Made of = Chất liệu
+Blocks = Khối
+Blocks have letters and icons of squares, and cost the least = Khối có biểu tượng làm từ các ô vuông và nhẹ máy nhất

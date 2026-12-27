@@ -941,3 +941,7 @@ Choose none = Não escolher nada
 Skew has changed settings of Windows for you. Put them back as they were? = O Skew alterou configurações do Windows para você. Voltar a como estavam?
 Not everything could be put back. Remove Skew anyway? = Não foi possível restaurar tudo. Remover o Skew mesmo assim?
 Turn off ads and clutter in Windows, and take it back at any time = Desative anúncios e excessos do Windows e desfaça quando quiser
+Look = Aparência
+Made of = Material
+Blocks = Blocos
+Blocks have letters and icons of squares, and cost the least = Os blocos têm letras e ícones feitos de quadrados e são os mais leves

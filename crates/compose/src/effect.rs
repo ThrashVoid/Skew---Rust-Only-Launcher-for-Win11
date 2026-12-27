@@ -27,6 +27,11 @@ impl Effect {
         // Deviation, optimisation (balanced), border (hard: no transparent edge creeping in).
         Effect { id: CLSID_D2D1GaussianBlur, values: vec![Value::F32(sigma), Value::U32(1), Value::U32(1)], source }.into()
     }
+    /// The source again and again, in both directions.
+    pub fn tiled(source: IGraphicsEffectSource) -> IGraphicsEffect {
+        let wrap = D2D1_BORDER_EDGE_MODE_WRAP.0 as u32;
+        Effect { id: CLSID_D2D1Border, values: vec![Value::U32(wrap), Value::U32(wrap)], source }.into()
+    }
 }
 
 impl IGraphicsEffect_Impl for Effect_Impl {
