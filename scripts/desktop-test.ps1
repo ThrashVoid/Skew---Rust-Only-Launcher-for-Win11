@@ -164,9 +164,11 @@ if ($null -eq (Until "hidden" 20)) { Check "the taskbar is hidden" $false }
 Start-Sleep 3
 Copies | Sort-Object { $_.CommandLine -notmatch "--watch" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
+# Explorer may show a taskbar that hides itself at any time, so what counts is whether the note is still there.
+Check "nobody was left to clean up" ((Copies).Count -eq 0 -and (Test-Path "$env:SKEW_HOME\taskbar.txt"))
 Say "      taskbar now: $(Taskbar)"
 Run "--restore"
-Check "--restore brings it back" ($null -ne (Until "seen" 10))
+Check "--restore brings it back" (($null -ne (Until "seen" 10)) -and -not (Test-Path "$env:SKEW_HOME\taskbar.txt"))
 Clean
 
 }
