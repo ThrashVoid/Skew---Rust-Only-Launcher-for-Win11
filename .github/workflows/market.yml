@@ -1,0 +1,29 @@
+name: market
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["crates/market/**", "crates/core/src/market/**", ".github/workflows/market.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - shell: pwsh
+        run: |
+          $repos = "rokartur/rscode","zed-industries/zed","lapce/lapce","storytold/artcraft","storytold/craft-launcher","storytold/photocraft","storytold/vectorcraft","storytold/filmcraft","storytold/lightcraft","storytold/pdfcraft","storytold/effectcraft","storytold/designcraft","storytold/figcraft","storytold/soundcraft","storytold/anicraft","storytold/wordcraft","storytold/gridcraft","storytold/deckcraft","storytold/cadcraft","GraphiteEditor/Graphite","CyberTimon/RapidRAW","rustdesk/rustdesk","alacritty/alacritty","wezterm/wezterm","raphamorim/rio","neovide/neovide","helix-editor/helix","nushell/nushell","GyulyVGC/sniffnet","espanso/espanso","squidowl/halloy","qarmin/czkawka","ruffle-rs/ruffle","gyroflow/gyroflow","rerun-io/rerun","woelper/oculante","starship/starship","ajeetdsouza/zoxide","rustdesk/rustdesk","spacedriveapp/spacedrive","Kindly-Inc/kindly","cocoindex-io/x","slint-ui/slint","typst/typst","sxyazi/yazi"
+          foreach ($r in $repos) {
+            $i = gh api "repos/$r" 2>$null | ConvertFrom-Json
+            if (-not $i.full_name) { "=== $r MISSING"; continue }
+            "=== $($i.full_name) stars=$($i.stargazers_count) licence=$($i.license.spdx_id) lang=$($i.language) archived=$($i.archived) created=$($i.created_at)"
+            $l = gh api "repos/$r/releases?per_page=8" | ConvertFrom-Json
+            foreach ($x in $l) { "  $($x.tag_name) pre=$($x.prerelease) $($x.published_at) files=$($x.assets.Count)" }
+            $n = $l | Where-Object { -not $_.prerelease -and $_.assets.Count } | Select-Object -First 1
+            foreach ($a in $n.assets) { if ($a.name -match 'win|\.exe|\.msi|x86_64-pc') { "    $($a.name) $($a.size) $($a.digest)" } }
+          }
+          exit 0
