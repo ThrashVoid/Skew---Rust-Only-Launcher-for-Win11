@@ -2,8 +2,9 @@
 //! The same run guards the limits in every build and tells the truth about a computer nobody here has seen.
 
 use crate::app::{App, Tick};
+use crate::overlay::Side;
 use crate::state::{Page, Quick, What};
-use skew_core::config::Edge;
+use skew_core::config::{Edge, Hide};
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -21,6 +22,9 @@ const ROUNDS: usize = 8;
 /// How long nothing happens for the measurement at rest.
 const REST: u64 = 30_000;
 /// Milliseconds that are worth a note.
+/// How often the hidden dock is called: as usual, after a long rest, while the computer is busy.
+const CALLS: [&str; 3] = ["hover", "hover.rested", "hover.busy"];
+const EACH: usize = 6;
 const SLOW: f64 = 16.0;
 const SLOW_SHOWN: f64 = 60.0;
 
@@ -30,6 +34,8 @@ const ABOUT: &str = "Times in milliseconds, memory in MB, idle in percent of one
 start: from starting the program to the first picture of the dock.
 drawn: from the request to everything being painted. shown: until Windows had it on its way to the screen.
 frame: from one picture of the desktop to the next while panels move. late: percent of them that came too late.
+hover: the hidden dock is called with the pointer, from the edge to when it is on its way. .rested: after a long time
+of nothing. .busy: while other programs use all of the processor. Their frames count until the dock is in its place.
 blocked: the longest time during which a click would have had to wait.
 ";
 
@@ -39,6 +45,8 @@ enum Step {
     Open(usize),
     Close(usize),
     Move(usize),
+    Tuck(usize),
+    Call(usize),
     Rest,
     End,
 }
@@ -59,6 +67,11 @@ pub struct Measure {
     /// The time from one picture of the desktop to the next, while something moves.
     pace: Arc<Mutex<Vec<f64>>>,
     moving: Arc<AtomicBool>,
+    /// The same while the dock comes back, by the kind of call, and where the last call begins in `pace`.
+    called: [Vec<f64>; 3],
+    since: Option<usize>,
+    /// Keeps the processor busy while it is true.
+    load: Arc<AtomicBool>,
     longest: f64,
     /// What took long while panels moved, and all that happened at rest.
     notes: Vec<String>,
@@ -111,6 +124,9 @@ impl Measure {
             rest: None,
             pace: Default::default(),
             moving: Default::default(),
+            called: Default::default(),
+            since: None,
+            load: Default::default(),
             longest: 0.0,
             notes: vec![],
         }
@@ -135,17 +151,21 @@ impl Measure {
         let _ = writeln!(s, "start {:.1}\nfirst {:.1}", self.start, self.first);
         let mut shown = self.shown.lock().unwrap().clone();
         for (what, v) in [("drawn", &mut self.drawn), ("shown", &mut shown)] {
-            for name in PANELS.iter().map(|p| p.0).chain(["edge"]) {
+            for name in PANELS.iter().map(|p| p.0).chain(["edge"]).chain(CALLS) {
                 let mut of: Vec<f64> = v.iter().filter(|x| x.0 == name).map(|x| x.1).collect();
                 let _ = writeln!(s, "{what}.{name} {:.1}", share(&mut of, 0.5));
             }
-            let mut all: Vec<f64> = v.iter().filter(|x| x.0 != "edge").map(|x| x.1).collect();
+            let mut all: Vec<f64> = v.iter().filter(|x| x.0 != "edge" && !CALLS.contains(&x.0)).map(|x| x.1).collect();
             let _ = writeln!(s, "{what}.most {:.1}\n{what}.worst {:.1}", share(&mut all, 0.95), share(&mut all, 1.0));
         }
         let mut pace = self.pace.lock().unwrap().clone();
         let usual = share(&mut pace, 0.5);
         let late = pace.iter().filter(|t| **t > usual * 1.5).count() as f64 / pace.len().max(1) as f64 * 100.0;
         let _ = writeln!(s, "frame {usual:.2}\nframe.most {:.2}\nframe.late {late:.1}\nblocked {:.1}", share(&mut pace, 0.99), self.longest);
+        for (name, of) in CALLS.iter().zip(&mut self.called) {
+            let late = of.iter().filter(|t| **t > usual * 1.5).count() as f64 / of.len().max(1) as f64 * 100.0;
+            let _ = writeln!(s, "frame.{name} {:.2}\nframe.late.{name} {late:.1}", share(of, 0.95));
+        }
         let (at, used) = self.rest.unwrap_or((Instant::now(), 0.0));
         let _ = writeln!(s, "idle {:.3}", (times().1 - used) / at.elapsed().as_secs_f64().max(0.001) / 10.0);
         let _ = writeln!(s, "memory.start {:.1}\nmemory {:.1}", mb(self.before), mb(private()));
@@ -179,6 +199,10 @@ impl App {
         }
         if m.moving.load(Relaxed) {
             m.longest = m.longest.max(since.elapsed().as_secs_f64() * 1e3);
+        }
+        // The light at the edge answers first; what counts is the dock.
+        if m.asked.is_some_and(|a| CALLS.contains(&a.0)) && self.screens.first().is_some_and(|s| s.side != Side::Here) {
+            return;
         }
         let Some((name, at)) = m.asked.take() else { return };
         let ms = at.elapsed().as_secs_f64() * 1e3;
@@ -220,7 +244,52 @@ impl App {
                 // The last move brings the dock back to where it was.
                 ask(m, "edge");
                 self.set(|c| c.bar.edge = if c.bar.edge == Edge::Bottom { Edge::Top } else { Edge::Bottom });
-                (if n < 5 { Step::Move(n + 1) } else { Step::Rest }, 700)
+                (if n < 5 { Step::Move(n + 1) } else { Step::Tuck(0) }, 700)
+            }
+            Step::Tuck(n) => {
+                if let (Some(from), Some(was)) = (m.since.take(), n.checked_sub(1)) {
+                    let mut pace = m.pace.lock().unwrap();
+                    let from = from.min(pace.len());
+                    m.called[was / EACH].extend(pace.split_off(from));
+                }
+                let last = n == EACH * CALLS.len();
+                if last {
+                    m.load.store(false, Relaxed);
+                }
+                if let Some(s) = self.screens.first() {
+                    self.last = (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2);
+                }
+                self.set(|c| c.bar.hide = if last { Hide::Never } else { Hide::Always });
+                self.look_around();
+                (if last { Step::Rest } else { Step::Call(n) }, 800)
+            }
+            Step::Call(n) => {
+                match n / EACH {
+                    // What a long time without use does: nothing is kept ready any more.
+                    1 => {
+                        self.gfx.trim();
+                        skew_platform::util::give_back();
+                        skew_platform::util::forget_pages();
+                    }
+                    2 if !m.load.swap(true, Relaxed) => {
+                        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+                            let load = m.load.clone();
+                            std::thread::spawn(move || {
+                                while load.load(Relaxed) {
+                                    std::hint::spin_loop()
+                                }
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+                m.since = Some(m.pace.lock().unwrap().len());
+                ask(m, CALLS[n / EACH]);
+                if let Some(s) = self.screens.first() {
+                    self.last = (s.m.x + s.m.w / 3, if self.st.cfg.bar.edge == Edge::Bottom { s.m.y + s.m.h - 1 } else { s.m.y });
+                }
+                self.at_the_edge(0);
+                (Step::Tuck(n + 1), 600)
             }
             Step::Rest if m.moving.swap(false, Relaxed) => (Step::Rest, 6000),
             Step::Rest => {

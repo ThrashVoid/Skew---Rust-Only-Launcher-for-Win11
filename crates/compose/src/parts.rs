@@ -70,13 +70,6 @@ impl Frame {
             self.shape.SetFillBrush(&b)
         }
     }
-    /// Lean to the right by this share of the height, wherever it goes, but by `most` pixels at the most.
-    pub fn lean(&self, by: f32, most: f32) -> Result<()> {
-        let k = format!("Min({by}, {most} / Max(g.Size.Y, 1))");
-        let e = self.geo.Compositor()?.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Matrix3x2(1, 0, -{k}, 1, {k} * (g.Offset.Y + g.Size.Y / 2), 0)")))?;
-        e.SetReferenceParameter(h!("g"), &self.geo)?;
-        self.shape.StartAnimation(h!("TransformMatrix"), &e)
-    }
     pub fn at(&self) -> Option<Rect> {
         self.at.get()
     }

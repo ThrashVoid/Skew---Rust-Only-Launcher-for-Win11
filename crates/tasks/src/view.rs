@@ -9,7 +9,7 @@ use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::procs::{self, Ended, Looker};
 use skew_platform::{stats, util, wins};
-use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui, EASE, LEAN};
+use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Sender};
@@ -172,10 +172,10 @@ impl App for Tasks {
             let on = m.kind == kind;
             let r = rect(x, bar.y + 3.0, ui.p.measure(label, 12.5, 600) + 30.0, 28.0);
             if on {
-                ui.p.slant(r, EASE, 8.0, c.raised);
+                ui.p.fill(r, r.h / 2.0, c.raised);
             }
             ui.center(label, r, 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
-            ui.spot(r, label, Some(8.0), Act::Kind(kind));
+            ui.spot(r, label, Some(r.h / 2.0), Act::Kind(kind));
             x = r.right() + 2.0;
         }
         if count > 0 {
@@ -374,7 +374,7 @@ impl Tasks {
         let cells = r.columns(4, 18.0);
         for (i, ((glyph, label, value, more, history, most, by), cell)) in all.into_iter().zip(cells).enumerate() {
             if i > 0 {
-                ui.p.slant(rect(cell.x - 13.0, r.cy() - 24.0, 9.0, 34.0), LEAN * 0.7, 0.7, c.line);
+                ui.p.fill(rect(cell.x - 9.5, r.cy() - 24.0, 1.0, 34.0), 0.5, c.line);
             }
             let on = m.by == by;
             let col = if on { c.accent } else { c.dim };
@@ -427,7 +427,7 @@ impl Tasks {
         let texts = [Some(percent(cpu)).filter(|s| *s != zero).unwrap_or_default(), bytes(memory), speed(moved)];
         for ((cell, heat), text) in cells.into_iter().zip(heat).zip(texts) {
             if heat > 0.04 {
-                ui.p.slant(rect(cell.x + 6.0, cell.y + 4.0, cell.w + 2.0, cell.h - 8.0), EASE, 6.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
+                ui.p.fill(rect(cell.x + 6.0, cell.y + 4.0, cell.w + 2.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
             }
             ui.right(&text, cell, 12.5, if heat > 0.25 { 600 } else { 400 }, ink);
         }
