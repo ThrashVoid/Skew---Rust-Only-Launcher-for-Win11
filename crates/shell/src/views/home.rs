@@ -198,14 +198,7 @@ fn media(ui: &mut Ui, r: Rect) {
     transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
 }
 
-pub(super) fn transport_keys(
-    ui: &mut Ui,
-    keys: Rect,
-    playing: bool,
-    prev: Option<skew_platform::media::Cmd>,
-    toggle: Option<skew_platform::media::Cmd>,
-    next: Option<skew_platform::media::Cmd>,
-) {
+pub(super) fn transport_keys(ui: &mut Ui, keys: Rect, playing: bool, prev: Option<skew_platform::media::Cmd>, toggle: Option<skew_platform::media::Cmd>, next: Option<skew_platform::media::Cmd>) {
     let c = ui.c;
     let m = keys.center(128.0, 32.0);
     let [p, k, n] = [0.0, 48.0, 96.0].map(|x| rect(m.x + x, m.y, 32.0, 32.0));
