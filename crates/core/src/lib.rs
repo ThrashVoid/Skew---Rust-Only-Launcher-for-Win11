@@ -7,6 +7,7 @@ pub mod codes;
 pub mod config;
 pub mod date;
 pub mod debloat;
+pub mod desktop;
 pub mod edit;
 pub mod feeds;
 pub mod i18n;

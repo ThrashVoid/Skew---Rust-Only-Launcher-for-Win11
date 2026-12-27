@@ -71,6 +71,11 @@ jobs:
         with:
           name: debloat
           path: target/fast/examples/debloat.exe
+      - run: cargo build --profile fast --locked -p skew-desktop --example desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wallpaper
+          path: target/fast/examples/desktop.exe
       - name: Draw every view
         run: |
           mkdir views | Out-Null
@@ -86,6 +91,8 @@ jobs:
           foreach ($l in "de","ru") { .\target\fast\examples\video.exe --picture "views\video-small-$l.png" crates\video\tests\valley.mp4 $l small 2>&1 | Write-Host }
           foreach ($t in "dark","light") { foreach ($v in "main","review","apps","undo") { .\target\fast\examples\debloat.exe --picture "views\debloat-$v-$t.png" $t $v 2>&1 | Write-Host } }
           foreach ($l in "de","ru") { .\target\fast\examples\debloat.exe --picture "views\debloat-main-$l.png" $l small 2>&1 | Write-Host }
+          foreach ($v in "folds","ridges","snow","ink","choose","widgets") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v.png" $v 2>&1 | Write-Host }
+          .\target\fast\examples\desktop.exe --picture "views\desktop-choose-light-de.png" choose light de 2>&1 | Write-Host
           exit 0
       - uses: actions/upload-artifact@v4
         with:
@@ -202,9 +209,32 @@ jobs:
           name: desktop-${{ matrix.os }}-debloat
           path: desktop
 
+  # What lies behind the icons: that it stays there, stops when nobody can see it, and leaves no trace.
+  wallpaper:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wallpaper
+          path: bin
+      - run: .\scripts\wallpaper-test.ps1 -Exe bin\desktop.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-wallpaper
+          path: desktop
+
   # Pictures for the README and for whoever reviews a change. Only when the commit asks for it with [pictures].
   pictures:
-    needs: [build, desktop, tasks, video, debloat]
+    needs: [build, desktop, tasks, video, debloat, wallpaper]
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: ubuntu-latest
     permissions:
