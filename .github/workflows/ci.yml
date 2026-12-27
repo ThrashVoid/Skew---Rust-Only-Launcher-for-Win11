@@ -66,6 +66,11 @@ jobs:
           path: |
             target/fast/examples/video.exe
             target/fast/examples/cut.exe
+      - run: cargo build --profile fast --locked -p skew-debloat --example debloat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debloat
+          path: target/fast/examples/debloat.exe
       - name: Draw every view
         run: |
           mkdir views | Out-Null
@@ -79,6 +84,8 @@ jobs:
           foreach ($t in "dark","light") { .\target\fast\examples\video.exe --picture "views\video-$t.png" crates\video\tests\valley.mp4 $t saved 2>&1 | Write-Host }
           .\target\fast\examples\video.exe --picture "views\video-empty-dark.png" none empty 2>&1 | Write-Host
           foreach ($l in "de","ru") { .\target\fast\examples\video.exe --picture "views\video-small-$l.png" crates\video\tests\valley.mp4 $l small 2>&1 | Write-Host }
+          foreach ($t in "dark","light") { foreach ($v in "main","review","apps","undo") { .\target\fast\examples\debloat.exe --picture "views\debloat-$v-$t.png" $t $v 2>&1 | Write-Host } }
+          foreach ($l in "de","ru") { .\target\fast\examples\debloat.exe --picture "views\debloat-main-$l.png" $l small 2>&1 | Write-Host }
           exit 0
       - uses: actions/upload-artifact@v4
         with:
@@ -172,9 +179,32 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
       - run: cargo test -p skew-cut --locked -- --include-ignored
 
+  # Changes nearly everything the debloat tools can change on a real Windows, ends them halfway, and looks whether all of it comes back.
+  debloat:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: debloat
+          path: bin
+      - run: .\scripts\debloat-test.ps1 -Exe bin\debloat.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-debloat
+          path: desktop
+
   # Pictures for the README and for whoever reviews a change. Only when the commit asks for it with [pictures].
   pictures:
-    needs: [build, desktop, tasks, video]
+    needs: [build, desktop, tasks, video, debloat]
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: ubuntu-latest
     permissions:

@@ -20,5 +20,6 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A file manager of its own, `skew.exe --files`. A switch in Settings lets folders, drives and Win+E open in it instead of File Explorer; it is off at first and leaves nothing behind.
 - Ctrl+Shift+Esc opens Skew's own task manager, in a process of its own. A switch gives the keys back to Windows.
 - `--measure` writes how fast Skew is on a computer and what it costs. Every build has to stay within limits.
+- Debloat tools: 30 changes to Windows with a page that shows each value first, undo for all of them, and removing preinstalled apps.
 - A video editor that cuts and joins MP4 and MOV without encoding them again. The original is never written to.
 - VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.

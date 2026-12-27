@@ -1,0 +1,18 @@
+[package]
+name = "skew-debloat"
+description = "Less advertising, less watching, fewer apps nobody asked for, and a way back"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-core.workspace = true
+
+# What is decided here can be tested anywhere; only what is seen needs Windows.
+[target.'cfg(windows)'.dependencies]
+skew-compose.workspace = true
+skew-platform.workspace = true
+skew-window.workspace = true
+windows.workspace = true
