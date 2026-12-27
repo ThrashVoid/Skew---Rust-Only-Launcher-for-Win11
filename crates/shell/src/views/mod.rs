@@ -94,7 +94,7 @@ pub fn topics(w: &What) -> u32 {
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
-        What::Market => MARKET | EDIT | VIEW,
+        What::Market => MARKET | ICONS | EDIT | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,
