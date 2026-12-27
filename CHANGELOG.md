@@ -26,3 +26,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - Moving wallpapers, videos, GIFs and pictures behind the icons, and widgets on top of them, in a process of their own that stands still when nobody can see it.
 - A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.
 - Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. The home panel, the to-do list, Settings and the power menu can have some too, and have none until you choose them.
+- Start can be compact: a narrow list with the pinned apps as icons above it. The switch is in Settings, under Search.

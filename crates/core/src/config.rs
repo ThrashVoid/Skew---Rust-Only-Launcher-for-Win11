@@ -305,6 +305,8 @@ pub struct SearchCfg {
     pub all_apps: bool,
     /// Also what is no app anybody looks for, and what was hidden.
     pub everything: bool,
+    /// Start as a narrow list, with the pins as icons only.
+    pub compact: bool,
     /// Apps the user does not want to see in Start.
     pub hidden: Vec<String>,
 }
@@ -522,7 +524,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, everything: false, hidden: vec![] }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, everything: false, compact: false, hidden: vec![] }
     }
 }
 impl Default for Alerts {

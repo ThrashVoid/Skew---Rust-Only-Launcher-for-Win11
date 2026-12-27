@@ -981,3 +981,5 @@ Usual shortcuts = Szokásos gyorsbillentyűk
 Always the same = Mindig ugyanaz
 Start, the apps on the bar and the shortcuts below = Start, a sáv alkalmazásai és az alábbi gyorsbillentyűk
 Click one, then press Win and another key. Backspace leaves it without keys, Esc changes nothing. = Kattints az egyikre, majd nyomd le a Win és egy másik billentyűt. A Backspace billentyű nélkül hagyja, az Esc nem változtat semmin.
+Compact Start = Kompakt Start
+A narrow list, with the pinned apps as icons above it = Keskeny lista, felette a rögzített alkalmazások ikonjai
