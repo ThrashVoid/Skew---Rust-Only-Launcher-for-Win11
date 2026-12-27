@@ -2,7 +2,7 @@
 # the Windows taskbar always comes back, and uninstalling leaves nothing behind.
 # It hides the taskbar of whoever runs it, so it is meant for a build machine.
 #   pwsh scripts/desktop-test.ps1 -Exe target\release\skew.exe -Out shots
-# -Part runs only that part: basics, kill or install.
+# -Part runs only that part: basics, kill, laptop or install.
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "desktop-test", [string]$Part = "")
 # What Skew may take. Lower a number when Skew got better, and raise one only for a reason that is worth its price.
 # These machines paint everything on the processor, so a normal computer is faster than this.
@@ -293,6 +293,73 @@ $m = Main
 if ($m) { Stop-Process -Id $m.ProcessId -Force }
 Check "and comes back when Skew is killed" ($null -ne (Until "seen" 20))
 Clean
+
+}
+if ($Part -in "", "laptop") {
+Say "Laptop mode"
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Power {
+  [DllImport("powrprof.dll")] static extern uint PowerGetUserConfiguredDCPowerMode(out Guid g);
+  [DllImport("powrprof.dll")] static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid g);
+  // Both answer with "" when this Windows does not have power modes.
+  public static string Get() { try { Guid g; return PowerGetUserConfiguredDCPowerMode(out g) == 0 ? g.ToString() : ""; } catch (EntryPointNotFoundException) { return ""; } }
+  public static bool Set(string s) { try { var g = new Guid(s); return PowerSetUserConfiguredDCPowerMode(ref g) == 0; } catch (EntryPointNotFoundException) { return false; } }
+}
+"@
+$saving = "961cc777-2547-4f9d-8174-7d86181b8a7a"
+$fast = "ded574b5-45a0-4f42-8737-46345c09c238"
+$note = "$env:SKEW_HOME\power.txt"
+# Milliseconds until Windows is in this mode, or $null.
+function Mode($is, $seconds) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt $seconds) {
+    if ([Power]::Get() -eq $is) { return [int]$t.ElapsedMilliseconds }
+    Start-Sleep -Milliseconds 50
+  }
+  $null
+}
+$first = [Power]::Get()
+# Not the usual one, to see that it is really this one that comes back.
+$can = $first -ne "" -and [Power]::Set($fast) -and [Power]::Get() -eq $fast
+Say "      this Windows has power modes: $can (it was '$first')"
+$env:SKEW_BATTERY = "50"
+if ($can) {
+  foreach ($end in "--quit", "killed", "both killed") {
+    Start-Process $Exe
+    Check "energy is saved on battery" ($null -ne (Mode $saving 20))
+    Check "      what was there is written down" (Test-Path $note)
+    Until "hidden" 20 | Out-Null
+    Start-Sleep 2
+    if ($end -eq "--quit") { Shot "8-laptop"; Run "--quit" }
+    elseif ($end -eq "killed") { Stop-Process -Id (Main).ProcessId -Force }
+    else {
+      Copies | Sort-Object { $_.CommandLine -notmatch "--watch" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+      Start-Sleep 1
+      Check "      nobody was left to clean up" (((Copies).Count -eq 0) -and [Power]::Get() -eq $saving)
+      Run "--restore"
+    }
+    Check "${end}: the mode from before is back" ($null -ne (Mode $fast 15))
+    Start-Sleep 1
+    Check "      nothing is left to restore" (-not (Test-Path $note))
+    Clean
+  }
+  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[laptop]`nwhen = `"never`""
+  Start-Process $Exe
+  Until "hidden" 20 | Out-Null
+  Start-Sleep 4
+  Check "switched off, it changes nothing" (([Power]::Get() -eq $fast) -and -not (Test-Path $note))
+  Clean
+  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
+  $null = [Power]::Set($first)
+} else {
+  Start-Process $Exe
+  Until "hidden" 20 | Out-Null
+  Start-Sleep 4
+  Check "it runs without power modes" ($null -ne (Main))
+  Clean
+}
+Remove-Item Env:SKEW_BATTERY
 
 }
 if ($Part -in "", "install") {

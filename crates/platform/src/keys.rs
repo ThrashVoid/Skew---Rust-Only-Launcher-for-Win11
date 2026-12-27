@@ -389,6 +389,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 if v.swallow {
                     return LRESULT(1);
                 }
+                // Only what nobody here wants, so a gesture can never take Win away.
+                if crate::pad::key(crate::pad::KeyEvent { vk: k.vkCode, scan: k.scanCode, flags: k.flags.0, time: k.time, extra: k.dwExtraInfo }) {
+                    return LRESULT(1);
+                }
             }
         }
         CallNextHookEx(None, code, w, l)

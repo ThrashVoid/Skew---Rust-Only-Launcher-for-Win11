@@ -25,6 +25,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
+        Page::Laptop => (g::LEAF, tr("Laptop")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
@@ -42,7 +43,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(10.0);
     ui.text(skew_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
-    for x in Page::ALL {
+    for x in Page::ALL.into_iter().filter(|x| *x != Page::Laptop || portable(ui.st)) {
         let r = nav.cut_top(40.0).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
@@ -76,6 +77,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
 pub fn body(ui: &mut Ui, p: Page) {
     let a = ui.p.area();
     rows(&mut List { ui, a, dry: false }, p);
+}
+
+/// Is there anything here that laptop mode could do something for?
+fn portable(st: &State) -> bool {
+    st.battery.is_some() || st.touchpad
 }
 
 struct List<'u, 'a, 'p> {
@@ -380,6 +386,32 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
+        }
+        Page::Laptop => {
+            if st.battery.is_some() {
+                l.section(tr("Laptop mode"));
+                l.pick(
+                    tr("Laptop mode"),
+                    if st.laptop.on { tr("On right now") } else { tr("Off right now") },
+                    picks!(cfg.laptop.when, laptop.when; tr("On battery") => When::OnBattery, tr("Always") => When::Always, tr("Never") => When::Never),
+                );
+                l.toggle(tr("Save energy"), tr("Windows runs in its efficient mode meanwhile, and goes back afterwards"), cfg.laptop.save, |c| c.laptop.save ^= true);
+                l.toggle(tr("Lighter effects"), tr("Glass shows the blurred wallpaper; long titles and the music wave stand still"), cfg.laptop.light, |c| c.laptop.light ^= true);
+            }
+            if st.touchpad {
+                l.section(tr("Touchpad"));
+                l.toggle(tr("Music gestures"), tr("Hold a key and use the touchpad, with VoidPad built in"), cfg.laptop.gestures, |c| c.laptop.gestures ^= true);
+                if cfg.laptop.gestures {
+                    l.pick(
+                        tr("Key to hold"),
+                        tr("A quick press still does what it always did"),
+                        picks!(cfg.laptop.key, laptop.key; HoldKey::CapsLock.name() => HoldKey::CapsLock, HoldKey::RightCtrl.name() => HoldKey::RightCtrl, HoldKey::RightAlt.name() => HoldKey::RightAlt),
+                    );
+                    l.pick(tr("Length of a swipe"), "", picks!(cfg.laptop.swipe, laptop.swipe; tr("Short") => Reach::Short, tr("Normal") => Reach::Normal, tr("Long") => Reach::Long));
+                    l.note(tr("Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute."));
+                    l.note(tr("While the VoidPad app runs, it does this instead."));
+                }
+            }
         }
         Page::Ai => {
             l.section(tr("Where the numbers come from"));

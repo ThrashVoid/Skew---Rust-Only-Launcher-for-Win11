@@ -60,7 +60,16 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
-        Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
+        Quick::Power => {
+            PAD * 2.0
+                + 48.0
+                + if st.battery.is_some() { 76.0 + 58.0 } else { 0.0 }
+                + if brightness(st, ctx).is_some() { 50.0 } else { 0.0 }
+                + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 }
+                + 28.0
+                + st.plans.len() as f32 * 42.0
+                + 44.0
+        }
     };
     (W, h.min(ctx.h - 24.0))
 }
@@ -335,6 +344,12 @@ fn power(ui: &mut Ui, mut a: Rect) {
             b.minutes.map_or(tr("On battery").to_string(), |m| tr("{} left").replace("{}", &skew_core::i18n::span(m as i64 * 60)))
         };
         ui.text(&sub, rect(r.x, r.cy() + 2.0, r.w, 18.0), 12.5, 400, c.dim);
+        laptop(ui, a.cut_top(46.0));
+        a.cut_top(12.0);
+    }
+    if let Some(s) = brightness(st, ui.ctx) {
+        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        a.cut_top(12.0);
     }
     if let Some(m) = st.mode {
         ui.text(tr("Mode"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
@@ -349,6 +364,28 @@ fn power(ui: &mut Ui, mut a: Rect) {
     }
     a.cut_top(8.0);
     ui.button(a.cut_top(36.0), None, tr("Power settings"), Kind::Normal, Act::Url("ms-settings:powersleep".into()));
+}
+
+/// The switch turns laptop mode off, or on by the rule: on battery, or always if the plug is in right now.
+fn laptop(ui: &mut Ui, r: Rect) {
+    use skew_core::config::When;
+    let (on, plugged) = (ui.st.laptop.on, ui.st.battery.is_some_and(|b| b.plugged));
+    let act = Act::Set(Rc::new(move |c| {
+        c.laptop.when = if on {
+            When::Never
+        } else if plugged {
+            When::Always
+        } else {
+            When::OnBattery
+        }
+    }));
+    ui.p.fill(r, 13.0, ui.c.card);
+    ui.toggle(r, 12.0, 13.0, on, tr("Laptop mode"), act);
+    let mut row = r.inset(16.0, 0.0);
+    ui.p.icon(g::LEAF, row.cut_left(20.0), 15.0, if on { ui.c.accent } else { ui.c.dim });
+    row.cut_left(10.0);
+    row.cut_right(54.0);
+    ui.text(tr("Laptop mode"), row, 13.0, 500, ui.c.text);
 }
 
 fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {

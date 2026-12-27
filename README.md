@@ -19,7 +19,7 @@ Drawn by the program itself, with made-up data.
 |---|---|
 | 1 | The bar, Start, the rescue guard and a first profile. **Now** |
 | 2 | Several profiles, quick settings, notifications, clipboard, music controls, updates |
-| 3 | Live wallpaper, widgets, themes, laptop mode with [VoidPad](https://github.com/ThrashVoid/voidpad) |
+| 3 | Live wallpaper, widgets, themes. Laptop mode with [VoidPad](https://github.com/ThrashVoid/voidpad): **now**, it saves energy on battery and puts everything back |
 | 4 | Our own task manager, and debloating that can be undone |
 | 5 | File manager |
 | 6 | Video cutter |
