@@ -975,3 +975,7 @@ Year = 年
 Battery = バッテリー
 System = システム
 Moving wallpapers, videos and widgets behind the icons = アイコンの後ろに動く壁紙、動画、ウィジェットを表示します
+Look = 外観
+Made of = 素材
+Blocks = ブロック
+Blocks have letters and icons of squares, and cost the least = ブロックは文字とアイコンが四角でできていて、最も軽量です

@@ -11,8 +11,8 @@ use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use skew_compose::{Bitmap, Gfx};
 use skew_core::agents::{Agent, Phase};
-use skew_core::color::{Color, Palette};
-use skew_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use skew_core::color::Color;
+use skew_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Skin, Theme};
 use skew_core::edit::TextBox;
 use skew_core::i18n::tr;
 use skew_core::profile;
@@ -1292,11 +1292,12 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = cfg.look.palette(dark, accent, 0.0);
+        self.gfx.shared.set_skin(&self.st.pal);
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
+        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid || self.st.cfg.look.skin == Skin::Pixel
     }
     fn wallpaper_glass(&self) -> bool {
         self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && (self.st.laptop.light || !util::win11()))
@@ -2351,12 +2352,12 @@ impl App {
                 self.gfx.shared.set_family(&now.look.font);
             }
             self.look();
-            if was.look.glass != now.look.glass {
+            if was.look.glass != now.look.glass || was.look.skin != now.look.skin {
                 self.wallpaper();
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        if was.look.skin != now.look.skin || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.

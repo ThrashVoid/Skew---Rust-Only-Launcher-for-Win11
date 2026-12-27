@@ -2,12 +2,13 @@
 use crate::ui::{Hit, Out, Spot, Ui};
 use crate::uia::{self, Ask as Asked, Node, Role};
 use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage};
-use skew_compose::glass::{fade, go, ui_color};
+use skew_compose::glass::{fade, go, tiles, ui_color};
 use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
 use skew_core::color::{Color, Palette};
-use skew_core::config::{Config, Glass, MotionSpeed, MotionStyle, Theme};
+use skew_core::config::{Config, Glass, MotionSpeed, MotionStyle, Skin, Theme};
 use skew_core::edit::{Move, TextBox};
+use skew_core::pixel;
 use skew_core::{i18n, profile, rect, Rect};
 use skew_motion::{Animated, Motion, Speed, Style};
 use skew_platform::clipboard::{self, Clip};
@@ -328,8 +329,12 @@ struct Look {
     font: String,
 }
 fn look(dark: Option<bool>) -> Look {
-    let cfg = Config::load(&profile::settings(&util::data_dir()));
+    let mut cfg = Config::load(&profile::settings(&util::data_dir()));
     let sys = util::system_look();
+    // For pictures, whatever is chosen on this computer.
+    if dark.is_some() && std::env::var_os("SKEW_SKIN").is_some_and(|s| s == "pixel") {
+        cfg.look.skin = Skin::Pixel;
+    }
     // A picture in a given look comes in the language that was set before.
     if dark.is_none() {
         i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
@@ -354,8 +359,8 @@ fn look(dark: Option<bool>) -> Look {
         reduced: !sys.animations,
     };
     // Text on a window has to be read for longer than that on the dock, so its glass is denser.
-    let c = Palette::new(dark, accent.unwrap_or_else(own), (cfg.look.tint + 0.2).min(0.9));
-    Look { c, motion, glass: sys.transparency && cfg.look.glass != Glass::Solid, size: cfg.general.size.factor(), font: cfg.look.font }
+    let c = cfg.look.palette(dark, accent.unwrap_or_else(own), 0.2);
+    Look { c, motion, glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass, size: cfg.general.size.factor(), font: cfg.look.font }
 }
 
 fn px(r: Rect, k: f32) -> Rect {
@@ -410,16 +415,22 @@ impl<A: App> Host<A> {
         let l = look(None);
         self.gfx.shared.set_family(&l.font);
         self.gfx.shared.set_locale(i18n::tag());
+        self.gfx.shared.set_skin(&l.c);
         (self.c, self.motion, self.glass) = (l.c, l.motion, l.glass);
         self.scale = unsafe { GetDpiForWindow(hwnd(self.window)) } as f32 / 96.0 * l.size;
         let set = |k: DWMWINDOWATTRIBUTE, v: i32| unsafe { DwmSetWindowAttribute(hwnd(self.window), k, &v as *const _ as _, 4) };
         let _ = set(DWMWA_USE_IMMERSIVE_DARK_MODE, self.c.dark as i32);
-        let _ = set(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0);
+        let _ = set(DWMWA_WINDOW_CORNER_PREFERENCE, if self.c.skin == Skin::Pixel { DWMWCP_DONOTROUND } else { DWMWCP_ROUND }.0);
         // Windows blurs what is behind, puts the shadow around it, and does neither for a window nobody looks at.
         let kind = if self.glass { DWMSBT_TRANSIENTWINDOW } else { DWMSBT_NONE };
         self.glass &= set(DWMWA_SYSTEMBACKDROP_TYPE, kind.0).is_ok();
         let ground = if self.glass { self.c.tint.0 } else { self.c.solid };
-        self.ground.SetBrush(&self.brush(ground)?)?;
+        if self.c.skin == Skin::Pixel {
+            let k = (pixel::CELL * self.scale).round().max(1.0);
+            self.ground.SetBrush(&tiles(&self.gfx, &pixel::ground(&self.c), pixel::TILE, k)?)?;
+        } else {
+            self.ground.SetBrush(&self.brush(ground)?)?;
+        }
         self.caret.SetBrush(&self.brush(self.c.accent)?)?;
         self.ring.color(&self.gfx, self.c.accent)?;
         // They are made anew in the colours of now.
@@ -1623,12 +1634,14 @@ pub fn snapshot<A: App>(app: &A, size: (f32, f32), scale: f32, dark: bool, scrol
     let gfx = Gfx::new()?;
     gfx.shared.set_family(&l.font);
     gfx.shared.set_locale(i18n::tag());
+    gfx.shared.set_skin(&l.c);
     let (c, fields) = (l.c, HashMap::new());
     let (w, h) = ((size.0 * scale) as u32, (size.1 * scale) as u32);
     let bgra = gfx.offscreen(w, h, scale, |p| {
         let whole = p.area();
         p.fill(whole, 0.0, c.solid);
         p.fill(whole, 0.0, c.tint.0);
+        p.ground(whole, 0.0);
         let mut out = Out::default();
         app.draw(&mut Ui { p, c, active: true, most: false, fields: &fields, field: None, out: &mut out });
         for l in &out.lists {

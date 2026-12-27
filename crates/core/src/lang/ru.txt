@@ -972,3 +972,7 @@ Year = Год
 Battery = Батарея
 System = Система
 Moving wallpapers, videos and widgets behind the icons = Живые обои, видео и виджеты за значками
+Look = Вид
+Made of = Материал
+Blocks = Блоки
+Blocks have letters and icons of squares, and cost the least = У блоков буквы и значки из квадратов, и они требуют меньше всего ресурсов

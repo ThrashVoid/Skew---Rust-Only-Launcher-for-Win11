@@ -24,3 +24,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A video editor that cuts and joins MP4 and MOV without encoding them again. The original is never written to.
 - VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.
 - Moving wallpapers, videos, GIFs and pictures behind the icons, and widgets on top of them, in a process of their own that stands still when nobody can see it.
+- A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.

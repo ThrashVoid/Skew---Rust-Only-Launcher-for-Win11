@@ -973,3 +973,7 @@ Year = Év
 Battery = Akkumulátor
 System = Rendszer
 Moving wallpapers, videos and widgets behind the icons = Mozgó hátterek, videók és widgetek az ikonok mögött
+Look = Megjelenés
+Made of = Anyag
+Blocks = Kockák
+Blocks have letters and icons of squares, and cost the least = A kockák betűi és ikonjai négyzetekből állnak, és ez a legtakarékosabb

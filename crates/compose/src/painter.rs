@@ -1,9 +1,11 @@
 //! A small vocabulary for drawing interface: rounded boxes, text, icons, rings, charts.
 //! All coordinates are device-independent pixels.
 use crate::gfx::Gfx;
-use skew_shapes::color::Color;
+use crate::pixel;
+use skew_shapes::color::{Color, Palette};
+use skew_shapes::pixel::{notched, ring, Skin, CELL};
 use skew_shapes::{rect, Rect};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use windows::core::*;
@@ -47,6 +49,14 @@ pub struct Shared {
     /// Figures of equal width, so clocks and percentages do not wobble.
     tabular: IDWriteTypography,
     widths: RefCell<Widths>,
+    /// The colours of the blocky look, while it is the one chosen. Everything here asks for it.
+    blocky: Cell<Option<Palette>>,
+    /// Its typeface, loaded when it is first needed.
+    letters: RefCell<Option<IDWriteFontCollection>>,
+    /// The typeface was chosen by the person, who gets it in every look.
+    chosen: Cell<bool>,
+    /// Signs of the icon font as cells: sign, cells to its size.
+    signs: RefCell<HashMap<(char, u32), Rc<pixel::Sign>>>,
     /// Texts that did not fit where they were drawn, once somebody asked for them.
     cut: RefCell<Option<std::collections::BTreeSet<String>>>,
 }
@@ -90,6 +100,10 @@ impl Shared {
                 tabular,
                 widths: Default::default(),
                 cut: Default::default(),
+                blocky: Default::default(),
+                letters: Default::default(),
+                chosen: Default::default(),
+                signs: Default::default(),
                 formats: Default::default(),
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
                 locale: Default::default(),
@@ -100,9 +114,40 @@ impl Shared {
     /// Empty name: the system's own typeface.
     pub fn set_family(&self, name: &str) {
         let sys = name.is_empty() || !self.has_family(name);
+        self.chosen.set(!sys);
         *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
+    }
+    /// Paint in the look of this palette from now on.
+    pub fn set_skin(&self, p: &Palette) {
+        let on = p.skin == Skin::Pixel;
+        if on != self.blocky.replace(on.then_some(*p)).is_some() {
+            if on && self.letters.borrow().is_none() {
+                *self.letters.borrow_mut() = pixel::letters(&self.dwrite).ok();
+            }
+            self.formats.borrow_mut().clear();
+            self.widths.borrow_mut().clear();
+            self.signs.borrow_mut().clear();
+        }
+    }
+    pub fn blocky(&self) -> Option<Palette> {
+        self.blocky.get()
+    }
+    /// The letters made of squares. They have no signs for some languages, which keep the typeface of the system.
+    fn lettered(&self) -> Option<IDWriteFontCollection> {
+        let tag = self.locale.borrow().to_string();
+        let lacks = ["ja", "ko", "zh", "vi"].iter().any(|l| tag.starts_with(l));
+        self.letters.borrow().clone().filter(|_| self.blocky.get().is_some() && !self.chosen.get() && !lacks)
+    }
+    fn sign(&self, glyph: char, cells: u32) -> Option<Rc<pixel::Sign>> {
+        if let Some(s) = self.signs.borrow().get(&(glyph, cells)) {
+            return Some(s.clone());
+        }
+        let name = if self.has_family(ICONS) { ICONS } else { ICONS_FALLBACK };
+        let made = Rc::new(pixel::sign(&self.dwrite, name, glyph, cells).ok()?);
+        self.signs.borrow_mut().insert((glyph, cells), made.clone());
+        Some(made)
     }
     /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
     pub fn cut(&self) -> Vec<String> {
@@ -128,16 +173,21 @@ impl Shared {
         if let Some(f) = self.formats.borrow().get(&key) {
             return Ok(f.clone());
         }
+        let letters = self.lettered().filter(|_| !icon);
         unsafe {
             let fam = self.family.borrow();
-            let name = if icon {
+            let name = if letters.is_some() {
+                HSTRING::from(pixel::FAMILY)
+            } else if icon {
                 HSTRING::from(if self.has_family(ICONS) { ICONS } else { ICONS_FALLBACK })
             } else if size >= 18.0 {
                 fam.1.clone()
             } else {
                 fam.0.clone()
             };
-            let f = self.dwrite.CreateTextFormat(&name, None, DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &*self.locale.borrow())?;
+            // Squares only look like squares in their own size and one weight.
+            let (weight, size) = if letters.is_some() { (400, pixel::fit(size)) } else { (weight, size) };
+            let f = self.dwrite.CreateTextFormat(&name, letters.as_ref(), DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &*self.locale.borrow())?;
             f.SetTextAlignment(match align {
                 Align::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
                 Align::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -204,12 +254,22 @@ pub struct Bitmap {
     /// Premultiplied BGRA.
     pub bgra: Vec<u8>,
     gpu: RefCell<Option<(u64, ID2D1Bitmap1)>>,
+    /// The same made of few cells, for the blocky look.
+    coarse: RefCell<Option<Rc<Bitmap>>>,
 }
 
 impl Bitmap {
     pub fn new(w: u32, h: u32, bgra: Vec<u8>) -> Rc<Bitmap> {
         assert_eq!(bgra.len(), (w * h * 4) as usize);
-        Rc::new(Bitmap { w, h, bgra, gpu: RefCell::new(None) })
+        Rc::new(Bitmap { w, h, bgra, gpu: Default::default(), coarse: Default::default() })
+    }
+    fn coarse(&self, side: u32) -> Rc<Bitmap> {
+        if let Some(b) = self.coarse.borrow().as_ref().filter(|b| b.w == side) {
+            return b.clone();
+        }
+        let b = Bitmap::new(side, side, skew_shapes::pixel::coarse(&self.bgra, (self.w as usize, self.h as usize), side as usize));
+        *self.coarse.borrow_mut() = Some(b.clone());
+        b
     }
 }
 
@@ -222,6 +282,7 @@ pub struct Painter<'a> {
     /// What can be seen of the area; anything outside is not worth drawing.
     seen: Rect,
     clips: Vec<Rect>,
+    blocky: Option<Palette>,
 }
 
 fn c(v: Color) -> D2D1_COLOR_F {
@@ -236,11 +297,13 @@ fn v2(x: f32, y: f32) -> Vector2 {
 
 impl<'a> Painter<'a> {
     pub(crate) fn new(dc: &'a ID2D1DeviceContext, gfx: &'a Gfx, base: Matrix3x2, scale: f32, size: (f32, f32)) -> Self {
+        let blocky = gfx.shared.blocky();
         unsafe {
             dc.SetTransform(&base);
+            dc.SetAntialiasMode(if blocky.is_some() { D2D1_ANTIALIAS_MODE_ALIASED } else { D2D1_ANTIALIAS_MODE_PER_PRIMITIVE });
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
-        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![] }
+        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![], blocky }
     }
     pub fn shared(&self) -> &'a Shared {
         &self.gfx.shared
@@ -262,23 +325,111 @@ impl<'a> Painter<'a> {
             self.dc.CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: v2(a.0, a.1), endPoint: v2(b.0, b.1) }, None, &col).ok()
         }
     }
+    /// The size of a cell. It is a whole number of points of the screen.
+    fn cell(&self) -> f32 {
+        (CELL * self.scale).round().max(1.0) / self.scale
+    }
+    /// The nearest place where a point of the screen begins.
+    fn snap(&self, x: f32, y: f32) -> (f32, f32) {
+        let at = |v: f32, from: f32| ((from + v * self.scale).round() - from) / self.scale;
+        (at(x, self.base.M31), at(y, self.base.M32))
+    }
+    fn snapped(&self, a: Rect) -> Rect {
+        let ((x, y), (right, bottom)) = (self.snap(a.x, a.y), self.snap(a.right(), a.bottom()));
+        rect(x, y, right - x, bottom - y)
+    }
+    /// A box with round corners, or without its corners.
+    fn boxed(&self, a: Rect, radius: f32, b: &ID2D1Brush) {
+        if self.blocky.is_some() {
+            let a = self.snapped(a);
+            let (strips, n) = if radius >= 2.0 { notched(a, self.cell()) } else { ([a; 3], 1) };
+            strips[..n].iter().for_each(|s| unsafe { self.dc.FillRectangle(&r(*s), b) });
+        } else {
+            unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: radius, radiusY: radius }, b) }
+        }
+    }
+    /// Light from the upper left on what stands out, and shade there on what lies deeper.
+    fn bevel(&self, a: Rect, deep: bool, strength: f32) {
+        let (a, u) = (self.snapped(a), self.cell());
+        let (mut light, mut shade) = (Color::WHITE.alpha(0.24 * strength), Color::BLACK.alpha(0.34 * strength));
+        if deep {
+            (light, shade) = (shade, light.alpha(light.a * 0.5));
+        }
+        let long = a.h - 2.0 * u;
+        for (col, x, y) in [(light, a.x, a.y), (shade, a.right() - u, a.bottom() - u)] {
+            if let Some(b) = self.brush(col) {
+                for s in [rect(a.x + u, y, a.w - 2.0 * u, u), rect(x, a.y + u, u, long)] {
+                    unsafe { self.dc.FillRectangle(&r(s), &b) }
+                }
+            }
+        }
+    }
+    /// What a window or a panel stands on.
+    pub fn ground(&self, a: Rect, radius: f32) {
+        let Some(p) = self.blocky else { return };
+        let a = self.snapped(a);
+        let tile = |px: Vec<u8>, h: usize, a: Rect| {
+            let b = Bitmap::new(skew_shapes::pixel::TILE as u32, h as u32, px);
+            let Some(img) = self.upload(&b) else { return };
+            let props = D2D1_BITMAP_BRUSH_PROPERTIES1 { extendModeX: D2D1_EXTEND_MODE_WRAP, extendModeY: D2D1_EXTEND_MODE_WRAP, interpolationMode: D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR };
+            let k = self.cell();
+            let bp = D2D1_BRUSH_PROPERTIES { opacity: 1.0, transform: Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: a.x, M32: a.y } };
+            unsafe {
+                if let Ok(br) = self.dc.CreateBitmapBrush(&img, Some(&props), Some(&bp)) {
+                    self.dc.FillRectangle(&r(a), &br);
+                }
+            }
+        };
+        tile(skew_shapes::pixel::ground(&p), skew_shapes::pixel::TILE, a);
+        if radius > 0.0 {
+            self.rim(a, &p);
+        }
+        if a.h >= pixel::LOW {
+            let turf = skew_shapes::pixel::TURF;
+            tile(skew_shapes::pixel::turf(&p), turf, rect(a.x, a.y, a.w, turf as f32 * self.cell()));
+        }
+    }
+    /// The dark line around a piece of ground, with light inside it.
+    pub(crate) fn rim(&self, a: Rect, p: &Palette) {
+        let u = self.cell();
+        self.stroke(a, 0.0, u, p.rim);
+        let i = a.inset(u, u);
+        for (col, x, y) in [(Color::WHITE.alpha(0.16), i.x, i.y), (Color::BLACK.alpha(0.28), i.right() - u, i.bottom() - u)] {
+            self.fill(rect(i.x, y, i.w, u), 0.0, col);
+            self.fill(rect(x, i.y + u, u, i.h - 2.0 * u), 0.0, col);
+        }
+    }
     pub fn fill(&self, a: Rect, radius: f32, col: Color) {
         if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
             return;
         }
         let q = radius.min(a.w / 2.0).min(a.h / 2.0);
         if let Some(b) = self.brush(col) {
-            unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
+            self.boxed(a, q, &b);
+        }
+        if let Some(p) = self.blocky.filter(|p| radius > 4.0 && a.w >= 14.0 && a.h >= 14.0 && col != p.glow) {
+            self.bevel(a, col == p.well || col == p.card, if col == p.card { 0.5 } else { 1.0 });
         }
     }
     pub fn fill_gradient(&self, a: Rect, radius: f32, stops: &[(f32, Color)], horizontal: bool) {
         let q = radius.min(a.w / 2.0).min(a.h / 2.0);
         let end = if horizontal { (a.right(), a.y) } else { (a.x, a.bottom()) };
         if let Some(b) = self.gradient(stops, (a.x, a.y), end) {
-            unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
+            self.boxed(a, q, &b);
         }
     }
     pub fn stroke(&self, a: Rect, radius: f32, width: f32, col: Color) {
+        if self.blocky.is_some() {
+            let a = self.snapped(a);
+            let (u, w) = (if radius >= 2.0 { self.cell() } else { 0.0 }, (width * self.scale).round().max(1.0) / self.scale);
+            if let Some(b) = self.brush(col) {
+                let long = a.h - 2.0 * u.max(w);
+                for s in [rect(a.x + u, a.y, a.w - 2.0 * u, w), rect(a.x + u, a.bottom() - w, a.w - 2.0 * u, w), rect(a.x, a.y + u.max(w), w, long), rect(a.right() - w, a.y + u.max(w), w, long)] {
+                    unsafe { self.dc.FillRectangle(&r(s), &b) }
+                }
+            }
+            return;
+        }
         let a = a.inset(width / 2.0, width / 2.0);
         let q = (radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
         if let Some(b) = self.brush(col) {
@@ -286,6 +437,10 @@ impl<'a> Painter<'a> {
         }
     }
     pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {
+        if self.blocky.is_some() {
+            let k = radius * 0.92;
+            return self.fill(rect(x - k, y - k, k * 2.0, k * 2.0), radius, col);
+        }
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(x, y), radiusX: radius, radiusY: radius }, &b) }
         }
@@ -304,6 +459,16 @@ impl<'a> Painter<'a> {
     pub fn arc(&self, x: f32, y: f32, radius: f32, width: f32, from: f32, to: f32, col: Color) {
         let len = (to - from).clamp(0.0, 1.0);
         if len <= 0.002 {
+            return;
+        }
+        if self.blocky.is_some() {
+            let Some(b) = self.brush(col) else { return };
+            // Small rings need finer cells, or nothing round is left of them.
+            let u = if radius < 9.0 { (self.scale).round().max(1.0) / self.scale } else { self.cell() };
+            let (x, y) = self.snap(x, y);
+            for (i, j) in ring(radius / u, width / u, from, from + len) {
+                unsafe { self.dc.FillRectangle(&r(rect(x + i as f32 * u, y + j as f32 * u, u, u)), &b) }
+            }
             return;
         }
         if len >= 0.999 {
@@ -338,6 +503,17 @@ impl<'a> Painter<'a> {
     }
     /// A four-sided shape that leans to the right by `lean` of its height, with rounded corners.
     pub fn slant(&self, a: Rect, lean: f32, radius: f32, col: Color) {
+        if self.blocky.is_some() {
+            let Some(b) = self.brush(col) else { return };
+            // Each row of cells is a step further to the left.
+            let (a, u, d) = (self.snapped(a), (self.scale).round().max(1.0) / self.scale, a.h * lean);
+            let rows = (a.h / u).round() as i32;
+            for i in 0..rows {
+                let x = ((1.0 - i as f32 / rows as f32) * d / u).round() * u;
+                unsafe { self.dc.FillRectangle(&r(rect(a.x + x, a.y + i as f32 * u, a.w - d, u)), &b) }
+            }
+            return;
+        }
         if let (true, Some(g), Some(b)) = (self.sees(a), self.slanted(a, lean, radius), self.brush(col)) {
             unsafe { self.dc.FillGeometry(&g, &b, None) }
         }
@@ -364,6 +540,21 @@ impl<'a> Painter<'a> {
     /// A smooth line through `values` (0..=1, left to right), optionally with a soft fill below.
     pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {
         if values.len() < 2 {
+            return;
+        }
+        if self.blocky.is_some() {
+            // Columns instead of a curve.
+            let (a, u) = (self.snapped(a), self.cell());
+            let n = (a.w / (2.0 * u)).floor().max(1.0) as usize;
+            for i in 0..n {
+                let v = values[(i * (values.len() - 1) + (n - 1).max(1) / 2) / (n - 1).max(1)].clamp(0.0, 1.0);
+                let h = ((v * a.h / u).round() * u).max(u);
+                let col_at = rect(a.x + i as f32 * 2.0 * u, a.bottom() - h, 2.0 * u, h);
+                if fill {
+                    self.fill(col_at, 0.0, col.alpha(col.a * 0.3));
+                }
+                self.fill(Rect { h: u, ..col_at }, 0.0, col);
+            }
             return;
         }
         let step = a.w / (values.len() - 1) as f32;
@@ -414,6 +605,15 @@ impl<'a> Painter<'a> {
             let utf: Vec<u16> = s.encode_utf16().collect();
             let Ok(l) = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h) else { return };
             let _ = l.SetTypography(&sh.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: utf.len() as u32 });
+            if self.blocky.is_some() {
+                // On whole points, or the squares are smeared over two; and light letters throw a hard shadow.
+                let ((x, y), one) = (self.snap(a.x, a.y), pixel::fit(t.size) / pixel::EM);
+                if let Some(b) = (t.color.luminance() > 0.4).then(|| self.brush(Color::BLACK.alpha(0.5 * t.color.a))).flatten() {
+                    self.dc.DrawTextLayout(v2(x + one, y + one), &l, &b, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                }
+                self.dc.DrawTextLayout(v2(x, y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                return;
+            }
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
@@ -430,6 +630,18 @@ impl<'a> Painter<'a> {
             return;
         }
         let Some(b) = self.brush(col) else { return };
+        if self.blocky.is_some() {
+            let u = (size * self.scale / 15.0).round().max(1.0) / self.scale;
+            let cells = (size / u).round().max(4.0) as u32;
+            if let Some(s) = self.gfx.shared.sign(glyph, cells) {
+                let half = s.side as f32 * u / 2.0;
+                let (x, y) = self.snap(a.cx() - half, a.cy() - half);
+                for (i, j, n) in &s.runs {
+                    unsafe { self.dc.FillRectangle(&r(rect(x + *i as f32 * u, y + *j as f32 * u, *n as f32 * u, u)), &b) }
+                }
+                return;
+            }
+        }
         unsafe {
             let Ok(f) = self.gfx.shared.format(size, 400, Align::Center, false, true) else { return };
             let mut buf = [0u16; 2];
@@ -480,7 +692,7 @@ impl<'a> Painter<'a> {
             let props = D2D1_BITMAP_BRUSH_PROPERTIES1 { extendModeX: D2D1_EXTEND_MODE_CLAMP, extendModeY: D2D1_EXTEND_MODE_CLAMP, interpolationMode: D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC };
             let bp = D2D1_BRUSH_PROPERTIES { opacity, transform: Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: at.0, M32: at.1 } };
             if let Ok(br) = self.dc.CreateBitmapBrush(&img, Some(&props), Some(&bp)) {
-                self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: radius, radiusY: radius }, &br);
+                self.boxed(a, radius, &br);
             }
         }
     }
@@ -488,6 +700,16 @@ impl<'a> Painter<'a> {
     pub fn image_fit(&self, b: &Bitmap, a: Rect, opacity: f32) {
         if !self.sees(a) {
             return;
+        }
+        // Pictures of apps and files are small and square. Anything else is something to look at.
+        if self.blocky.is_some() && b.w == b.h && a.w.min(a.h) <= 64.0 {
+            let points = (a.w.min(a.h) * self.scale).round();
+            let u = (points / 16.0).round().max(1.0);
+            let side = (points / u).floor().max(1.0);
+            let c = b.coarse((side as u32).min(b.w));
+            let size = side * u / self.scale;
+            let ((x, y), Some(img)) = (self.snap(a.cx() - size / 2.0, a.cy() - size / 2.0), self.upload(&c)) else { return };
+            return unsafe { self.dc.DrawBitmap(&img, Some(&r(rect(x, y, size, size))), opacity, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None) };
         }
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).min(a.h / b.h as f32);
@@ -519,7 +741,7 @@ impl<'a> Painter<'a> {
     }
     /// Black pixels of a rounded, blurred box: the shadow texture.
     pub(crate) fn raw(&self, w: u32, h: u32, bgra: &[u8]) {
-        let b = Bitmap { w, h, bgra: bgra.to_vec(), gpu: RefCell::new(None) };
+        let b = Bitmap::new(w, h, bgra.to_vec());
         if let Some(img) = self.upload(&b) {
             unsafe { self.dc.DrawBitmap(&img, Some(&r(rect(0.0, 0.0, w as f32 / self.scale, h as f32 / self.scale))), 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None) }
         }

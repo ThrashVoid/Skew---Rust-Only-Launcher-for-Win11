@@ -976,3 +976,7 @@ Year = Năm
 Battery = Pin
 System = Hệ thống
 Moving wallpapers, videos and widgets behind the icons = Hình nền động, video và widget phía sau biểu tượng
+Look = Giao diện
+Made of = Chất liệu
+Blocks = Khối
+Blocks have letters and icons of squares, and cost the least = Khối có biểu tượng làm từ các ô vuông và nhẹ máy nhất

@@ -973,3 +973,7 @@ Year = Rok
 Battery = Baterie
 System = Systém
 Moving wallpapers, videos and widgets behind the icons = Živé tapety, videa a widgety za ikonami plochy
+Look = Vzhled
+Made of = Materiál
+Blocks = Bloky
+Blocks have letters and icons of squares, and cost the least = Bloky mají písmo a ikony ze čtverečků a jsou nejméně náročné

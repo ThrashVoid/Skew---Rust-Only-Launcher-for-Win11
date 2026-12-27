@@ -972,3 +972,7 @@ Year = Rok
 Battery = Bateria
 System = System
 Moving wallpapers, videos and widgets behind the icons = Ruchome tapety, filmy i widżety za ikonami
+Look = Wygląd
+Made of = Materiał
+Blocks = Bloki
+Blocks have letters and icons of squares, and cost the least = Bloki mają litery i ikony z kwadratów i zużywają najmniej

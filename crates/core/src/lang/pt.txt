@@ -976,3 +976,7 @@ Year = Ano
 Battery = Bateria
 System = Sistema
 Moving wallpapers, videos and widgets behind the icons = Papéis de parede animados, vídeos e widgets atrás dos ícones
+Look = Aparência
+Made of = Material
+Blocks = Blocos
+Blocks have letters and icons of squares, and cost the least = Os blocos têm letras e ícones feitos de quadrados e são os mais leves

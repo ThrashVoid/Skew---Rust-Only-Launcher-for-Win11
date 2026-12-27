@@ -42,6 +42,7 @@ pub struct Frame {
     geo: CompositionRoundedRectangleGeometry,
     shape: CompositionSpriteShape,
     line: f32,
+    square: bool,
     at: Cell<Option<Rect>>,
 }
 
@@ -58,7 +59,7 @@ impl Frame {
             shape.SetStrokeThickness(line)?;
         }
         visual.Shapes()?.Append(&shape)?;
-        let f = Frame { visual, geo, shape, line, at: Cell::new(None) };
+        let f = Frame { visual, geo, shape, line, square: gfx.shared.blocky().is_some(), at: Cell::new(None) };
         f.color(gfx, col)?;
         Ok(f)
     }
@@ -81,7 +82,8 @@ impl Frame {
         }
         let i = self.line / 2.0;
         let a = r.inset(i, i);
-        let q = (radius - i).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
+        let q = if self.square { 0.0 } else { radius - i };
+        let q = q.max(0.0).min(a.w / 2.0).min(a.h / 2.0);
         self.geo.SetCornerRadius(v2(q, q))?;
         match on.filter(|_| was.is_some()) {
             Some(k) => self.shape_to(a, k)?,
@@ -139,7 +141,8 @@ impl Wave {
         for (i, n) in BAR.iter().enumerate() {
             props.InsertScalar(n, 0.0)?;
             let geo = c.CreateRoundedRectangleGeometry()?;
-            geo.SetCornerRadius(v2(w / 2.0, w / 2.0))?;
+            let q = if gfx.shared.blocky().is_some() { 0.0 } else { w / 2.0 };
+            geo.SetCornerRadius(v2(q, q))?;
             let x = (i as f32 * step + (step - w) / 2.0).round();
             let tall = format!("({w} + ({} - {w}) * p.{n})", r.h);
             for (name, e) in [(h!("Size"), format!("Vector2({w}, {tall})")), (h!("Offset"), format!("Vector2({x}, ({} - {tall}) / 2)", r.h))] {

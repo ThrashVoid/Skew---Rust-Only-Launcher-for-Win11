@@ -975,3 +975,7 @@ Year = Yıl
 Battery = Pil
 System = Sistem
 Moving wallpapers, videos and widgets behind the icons = Simgelerin arkasında hareketli duvar kâğıtları, videolar ve widget’lar
+Look = Görünüm
+Made of = Malzeme
+Blocks = Bloklar
+Blocks have letters and icons of squares, and cost the least = Blokların harfleri ve simgeleri karelerden oluşur ve en hafifidir

@@ -83,6 +83,15 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+## Blocks
+
+The second look (`look.skin`) is decided in `compose`, and views know nothing of it. The painter gets the palette of the look (`Shared::set_skin`) and then
+draws boxes without corners, rings and curves out of cells, icons from the icon font as cells, and small square pictures in 16 by 16. A `Glass`
+keeps its five numbers, but with no radius, and has a tiled ground, grass and a rim where the backdrop and tint would be. Nothing is blurred, so it costs less.
+
+The tiles are worked out in `shapes/pixel.rs`, and tested for how well text can be read on them. The typeface is loaded only when this look is chosen, and
+not for languages it has no signs for.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is

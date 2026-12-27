@@ -1,7 +1,8 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
-use crate::color::Color;
+use crate::color::{Color, Palette};
 use crate::feeds::Town;
 use serde::{Deserialize, Serialize};
+pub use skew_shapes::pixel::Skin;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -196,6 +197,8 @@ pub struct General {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
+    /// What everything is made of.
+    pub skin: Skin,
     pub theme: Theme,
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
@@ -455,10 +458,21 @@ impl Default for General {
 impl Look {
     /// The colour of Skew itself.
     pub const OWN: &'static str = "#ff6b57";
+    /// What stands for it in the blocky look.
+    pub const GRASS: &'static str = "#7cc653";
+    /// The colours for all of this. `more`: how much denser than chosen the glass has to be.
+    pub fn palette(&self, dark: bool, accent: Color, more: f32) -> Palette {
+        match self.skin {
+            Skin::Glass if more == 0.0 => Palette::new(dark, accent, self.tint),
+            Skin::Glass => Palette::new(dark, accent, (self.tint + more).min(0.9)),
+            Skin::Pixel => Palette::pixel(dark, if self.accent == Look::OWN { Color::parse(Look::GRASS).unwrap_or(accent) } else { accent }),
+        }
+    }
 }
 impl Default for Look {
     fn default() -> Self {
         Self {
+            skin: Skin::Glass,
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.55,
@@ -734,6 +748,17 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn a_look_has_its_own_colours_unless_one_was_chosen() {
+        let mut l = Config::parse("[look]\nskin = \"pixel\"").look;
+        let red = Color::parse("#ff0000").unwrap();
+        assert_eq!((l.skin, l.palette(true, red, 0.0).accent), (Skin::Pixel, Color::parse(Look::GRASS).unwrap()));
+        l.accent = "#ff0000".into();
+        assert_eq!(l.palette(true, red, 0.0).accent, red);
+        l.skin = Skin::Glass;
+        assert_eq!(l.palette(true, red, 0.0), Palette::new(true, red, l.tint));
+        assert_eq!(Config::parse("[look]\nskin = \"wood\"").look, Look::default());
     }
     #[test]
     fn values_are_clamped() {

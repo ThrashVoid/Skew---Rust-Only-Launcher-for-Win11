@@ -5,8 +5,8 @@ use crate::ui::*;
 use crate::{layout, views};
 use skew_compose::{Bitmap, Gfx, Painter};
 use skew_core::agents::{Agent, Phase};
-use skew_core::color::{rgb, Color, Palette};
-use skew_core::config::{Agents, Config, Island, Listen, Tap, VoidPad};
+use skew_core::color::{rgb, Color};
+use skew_core::config::{Agents, Config, Island, Listen, Skin, Tap, VoidPad};
 use skew_core::date::Date;
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Sky, Town, Weather};
@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
+/// `what out.png [light] [pixel] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -40,6 +40,11 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(skew_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("pixel") {
+            st.cfg.look.skin = Skin::Pixel;
+            st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
+        }
+        gfx.shared.set_skin(&st.pal);
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -438,6 +443,10 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+    if st.pal.skin == Skin::Pixel {
+        p.fill(r.inset(-4.0, -4.0).offset(0.0, 6.0), 0.0, Color::BLACK.alpha(0.3));
+        return p.ground(r, 1.0);
+    }
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
@@ -577,7 +586,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
         st.wallpaper = Some(Bitmap::new(p.w, p.h, p.bgra));
     }
-    st.pal = Palette::new(dark, accent.or(own).unwrap_or(st.accent), st.cfg.look.tint);
+    st.pal = st.cfg.look.palette(dark, accent.or(own).unwrap_or(st.accent), 0.0);
     let app = |id: &str, name: &str, t: &str| os::apps::App { id: id.into(), name: name.into(), target: t.into(), ..Default::default() };
     st.apps = vec![
         app("Microsoft.Windows.Explorer", "Explorer", ""),

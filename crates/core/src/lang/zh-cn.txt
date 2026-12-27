@@ -975,3 +975,7 @@ Year = 年
 Battery = 电池
 System = 系统
 Moving wallpapers, videos and widgets behind the icons = 图标后面的动态壁纸、视频和小组件
+Look = 外观
+Made of = 材质
+Blocks = 方块
+Blocks have letters and icons of squares, and cost the least = 方块风格的文字和图标由方格组成，最省资源

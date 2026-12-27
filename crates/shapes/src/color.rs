@@ -120,6 +120,7 @@ pub fn readable(mut out: Color) -> Color {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
+    pub skin: crate::pixel::Skin,
     pub dark: bool,
     pub text: Color,
     pub dim: Color,
@@ -155,6 +156,7 @@ impl Palette {
             let base = Color::from_hsl(h, 0.30, 0.095);
             let deep = Color::from_hsl(h, 0.36, 0.07);
             Self {
+                skin: Default::default(),
                 dark,
                 text: rgb(0xf6f6f8),
                 dim: Color::WHITE.alpha(0.66),
@@ -183,6 +185,7 @@ impl Palette {
                 accent = accent.mix(Color::BLACK, 0.06);
             }
             Self {
+                skin: Default::default(),
                 dark,
                 text: rgb(0x16161a),
                 dim: Color::BLACK.alpha(0.62),

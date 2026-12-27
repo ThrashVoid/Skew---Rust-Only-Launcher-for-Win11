@@ -93,7 +93,19 @@ jobs:
           foreach ($l in "de","ru") { .\target\fast\examples\debloat.exe --picture "views\debloat-main-$l.png" $l small 2>&1 | Write-Host }
           foreach ($v in "folds","ridges","snow","ink","choose","widgets") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v.png" $v 2>&1 | Write-Host }
           .\target\fast\examples\desktop.exe --picture "views\desktop-choose-light-de.png" choose light de 2>&1 | Write-Host
+          # The blocky look.
+          foreach ($v in "scene","home","start","quick","settings-look","settings-bar","market","welcome1") {
+            .\target\release\skew.exe --render $v "views\$v-pixel.png" dark pixel scale=2 2>&1 | Write-Host
+          }
+          foreach ($v in "scene","home","quick") { .\target\release\skew.exe --render $v "views\$v-pixel-light.png" light pixel scale=2 2>&1 | Write-Host }
+          .\target\release\skew.exe --render scene "views\scene-pixel-small.png" dark pixel 2>&1 | Write-Host
+          $env:SKEW_SKIN = "pixel"
+          .\target\fast\examples\tasks.exe --picture "views\tasks-main-pixel.png" dark main 2>&1 | Write-Host
+          .\target\fast\examples\video.exe --picture "views\video-pixel.png" crates\video\tests\valley.mp4 dark saved 2>&1 | Write-Host
+          .\target\fast\examples\debloat.exe --picture "views\debloat-main-pixel.png" dark main 2>&1 | Write-Host
           exit 0
+      - run: .\scripts\show-pictures.ps1 views *pixel*.png
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: views
@@ -107,7 +119,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        part: [basics, kill, laptop, install]
+        part: [basics, blocks, kill, laptop, install]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -121,6 +133,9 @@ jobs:
           name: gallery
           path: bin
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: ${{ always() && matrix.part == 'blocks' }}
         shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()

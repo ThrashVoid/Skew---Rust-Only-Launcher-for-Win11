@@ -6,7 +6,7 @@ use crate::effect::Effect;
 use crate::gfx::Gfx;
 use skew_motion::{Animated, Spring};
 use skew_shapes::color::{Color, Palette};
-use skew_shapes::{rect, Rect};
+use skew_shapes::{pixel, rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -41,6 +41,16 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    blocks: Option<Blocks>,
+}
+
+/// What a piece is covered with in the blocky look, instead of glass.
+struct Blocks {
+    ground: CompositionBrush,
+    turf: CompositionBrush,
+    /// Height of the grass, and of a piece too low for it.
+    high: (f32, f32),
+    rim: CompositionNineGridBrush,
 }
 
 impl GlassStyle {
@@ -48,15 +58,57 @@ impl GlassStyle {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
-        let px = shadow_pixels(n, reach, corner, strength);
+        let blocky = gfx.shared.blocky();
+        let px = if blocky.is_some() { hard_shadow(n, reach, (4.0 * scale).round(), strength) } else { shadow_pixels(n, reach, corner, strength) };
         let layer = gfx.layer()?;
         layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
         layer.stretch()?;
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        let blocks = blocky.map(|p| Blocks::new(gfx, &p, scale)).transpose()?;
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, blocks })
     }
+}
+
+impl Blocks {
+    fn new(gfx: &Rc<Gfx>, p: &Palette, scale: f32) -> Result<Blocks> {
+        let c = &gfx.compositor;
+        let k = (pixel::CELL * scale).round().max(1.0);
+        let rim = gfx.layer()?;
+        let n = k * 8.0;
+        rim.paint(n / scale, n / scale, scale, |q| q.rim(q.area(), p))?;
+        rim.stretch()?;
+        let nine = c.CreateNineGridBrush()?;
+        nine.SetInsets(k * 3.0)?;
+        nine.SetIsCenterHollow(true)?;
+        nine.SetSource(rim.brush())?;
+        Ok(Blocks { ground: tiles(gfx, &pixel::ground(p), pixel::TILE, k)?, turf: tiles(gfx, &pixel::turf(p), pixel::TURF, k)?, high: (pixel::TURF as f32 * k, crate::pixel::LOW * scale), rim: nine })
+    }
+}
+/// A brush that repeats a picture `TILE` cells wide and `high` cells high, each cell `k` points large.
+pub fn tiles(gfx: &Rc<Gfx>, bgra: &[u8], high: usize, k: f32) -> Result<CompositionBrush> {
+    let c = &gfx.compositor;
+    let n = k as usize;
+    let mut px = Vec::with_capacity(bgra.len() * n * n);
+    for row in bgra.chunks(pixel::TILE * 4) {
+        let wide: Vec<u8> = row.as_chunks::<4>().0.iter().flat_map(|p| std::iter::repeat_n(*p, n).flatten()).collect();
+        (0..n).for_each(|_| px.extend_from_slice(&wide));
+    }
+    let (w, h) = (pixel::TILE * n, high * n);
+    let l = gfx.layer()?;
+    l.paint(w as f32, h as f32, 1.0, |p| p.raw(w as u32, h as u32, &px))?;
+    let src = CompositionEffectSourceParameter::Create(h!("tile"))?;
+    let brush = c.CreateEffectFactory(&Effect::tiled(src.cast::<IGraphicsEffectSource>()?))?.CreateBrush()?;
+    brush.SetSourceParameter(h!("tile"), l.brush())?;
+    brush.cast()
+}
+
+/// A shadow with an edge, like that of a block.
+fn hard_shadow(n: u32, reach: f32, out: f32, strength: f32) -> Vec<u8> {
+    let inside = |v: u32| (reach - out..n as f32 - reach + out).contains(&(v as f32 + 0.5));
+    let a = (strength * 0.34 * 255.0) as u8;
+    (0..n * n).flat_map(|i| [0, 0, 0, if inside(i % n) && inside(i / n) { a } else { 0 }]).collect()
 }
 
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
@@ -251,6 +303,21 @@ impl Glass {
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
         self.tint.SetBrush(&tint)?;
 
+        // They lie on the tint, so whatever happens to it happens to them.
+        let on = self.tint.Children()?;
+        on.RemoveAll()?;
+        self.rim.SetIsVisible(s.blocks.is_none())?;
+        if let Some(b) = &s.blocks {
+            self.tint.SetBrush(&b.ground)?;
+            let (high, low) = b.high;
+            for (brush, size) in [(&b.rim.cast::<CompositionBrush>()?, EXTENT.to_string()), (&b.turf, format!("Vector2(g.w, g.h < {low} ? 0 : {high})"))] {
+                let v = c.CreateSpriteVisual()?;
+                v.SetBrush(brush)?;
+                v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(size))?)?;
+                on.InsertAtTop(&v)?;
+            }
+        }
+
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
@@ -281,7 +348,7 @@ impl Glass {
 
     fn numbers(&self, s: Shape) -> [f32; 5] {
         let (ax, ay) = self.anchor.get();
-        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
+        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, if self.gfx.shared.blocky().is_some() { 0.0 } else { s.radius }]
     }
 
     /// Change the resting point without moving anything.
