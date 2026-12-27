@@ -1,7 +1,8 @@
 //! The window where wallpapers and widgets are chosen. Every change is on the desktop at once.
 use crate::{host, shots};
 use skew_compose::Bitmap;
-use skew_core::desktop::{Desktop, Fit, Kind, OnBattery, Play, Source, PICTURES, SCENES, VIDEOS};
+use skew_core::date::Date;
+use skew_core::desktop::{day, Desktop, Fit, Kind, OnBattery, Play, Source, Turns, PICTURES, SCENES, VIDEOS};
 use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
@@ -33,6 +34,14 @@ pub enum Rail {
     Saturation,
     Hue,
     Size,
+    Volume,
+}
+/// What the panel at the right is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Look,
+    Sound,
+    Turns,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -51,16 +60,28 @@ pub enum Act {
     Remove(usize),
     Plate,
     Lock,
+    Tab(Tab),
+    Polite,
+    Every(u32),
+    Shuffle,
+    Skip,
+    Dark(String),
+    Photo,
 }
 pub enum Msg {
     Thumb(String, Option<Pixels>),
     Cards(Vec<(Kind, Pixels)>),
     Added(Vec<String>),
     Front,
+    /// Nothing was typed since: write it down.
+    Typed(u32),
+    Photo(String),
 }
 pub struct Studio {
     cfg: Desktop,
     widgets: bool,
+    tab: Tab,
+    typed: u32,
     picked: usize,
     monitors: Vec<Monitor>,
     /// `None` for one that cannot be shown.
@@ -80,6 +101,8 @@ impl Studio {
         Studio {
             cfg,
             widgets,
+            tab: Tab::Look,
+            typed: 0,
             picked: 0,
             monitors: util::monitors(),
             thumbs: HashMap::new(),
@@ -142,13 +165,14 @@ impl Studio {
             Rail::Contrast => p.contrast / 2.0 + 0.5,
             Rail::Saturation => p.saturation / 2.0 + 0.5,
             Rail::Hue => p.hue / 2.0 + 0.5,
+            Rail::Volume => self.cfg.sound.volume,
             Rail::Size => self.cfg.widgets.get(self.picked).map_or(0.5, |w| (w.scale - 0.5) / 1.5),
         }
     }
     fn slide(&mut self, r: Rail, x: f32) {
         let Some(a) = self.rails.borrow().get(&r).copied() else { return };
         let mut v = ((x - a.x) / a.w).clamp(0.0, 1.0);
-        if (v - 0.5).abs() < 0.03 && r != Rail::Size {
+        if (v - 0.5).abs() < 0.03 && !matches!(r, Rail::Size | Rail::Volume) {
             v = 0.5;
         }
         let p = &mut self.cfg.play;
@@ -158,6 +182,7 @@ impl Studio {
             Rail::Contrast => p.contrast = v * 2.0 - 1.0,
             Rail::Saturation => p.saturation = v * 2.0 - 1.0,
             Rail::Hue => p.hue = v * 2.0 - 1.0,
+            Rail::Volume => self.cfg.sound.volume = (v * 50.0).round() / 50.0,
             Rail::Size => {
                 if let Some(w) = self.cfg.widgets.get_mut(self.picked) {
                     // In steps, so that two can be made the same size.
@@ -183,7 +208,7 @@ impl Studio {
         let (v, bar) = (self.amount(r).clamp(0.0, 1.0), rail.center(rail.w + 6.0, 6.0));
         ui.p.fill(bar, 3.0, ui.c.track);
         // From nothing: the left end, or the middle where both ways are possible.
-        let zero = if r == Rail::Size { 0.0 } else { 0.5 };
+        let zero = if matches!(r, Rail::Size | Rail::Volume) { 0.0 } else { 0.5 };
         let (from, to) = (v.min(zero), v.max(zero));
         if to - from > 0.005 {
             ui.p.fill(rect(rail.x + from * rail.w - 1.0, bar.y, (to - from) * rail.w + 2.0, bar.h), 3.0, ui.c.accent);
@@ -224,7 +249,13 @@ impl Studio {
             self.switch(ui, a.cut_top(30.0), tr("Keep widgets in place"), self.cfg.locked, Act::Lock);
             a.cut_top(14.0);
             ui.text(tr("On the desktop"), a.cut_top(22.0), 12.5, 500, ui.c.dim);
-            let foot = a.cut_bottom(136.0);
+            let kind = self.cfg.widgets.get(self.picked).map(|w| w.kind);
+            let more = match kind {
+                Some(Kind::Until) => 84.0,
+                Some(Kind::Note | Kind::Habit | Kind::Photo) => 42.0,
+                _ => 0.0,
+            };
+            let foot = a.cut_bottom(136.0 + more);
             if self.cfg.widgets.is_empty() {
                 ui.text(tr("Nothing here yet"), a.cut_top(30.0), 13.0, 400, ui.c.faint);
                 return;
@@ -233,11 +264,73 @@ impl Studio {
             let mut a = foot;
             a.cut_top(10.0);
             if let Some(w) = self.cfg.widgets.get(self.picked) {
+                let mut line = |ui: &mut Ui<Act>, id, name| {
+                    ui.field(a.cut_top(34.0), id, name, None);
+                    a.cut_top(8.0);
+                };
+                match w.kind {
+                    Kind::Note => line(ui, TEXT, tr("What the note says")),
+                    Kind::Habit => line(ui, TEXT, tr("Name of the habit")),
+                    Kind::Until => {
+                        line(ui, TEXT, tr("What for"));
+                        line(ui, UNTIL, tr("Which day, such as 24 December"));
+                    }
+                    Kind::Photo => {
+                        ui.button(a.cut_top(34.0), Some('\u{E8B9}'), tr("Choose a photo"), skew_window::Kind::Normal, Act::Photo);
+                        a.cut_top(8.0);
+                    }
+                    _ => {}
+                }
                 self.slider(ui, &mut a, tr("Size"), &skew_core::i18n::percent((w.scale * 100.0).round()), Rail::Size);
                 self.switch(ui, a.cut_top(30.0), tr("On a plate"), w.plate, Act::Plate);
                 ui.button(a.cut_bottom(32.0), None, tr("Remove"), skew_window::Kind::Normal, Act::Remove(self.picked));
             }
             return;
+        }
+        let mut row = a.cut_top(30.0);
+        for (t, n) in [(Tab::Look, "Look"), (Tab::Sound, "Sound"), (Tab::Turns, "Taking turns")] {
+            let (n, on) = (tr(n), self.tab == t);
+            let r = row.cut_left((ui.p.measure(n, 12.5, 600) + 22.0).min(row.w));
+            row.cut_left(3.0);
+            if on {
+                ui.p.fill(r, 15.0, ui.c.track);
+            }
+            ui.center(n, r, 12.5, 600, if on { ui.c.text } else { ui.c.dim });
+            ui.spot(r, n, Some(15.0), Act::Tab(t));
+        }
+        a.cut_top(14.0);
+        match self.tab {
+            Tab::Look => {}
+            Tab::Sound => {
+                let s = self.cfg.sound;
+                self.slider(ui, &mut a, tr("Volume"), &skew_core::i18n::percent((s.volume * 100.0).round()), Rail::Volume);
+                a.cut_top(4.0);
+                self.switch(ui, a.cut_top(30.0), tr("Quiet when something plays"), s.polite, Act::Polite);
+                a.cut_top(10.0);
+                self.hint(ui, a, tr("Videos have sound on the main screen. It stops when a window covers them."));
+                return;
+            }
+            Tab::Turns => {
+                let t = &self.cfg.turns;
+                let every = Turns::EVERY.map(|e| {
+                    let n = match e {
+                        0 => tr("Never").to_string(),
+                        1440 => tr("Every day").to_string(),
+                        e => skew_core::i18n::span(e as i64 * 60),
+                    };
+                    (n, Act::Every(e), t.every == e)
+                });
+                let every: Vec<_> = every.iter().map(|e| (e.0.as_str(), e.1.clone(), e.2)).collect();
+                self.pick(ui, &mut a, tr("Another one after"), &every);
+                self.switch(ui, a.cut_top(30.0), tr("In any order"), t.shuffle, Act::Shuffle);
+                a.cut_top(10.0);
+                if t.every > 0 && t.items.len() > 1 {
+                    ui.button(a.cut_top(32.0), None, tr("Next one now"), skew_window::Kind::Normal, Act::Skip);
+                    a.cut_top(14.0);
+                }
+                self.hint(ui, a, tr("Click the wallpapers that should take turns."));
+                return;
+            }
         }
         let fits = [(Fit::Fill, "Fill"), (Fit::Fit, "Fit"), (Fit::Stretch, "Stretch"), (Fit::Center, "Center")].map(|(f, n)| (tr(n), Act::Fit(f), self.cfg.fit == f));
         self.pick(ui, &mut a, tr("Pictures and videos"), &fits);
@@ -253,6 +346,17 @@ impl Studio {
         if p != (Play { on_battery: p.on_battery, frames: p.frames, ..Play::default() }) {
             a.cut_top(6.0);
             ui.button(a.cut_top(30.0), None, tr("Back to normal"), skew_window::Kind::Normal, Act::Plain);
+        }
+    }
+    fn hint(&self, ui: &Ui<Act>, a: Rect, s: &str) {
+        let h = ui.p.height(s, 12.5, 400, a.w);
+        ui.p.text(s, rect(a.x, a.y, a.w, h), skew_compose::TextStyle { size: 12.5, weight: 400, align: skew_compose::Align::Left, color: ui.c.dim, wrap: true });
+    }
+    /// Put into the fields what belongs to the chosen widget.
+    fn fields(&self, cx: &mut Cx<Self>) {
+        if let Some(w) = self.cfg.widgets.get(self.picked) {
+            cx.set_text(TEXT, &w.text);
+            cx.set_text(UNTIL, &w.until);
         }
     }
     fn card(&self, ui: &mut Ui<Act>, r: Rect, label: &str, on: bool, act: Act, draw: impl FnOnce(&mut Ui<Act>, Rect)) {
@@ -276,6 +380,8 @@ impl Studio {
     }
 }
 
+const TEXT: skew_window::Id = "text";
+const UNTIL: skew_window::Id = "until";
 /// How many cards lie next to each other in this width.
 const COLS: usize = 3;
 
@@ -345,13 +451,26 @@ impl App for Studio {
                 }
                 break;
             };
-            let on = self.cfg.on && (self.cfg.wallpaper == *w && self.cfg.screens.is_empty() || self.cfg.screens.values().any(|v| v == w));
+            let turns = self.tab == Tab::Turns;
+            let chosen = self.cfg.turns.items.contains(w);
+            let on = if turns || self.cfg.turns.every > 0 { chosen } else { self.cfg.wallpaper == *w && self.cfg.screens.is_empty() || self.cfg.screens.values().any(|v| v == w) };
+            let on = on && (self.cfg.on || turns);
             self.card(ui, c, &shots::name(w), on, Act::Choose(w.clone()), |ui, a| {
                 ui.p.fill(a, 11.0, ui.c.track);
                 match self.thumbs.get(w) {
                     Some(Some(b)) => ui.p.image(b, a, 11.0, 1.0),
                     Some(None) => ui.p.icon('\u{E783}', a, 20.0, ui.c.faint),
                     None => {}
+                }
+                let badge = |ui: &Ui<Act>, r: Rect, g, full: bool| {
+                    ui.p.fill(r, 11.0, if full { ui.c.accent } else { skew_core::color::Color::BLACK.alpha(0.45) });
+                    ui.p.icon(g, r, 11.0, if full { ui.c.on_accent } else { skew_core::color::Color::WHITE });
+                };
+                if turns {
+                    badge(ui, rect(a.x + 8.0, a.y + 8.0, 22.0, 22.0), if chosen { '\u{E73E}' } else { '\u{E710}' }, chosen);
+                }
+                if !self.cfg.dark.is_empty() && self.cfg.dark == *w {
+                    badge(ui, rect(a.right() - 30.0, a.y + 8.0, 22.0, 22.0), '\u{E708}', false);
                 }
                 if let Source::Video(_) | Source::Gif(_) = Source::parse(w) {
                     ui.p.icon('\u{E768}', rect(a.right() - 26.0, a.bottom() - 26.0, 20.0, 20.0), 12.0, skew_core::color::Color::WHITE);
@@ -370,10 +489,15 @@ impl App for Studio {
                         }
                     });
                 }
+                self.fields(cx);
                 return;
             }
             Act::Choose(w) if how.button == Button::Right => {
                 let mut items = vec![];
+                if !w.is_empty() {
+                    let is = self.cfg.dark == w;
+                    items.push(Item::new('\u{E708}', if is { tr("No longer in dark mode") } else { tr("Use in dark mode") }, Act::Dark(w.clone())));
+                }
                 if self.monitors.len() > 1 {
                     for (i, m) in self.monitors.iter().enumerate() {
                         items.push(Item::new('\u{E7F4}', &format!("{} {}", tr("Screen"), i + 1), Act::ChooseOn(w.clone(), m.name.clone())));
@@ -390,13 +514,56 @@ impl App for Studio {
                 }
                 return;
             }
+            Act::Choose(w) if self.tab == Tab::Turns => {
+                let v = &mut self.cfg.turns.items;
+                match v.iter().position(|i| *i == w) {
+                    Some(i) => drop(v.remove(i)),
+                    None if !w.is_empty() => v.push(w),
+                    None => return,
+                }
+            }
             Act::Choose(w) => self.cfg.choose(&w, None),
+            Act::Dark(w) => self.cfg.dark = if self.cfg.dark == w { String::new() } else { w },
+            Act::Tab(t) => {
+                self.tab = t;
+                return;
+            }
+            Act::Polite => self.cfg.sound.polite = !self.cfg.sound.polite,
+            Act::Shuffle => self.cfg.turns.shuffle = !self.cfg.turns.shuffle,
+            Act::Every(n) => {
+                let t = &mut self.cfg.turns;
+                t.every = n;
+                if n > 0 {
+                    if t.items.is_empty() {
+                        t.items = SCENES.iter().map(|s| format!("scene:{}", s.0)).collect();
+                    }
+                    self.cfg.on = true;
+                    // Screens with one of their own would not take part.
+                    self.cfg.screens.clear();
+                }
+            }
+            Act::Skip => {
+                host::tell(host::NEXT);
+                return;
+            }
+            Act::Photo => {
+                let owner = cx.window();
+                cx.link().work(move |l| {
+                    if let Some(f) = files(owner, true).pop() {
+                        l.send(Msg::Photo(f));
+                    }
+                });
+                return;
+            }
             Act::ChooseOn(w, s) => self.cfg.choose(&w, Some(&s)),
-            Act::Forget(w) => self.cfg.library.retain(|l| *l != w),
+            Act::Forget(w) => {
+                self.cfg.library.retain(|l| *l != w);
+                self.cfg.turns.items.retain(|l| *l != w);
+            }
             Act::Add => {
                 let owner = cx.window();
                 cx.link().work(move |l| {
-                    let v = files(owner);
+                    let v = files(owner, false);
                     if !v.is_empty() {
                         l.send(Msg::Added(v));
                     }
@@ -410,14 +577,26 @@ impl App for Studio {
             Act::Slide(r) => self.slide(r, how.at.0),
             Act::Plain => self.cfg.play = Play { on_battery: self.cfg.play.on_battery, frames: self.cfg.play.frames, ..Play::default() },
             Act::Put(k) => {
-                let w = self.cfg.free(k, self.room());
+                let mut w = self.cfg.free(k, self.room());
+                if k == Kind::Until {
+                    // The next new year, until somebody has a better idea.
+                    let y = Date::of(util::local_now()).y + 1;
+                    (w.text, w.until) = (y.to_string(), Date::new(y, 1, 1).key());
+                }
                 self.cfg.widgets.push(w);
                 self.cfg.on = true;
                 self.picked = self.cfg.widgets.len() - 1;
                 cx.see("placed", self.picked);
+                self.fields(cx);
+                match k {
+                    Kind::Note | Kind::Habit | Kind::Until => cx.focus(Some(TEXT)),
+                    Kind::Photo => self.act(Act::Photo, how, cx),
+                    _ => {}
+                }
             }
             Act::Pick(i) => {
                 self.picked = i;
+                self.fields(cx);
                 return;
             }
             Act::Remove(i) => {
@@ -425,6 +604,7 @@ impl App for Studio {
                     self.cfg.widgets.remove(i);
                 }
                 self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
+                self.fields(cx);
             }
             Act::Plate => {
                 if let Some(w) = self.cfg.widgets.get_mut(self.picked) {
@@ -461,10 +641,22 @@ impl App for Studio {
     }
     fn key(&mut self, k: Key, cx: &mut Cx<Self>) -> bool {
         match k.code {
-            0x2E if self.widgets => self.act(Act::Remove(self.picked), How::default(), cx),
+            0x2E if self.widgets && cx.focused().is_none() => self.act(Act::Remove(self.picked), How::default(), cx),
             _ => return false,
         }
         true
+    }
+    fn typed(&mut self, field: skew_window::Id, text: &str, cx: &mut Cx<Self>) {
+        let Some(w) = self.cfg.widgets.get_mut(self.picked) else { return };
+        if field == TEXT {
+            w.text = text.chars().take(400).collect();
+        } else {
+            let today = Date::of(util::local_now());
+            w.until = day(text, today).map_or(String::new(), |d| d.key());
+        }
+        // The desktop follows once the fingers rest.
+        self.typed += 1;
+        cx.after(450, Msg::Typed(self.typed));
     }
     fn message(&mut self, m: Msg, cx: &mut Cx<Self>) {
         match m {
@@ -477,6 +669,17 @@ impl App for Studio {
                 cx.only_rows("kinds");
             }
             Msg::Added(v) => self.add(v, cx),
+            Msg::Typed(n) => {
+                if n == self.typed {
+                    self.save();
+                }
+            }
+            Msg::Photo(f) => {
+                if let Some(w) = self.cfg.widgets.get_mut(self.picked).filter(|w| w.kind == Kind::Photo) {
+                    w.text = f;
+                    self.save();
+                }
+            }
             Msg::Front => {
                 util::foreground(hwnd(cx.window()));
                 cx.still();
@@ -490,6 +693,7 @@ impl App for Studio {
             self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
             self.monitors = util::monitors();
             self.look(cx.link());
+            self.fields(cx);
         }
     }
     fn dropped(&mut self, files: Vec<String>, _: Option<Act>, cx: &mut Cx<Self>) {
@@ -503,7 +707,14 @@ impl Studio {
             return;
         }
         for f in good.iter().rev() {
-            self.cfg.choose(f, None);
+            if self.tab == Tab::Turns {
+                self.cfg.remember(f);
+                if !self.cfg.turns.items.contains(f) {
+                    self.cfg.turns.items.push(f.clone());
+                }
+            } else {
+                self.cfg.choose(f, None);
+            }
         }
         self.look(cx.link());
         self.save();
@@ -511,16 +722,17 @@ impl Studio {
 }
 
 /// Let somebody choose files. Blocks.
-fn files(owner: isize) -> Vec<String> {
+fn files(owner: isize, photo: bool) -> Vec<String> {
     let ask = || -> Result<Vec<String>> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
             let name = HSTRING::from(tr("Pictures and videos"));
-            let ends: Vec<_> = VIDEOS.iter().chain(&PICTURES).chain(&["gif"]).map(|e| format!("*.{e}")).collect();
+            let films: &[&str] = if photo { &[] } else { &VIDEOS };
+            let ends: Vec<_> = films.iter().chain(&PICTURES).chain(&["gif"]).map(|e| format!("*.{e}")).collect();
             let ends = HSTRING::from(ends.join(";"));
             d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(ends.as_ptr()) }])?;
-            d.SetOptions(FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+            d.SetOptions(if photo { FILEOPENDIALOGOPTIONS(0) } else { FOS_ALLOWMULTISELECT } | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
             d.Show(Some(hwnd(owner)))?;
             let all = d.GetResults()?;
             (0..all.GetCount()?).map(|i| all.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH).map(util::take)).collect()

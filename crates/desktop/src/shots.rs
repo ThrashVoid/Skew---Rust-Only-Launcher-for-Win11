@@ -8,12 +8,13 @@ use skew_core::date::Date;
 use skew_core::desktop::{Desktop, Fit, Kind, Play, Source, Widget};
 use skew_core::feeds::{Sky, Weather};
 use skew_core::i18n::tr;
-use skew_core::store::Todo;
+use skew_core::store::{OwnEvent, Todo};
 use skew_core::{color, rect, Rect};
+use skew_platform::audio::{Device, Session, Sound};
 use skew_platform::image::Pixels;
 use skew_platform::media::Track;
 use skew_platform::power::Battery;
-use skew_platform::stats::Stats;
+use skew_platform::stats::{Disk, Process, Stats};
 use std::rc::Rc;
 use windows::core::*;
 use windows::Win32::Foundation::E_FAIL;
@@ -45,9 +46,24 @@ pub fn wallpaper(source: &Source, size: (u32, u32), fit: Fit, play: &Play) -> Re
     }
 }
 
+/// A widget with something in it, for those that show what somebody has written.
+pub fn example(kind: Kind) -> Widget {
+    let mut w = Widget::new(kind, 0.0, 0.0);
+    match kind {
+        Kind::Note => w.text = tr("Pick up the parcel and call the plumber").into(),
+        Kind::Until => {
+            w.text = tr("Holidays").into();
+            w.until = Date::of(skew_platform::util::local_now()).add(23).key();
+        }
+        Kind::Habit => w.text = tr("Read").into(),
+        _ => {}
+    }
+    w
+}
 /// Something for every widget to show.
 pub fn sample() -> Facts {
     let cover = wallpaper(&Source::Scene("folds".into()), (220, 220), Fit::Fill, &Play { hue: 0.45, ..Play::default() });
+    let photo = wallpaper(&Source::Scene("ridges".into()), (560, 420), Fit::Fill, &Play::default());
     let now = skew_platform::util::local_now();
     let today = Date::of(now);
     let sky = [Sky::Partly, Sky::Clear, Sky::Clear, Sky::Partly, Sky::Rain, Sky::Cloudy, Sky::Clear];
@@ -58,7 +74,16 @@ pub fn sample() -> Facts {
         h24: true,
         monday: true,
         town: "Lisboa".into(),
-        weather: Some(Weather { temp: 21.0, sky: Sky::Partly, day: true, days, feels: 21.0, wind: 8.0, humidity: 60.0, hours: vec![] }),
+        weather: Some(Weather {
+            temp: 21.0,
+            sky: Sky::Partly,
+            day: true,
+            days,
+            feels: 21.0,
+            wind: 8.0,
+            humidity: 60.0,
+            hours: (0..24).map(|i| ((10 + i as u8) % 24, 21.0 + (i as f32 * 0.5).sin() * 4.0, sky[i / 4 % 7], 0.1)).collect(),
+        }),
         track: Some(Track {
             title: "Slow Light".into(),
             artist: "Paper Harbour".into(),
@@ -74,8 +99,37 @@ pub fn sample() -> Facts {
             sources: 1,
         }),
         todos: vec![todo("Water the plants", false), todo("Send the photos", false), todo("Book the train", false), todo("Call the bank", true)],
+        cores: [0.42, 0.18, 0.66, 0.09, 0.31, 0.77, 0.12, 0.25].into(),
+        traffic: (0..faces::TRAFFIC).map(|i| i as f64 / 4.0).map(|t| (1.9e6 * (1.2 + t.sin() + (t * 2.7).sin() * 0.6).max(0.05), 2.4e5 * (1.1 + (t * 1.7).cos()))).collect(),
+        busy: [("Blender", 0.31, 1_900_000_000), ("Firefox", 0.08, 940_000_000), ("Code", 0.04, 610_000_000), ("Explorer", 0.01, 120_000_000)]
+            .map(|(n, cpu, memory)| Process { exe: format!("{n}.exe"), cpu, memory })
+            .into(),
+        sound: Sound {
+            volume: 0.62,
+            muted: false,
+            device: "a".into(),
+            devices: [("a", "Speakers", false), ("b", "Headphones", true), ("c", "TV", false)].map(|(id, n, headphones)| Device { id: id.into(), name: n.into(), headphones }).into(),
+            sessions: [("SkewPlay", 0.8, true), ("Firefox", 0.45, true), ("Discord", 1.0, false)].map(|(n, volume, playing)| Session { exe: format!("{n}.exe"), volume, muted: false, playing }).into(),
+        },
+        levels: [0.85, 0.55, 0.95, 0.40, 0.62],
+        place: Some((38.72, -9.14)),
+        events: [("Dentist", 0, 15 * 60), ("Team lunch", 1, 12 * 60 + 30), ("Flight to Rome", 3, 7 * 60)].map(|(t, d, m)| OwnEvent { title: t.into(), start: today.add(d).at(m) }).into(),
+        screen: [("Blender.exe", 9400), ("Firefox.exe", 5200), ("Code.exe", 3100), ("Discord.exe", 1300)].map(|(n, s)| (n.to_string(), s)).into(),
+        habits: [(tr("Read").to_string(), [0, 1, 2, 3, 5, 6].map(|n| today.add(-n).key()).into())].into(),
+        focus: faces::Focus { left: 17 * 60 + 42, runs: true, rest: false },
+        photos: [(String::new(), photo.ok().map(|p| Bitmap::new(p.w, p.h, p.bgra)))].into(),
+        github: "ada".into(),
+        code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1][(i * i) as usize % 7], (i * i) as u32 % 7)).collect(),
         battery: Some(Battery { percent: 72, plugged: false, charging: false, saver: false, minutes: Some(214) }),
-        stats: Stats { cpu: 0.23, mem_used: 9, mem_total: 16, ..Default::default() },
+        stats: Stats {
+            cpu: 0.23,
+            mem_used: 9,
+            mem_total: 16,
+            disks: [('C', 0.61, 1e12), ('D', 0.34, 2e12)]
+                .map(|(letter, used, total)| Disk { letter, label: String::new(), free: (total * (1.0 - used)) as u64, total: total as u64, busy: 0.0 })
+                .into(),
+            ..Default::default()
+        },
         cover: cover.ok().map(|p| Bitmap::new(p.w, p.h, p.bgra)),
         ..Default::default()
     }
@@ -94,9 +148,9 @@ pub fn cards(scale: f32) -> Result<Vec<(Kind, Pixels)>> {
             .map(|k| {
                 let (w, h) = k.size();
                 let px = ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
-                let plate = Widget::new(k, 0.0, 0.0).plate;
+                let w = example(k);
                 let bgra = gfx.offscreen(px.0, px.1, scale, |p| {
-                    faces::draw(p, k, plate, colours(true, None), &facts);
+                    faces::draw(p, &w, colours(true, None), &facts);
                 })?;
                 Ok((k, Pixels { w: px.0, h: px.1, bgra }))
             })
@@ -118,7 +172,7 @@ pub fn desktop(cfg: Desktop, size: (u32, u32), scale: f32, dark: bool) -> Result
             let room = rect(20.0, 20.0, a.w - 40.0, a.h - 116.0);
             for w in &cfg.widgets {
                 p.inner(w.place(room), |p| {
-                    faces::draw(p, w.kind, w.plate, colours(dark || !w.plate, accent), &facts);
+                    faces::draw(p, w, colours(dark || !w.plate, accent), &facts);
                 });
             }
         })?;

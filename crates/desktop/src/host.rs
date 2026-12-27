@@ -1,15 +1,17 @@
 //! The process behind the desktop: it watches what happens on the screens and decides who may move.
 use crate::behind::{class, Behind, Sheets};
-use crate::faces::{self, Facts, Tap};
+use crate::cores::Cores;
+use crate::faces::{self, Facts, Focus, Habits, Tap, TRAFFIC};
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
 use skew_core::color::{self, Color, Palette};
 use skew_core::config::{Clock, Config, Edge, Look, Theme, Units};
-use skew_core::desktop::{pace, seen, snap, Desktop, Kind, Moment, Pace, SLIVER};
+use skew_core::date::Date;
+use skew_core::desktop::{pace, seen, snap, Desktop, Fit, Kind, Moment, Pace, Play, Source, SLIVER};
 use skew_core::{i18n, profile, rect, store, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, id, Monitor};
-use skew_platform::{media, power, stats, wins};
+use skew_platform::{audio, media, power, stats, wins};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -39,6 +41,8 @@ pub const RELOAD: u32 = WM_APP + 2;
 /// Write down how things are, for tests and for whoever helps.
 pub const REPORT: u32 = WM_APP + 3;
 pub const QUIT: u32 = WM_APP + 4;
+/// The next one of the wallpapers that take turns.
+pub const NEXT: u32 = WM_APP + 5;
 
 const MINUTE: usize = 1;
 const LOOK: usize = 2;
@@ -47,6 +51,8 @@ const RETRY: usize = 4;
 const TRIM: usize = 5;
 const WATCH: usize = 6;
 const SETTLE: usize = 7;
+/// The focus timer.
+const SECOND: usize = 8;
 /// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
 /// looked at every second for this many seconds, and put right at most this often.
 const SETTLING: (u32, u32) = (40, 8);
@@ -63,6 +69,10 @@ enum Msg {
     Small(Arc<Pixels>),
     Track(Option<media::Track>),
     Weather(Option<skew_core::feeds::Weather>),
+    Sound(audio::Sound),
+    Levels([f32; audio::BANDS]),
+    Photo(String, Option<Pixels>),
+    Code(Vec<(Date, u8, u32)>),
 }
 enum Ev {
     Hub(u32, usize, isize),
@@ -97,7 +107,35 @@ struct Item {
     taps: Vec<(Rect, Tap)>,
     /// It has to be painted once it can be seen.
     old: bool,
+    /// A record that goes round.
+    spins: bool,
 }
+/// These show how busy the computer is.
+const BUSY: [Kind; 6] = [Kind::System, Kind::Rings, Kind::Cores, Kind::Network, Kind::Disks, Kind::Programs];
+/// These change with the clock or with what the dock writes down.
+const CLOCKS: [Kind; 19] = [
+    Kind::Clock,
+    Kind::Dial,
+    Kind::Dots,
+    Kind::Calendar,
+    Kind::Year,
+    Kind::Todo,
+    Kind::Battery,
+    Kind::Hands,
+    Kind::Tall,
+    Kind::Binary,
+    Kind::Week,
+    Kind::Gone,
+    Kind::Sky,
+    Kind::Hours,
+    Kind::Until,
+    Kind::Habit,
+    Kind::Agenda,
+    Kind::Screen,
+    Kind::Code,
+];
+const MUSIC: [Kind; 3] = [Kind::Music, Kind::Record, Kind::Levels];
+const SOUND: [Kind; 3] = [Kind::Volume, Kind::Mixer, Kind::Outputs];
 struct Drag {
     window: isize,
     from: (i32, i32),
@@ -123,6 +161,20 @@ struct Host {
     facts: Facts,
     small: Option<Arc<Pixels>>,
     player: Option<Sender<media::Cmd>>,
+    mixer: Option<Sender<audio::Cmd>>,
+    /// The list of programs is kept fresh.
+    watches: bool,
+    /// The app whose music is listened to.
+    listens: Option<String>,
+    /// A volume that is being pulled: the widget, the bar, the program.
+    pull: Option<(isize, Rect, Option<usize>)>,
+    focus_end: Option<Instant>,
+    cores: Cores,
+    code_at: Option<Instant>,
+    /// What lies on every screen that has nothing of its own, and what that followed from.
+    now: String,
+    turn: Option<(i64, bool, i64)>,
+    skipped: i64,
     sampler: stats::Sampler,
     weather_at: Option<Instant>,
     looking: bool,
@@ -196,6 +248,16 @@ pub fn run(with: Option<u32>) -> Result<()> {
             facts: Facts::default(),
             small: None,
             player: None,
+            mixer: None,
+            watches: false,
+            listens: None,
+            pull: None,
+            focus_end: None,
+            cores: Cores::default(),
+            code_at: None,
+            now: String::new(),
+            turn: None,
+            skipped: 0,
             sampler: Default::default(),
             weather_at: None,
             looking: false,
@@ -246,7 +308,7 @@ unsafe extern "system" fn hub(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                     push(Ev::Hub(m, 1, s.Data[0] as isize));
                 }
             }
-            WAKE | RELOAD | REPORT | WM_TIMER | WM_DISPLAYCHANGE | WM_WTSSESSION_CHANGE => push(Ev::Hub(m, w.0, l.0)),
+            WAKE | RELOAD | REPORT | NEXT | WM_TIMER | WM_DISPLAYCHANGE | WM_WTSSESSION_CHANGE => push(Ev::Hub(m, w.0, l.0)),
             WM_POWERBROADCAST => push(Ev::Hub(m, 0, 0)),
             WM_SETTINGCHANGE => push(Ev::Hub(m, w.0, 0)),
             _ if m == REBUILT.get() && m != 0 => push(Ev::Hub(m, 0, 0)),
@@ -350,6 +412,10 @@ impl Host {
             }
             Ev::Hub(RELOAD, ..) => self.load(),
             Ev::Hub(REPORT, ..) => self.report(),
+            Ev::Hub(NEXT, ..) => {
+                self.skipped += 1;
+                self.turn();
+            }
             Ev::Hub(WM_TIMER, n, _) => match n {
                 MINUTE => self.minute(),
                 LOOK => {
@@ -359,6 +425,7 @@ impl Host {
                 }
                 WATCH => self.look(),
                 SETTLE => self.settle(),
+                SECOND => self.second(),
                 SAMPLE => self.sample(),
                 RETRY => {
                     self.timer(RETRY, None);
@@ -426,13 +493,34 @@ impl Host {
                 let other = shown(&t) != shown(&self.facts.track);
                 self.facts.track = t;
                 if other {
-                    self.repaint(&[Kind::Music]);
+                    self.repaint(&[Kind::Music, Kind::Record]);
+                    self.music();
                 }
             }
             Msg::Weather(w) => {
                 if w.is_some() {
                     self.facts.weather = w;
-                    self.repaint(&[Kind::Weather]);
+                    self.repaint(&[Kind::Weather, Kind::Hours]);
+                }
+            }
+            Msg::Sound(s) => {
+                self.facts.sound = s;
+                self.repaint(&SOUND);
+            }
+            Msg::Levels(l) => {
+                if self.listens.is_some() {
+                    self.facts.levels = l;
+                    self.repaint(&[Kind::Levels]);
+                }
+            }
+            Msg::Photo(path, p) => {
+                self.facts.photos.insert(path, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
+                self.repaint(&[Kind::Photo]);
+            }
+            Msg::Code(v) => {
+                if !v.is_empty() {
+                    self.facts.code = v;
+                    self.repaint(&[Kind::Code]);
                 }
             }
         }
@@ -444,7 +532,10 @@ impl Host {
         let cfg = Desktop::load(&Desktop::path(&data));
         let shell = Config::load(&profile::settings(&data));
         // Those that stay as they are should not blink.
-        let same = cfg.widgets == self.cfg.widgets && shell == self.shell && !self.items.is_empty();
+        let lies = |c: &Desktop| c.widgets.iter().map(|w| (w.kind, w.screen.clone(), [w.x, w.y, w.scale].map(f32::to_bits))).collect::<Vec<_>>();
+        let same = lies(&cfg) == lies(&self.cfg) && shell == self.shell && !self.items.is_empty();
+        // What they say can be another matter.
+        let said = same && cfg.widgets != self.cfg.widgets;
         (self.cfg, self.shell) = (cfg, shell);
         let sys = util::system_look();
         i18n::set_language(i18n::resolve(&self.shell.general.language, sys.language));
@@ -461,12 +552,44 @@ impl Host {
             (f.town, f.weather) = (town, None);
             self.weather_at = None;
         }
+        f.place = self.shell.weather.town.as_ref().map(|t| (t.lat, t.lon));
+        if f.github != self.shell.feeds.github {
+            (f.github, f.code) = (self.shell.feeds.github.clone(), vec![]);
+            self.code_at = None;
+        }
         f.battery = power::battery();
         if !self.cfg.on {
             unsafe { PostQuitMessage(0) };
             return;
         }
+        self.turn = None;
+        self.whose();
         self.arrange(!same);
+        if said {
+            self.photos();
+            self.read();
+            self.repaint(&Kind::ALL);
+        }
+    }
+    /// Find out what belongs on the screens now. `true` when that is something else than before.
+    fn whose(&mut self) -> bool {
+        let minute = util::local_now().div_euclid(60);
+        let every = self.cfg.turns.every as i64;
+        let key = (if every > 0 { minute.div_euclid(every) } else { 0 }, util::system_look().dark, self.skipped);
+        if self.turn == Some(key) {
+            return false;
+        }
+        self.turn = Some(key);
+        let there = |f: &str| f.is_empty() || f.starts_with("scene:") || std::path::Path::new(f).exists();
+        let now = self.cfg.current(minute, key.2, key.1, there).to_string();
+        let other = now != self.now;
+        self.now = now;
+        other
+    }
+    fn turn(&mut self) {
+        if self.whose() && !self.sheets.is_empty() {
+            self.arrange(false);
+        }
     }
     /// Windows for every screen, and what belongs into them.
     fn arrange(&mut self, widgets: bool) {
@@ -494,9 +617,10 @@ impl Host {
             name: m.name.clone(),
             size: (m.w as u32, m.h as u32),
             sheets: *s,
-            source: self.cfg.source(&m.name),
+            source: Source::parse(self.cfg.screens.get(&m.name).unwrap_or(&self.now)),
             fit: self.cfg.fit,
             play: self.cfg.play,
+            sound: self.cfg.sound,
             main: m.primary,
         };
         self.wall.ask(Ask::Show(self.monitors.iter().zip(&self.sheets).map(spec).collect()));
@@ -557,6 +681,14 @@ impl Host {
         }
         self.sampling();
         self.fetch();
+        self.music();
+        if self.focus_end.is_some() {
+            self.second();
+        }
+        // While nobody sees it the change can wait.
+        if self.watched() {
+            self.turn();
+        }
     }
 
     // Widgets.
@@ -609,15 +741,23 @@ impl Host {
                 let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(h, false)?;
                 let layer = gfx.layer()?;
                 target.SetRoot(&layer.visual)?;
-                self.items.push(Item { n, window: id(h), _target: target, layer, r, scale: k * w.scale, monitor: m.id, taps: vec![], old: true });
+                self.items.push(Item { n, window: id(h), _target: target, layer, r, scale: k * w.scale, monitor: m.id, taps: vec![], old: true, spins: false });
             }
         }
-        let has = |k| self.cfg.widgets.iter().any(|w| w.kind == k);
-        if has(Kind::Music) && self.player.is_none() {
+        if !self.has(&MUSIC) {
+            self.player = None;
+        } else if self.player.is_none() {
             let l = self.link.clone();
             self.player = Some(media::start(Arc::new(move |t| l.send(Msg::Track(t))), Arc::new(|_| {})));
         }
-        self.read_todos();
+        if !self.has(&SOUND) {
+            (self.mixer, self.watches) = (None, false);
+        } else if self.mixer.is_none() {
+            let l = self.link.clone();
+            self.mixer = Some(audio::start(Arc::new(move |s| l.send(Msg::Sound(s)))));
+        }
+        self.photos();
+        self.read();
         let all: Vec<_> = self.items.iter().map(|i| i.window).collect();
         for w in all {
             self.paint(w);
@@ -628,7 +768,166 @@ impl Host {
         self.level();
         self.sampling();
         self.fetch();
+        self.music();
         Ok(())
+    }
+    fn has(&self, kinds: &[Kind]) -> bool {
+        self.cfg.widgets.iter().any(|w| kinds.contains(&w.kind))
+    }
+    /// Read the photos again, each as large as it is shown.
+    fn photos(&mut self) {
+        let mut all: Vec<(String, (u32, u32))> = vec![];
+        for i in &self.items {
+            let Some(w) = self.cfg.widgets.get(i.n).filter(|w| w.kind == Kind::Photo && !w.text.is_empty()) else { continue };
+            let size = (i.r.w.ceil() as u32, i.r.h.ceil() as u32);
+            match all.iter_mut().find(|a| a.0 == w.text) {
+                Some(a) if a.1 .0 < size.0 => a.1 = size,
+                Some(_) => {}
+                None => all.push((w.text.clone(), size)),
+            }
+        }
+        self.facts.photos.retain(|p, _| all.iter().any(|a| a.0 == *p));
+        if all.is_empty() {
+            return;
+        }
+        let l = self.link.clone();
+        util::thread("photos", move || {
+            unsafe {
+                let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            }
+            for (path, size) in all {
+                let p = crate::media::photo(&path, Fit::Fill, size, &Play::default()).ok();
+                l.send(Msg::Photo(path, p));
+            }
+        });
+    }
+    /// What only moves while music plays and somebody can see it.
+    fn music(&mut self) {
+        let plays = self.facts.track.as_ref().filter(|t| t.playing && self.has(&MUSIC)).map(|t| t.app.clone());
+        let goes = |i: &Item| self.monitors.iter().position(|m| m.id == i.monitor).and_then(|n| self.paces.get(n)).is_some_and(|p| *p == Pace::Go);
+        let of = |i: &Item, k| self.cfg.widgets.get(i.n).is_some_and(|w| w.kind == k);
+        let listens = plays.clone().filter(|_| self.items.iter().any(|i| of(i, Kind::Levels) && goes(i)));
+        let spins: Vec<_> = self.items.iter().map(|i| of(i, Kind::Record) && goes(i) && plays.is_some()).collect();
+        if listens != self.listens {
+            match &listens {
+                Some(app) => {
+                    let l = self.link.clone();
+                    audio::listen(app.clone(), Arc::new(move |v| l.send(Msg::Levels(v))));
+                }
+                None => audio::stop_listening(),
+            }
+            self.listens = listens;
+            if self.listens.is_none() {
+                self.facts.levels = Default::default();
+                self.repaint(&[Kind::Levels]);
+            }
+        }
+        for (i, on) in self.items.iter_mut().zip(spins) {
+            if i.spins != on && spin(i, on).is_ok() {
+                i.spins = on;
+            }
+        }
+        if let Some(m) = &self.mixer {
+            let on = self.has(&[Kind::Mixer]) && self.watched();
+            if on != self.watches {
+                self.watches = on;
+                let _ = m.send(audio::Cmd::Watch(on));
+            }
+        }
+    }
+    /// The volume of everything or of one program, by where the bar was hit.
+    fn pulled(&mut self, x: i32) {
+        let Some((window, bar, which)) = self.pull else { return };
+        let Some(i) = self.items.iter().find(|i| i.window == window) else { return };
+        let v = (((x as f32 - i.r.x) / i.scale - bar.x) / bar.w).clamp(0.0, 1.0);
+        let s = &mut self.facts.sound;
+        let cmd = match which {
+            None => {
+                (s.volume, s.muted) = (v, v <= 0.001);
+                audio::Cmd::Volume(v)
+            }
+            Some(n) => {
+                let Some(p) = s.sessions.get_mut(n) else { return };
+                (p.volume, p.muted) = (v, false);
+                audio::Cmd::Session(p.exe.clone(), v)
+            }
+        };
+        if let Some(m) = &self.mixer {
+            let _ = m.send(cmd);
+        }
+        self.paint(window);
+    }
+    fn tapped(&mut self, n: usize, t: Tap) {
+        let play = |c| {
+            if let Some(p) = &self.player {
+                let _ = p.send(c);
+            }
+        };
+        let sound = |c| {
+            if let Some(m) = &self.mixer {
+                let _ = m.send(c);
+            }
+        };
+        match t {
+            Tap::Previous => play(media::Cmd::Prev),
+            Tap::Toggle => play(media::Cmd::Toggle),
+            Tap::Next => play(media::Cmd::Next),
+            // Done while the button is down.
+            Tap::Volume(_) => {}
+            Tap::Mute(None) => sound(audio::Cmd::ToggleMute),
+            Tap::Mute(Some(i)) => {
+                if let Some(s) = self.facts.sound.sessions.get(i) {
+                    sound(audio::Cmd::SessionMute(s.exe.clone(), !s.muted));
+                    sound(audio::Cmd::Refresh);
+                }
+            }
+            Tap::Output(i) => {
+                if let Some(d) = self.facts.sound.devices.get(i) {
+                    sound(audio::Cmd::Device(d.id.clone()));
+                }
+            }
+            Tap::Focus => {
+                self.facts.focus.runs = !self.facts.focus.runs;
+                self.focus_end = self.facts.focus.runs.then(|| Instant::now() + Duration::from_secs(self.facts.focus.left as u64));
+                self.second();
+            }
+            Tap::Again => {
+                (self.facts.focus, self.focus_end) = (Focus::default(), None);
+                self.second();
+            }
+            Tap::Done(back) => {
+                let Some(name) = self.cfg.widgets.get(self.items[n].n).map(|w| w.text.clone()) else { return };
+                let day = Date::of(util::local_now()).add(-back).key();
+                let path = habits();
+                let mut all: Habits = store::load(&path);
+                let days = all.entry(name).or_default();
+                if !days.remove(&day) {
+                    days.insert(day);
+                }
+                let _ = store::save(&path, &all);
+                self.facts.habits = all;
+                self.repaint(&[Kind::Habit]);
+            }
+        }
+    }
+    /// The focus timer goes on, also where nobody sees it.
+    fn second(&mut self) {
+        let f = &mut self.facts.focus;
+        if let Some(end) = self.focus_end {
+            f.left = end.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as i64;
+            if f.left == 0 {
+                // After work the break begins by itself. After the break somebody has to be back.
+                *f = Focus { left: if f.rest { Focus::WORK } else { Focus::REST }, runs: !f.rest, rest: !f.rest };
+                self.focus_end = f.runs.then(|| Instant::now() + Duration::from_secs(f.left as u64));
+                unsafe {
+                    let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                }
+            }
+        }
+        let left = self.focus_end.map(|e| e.saturating_duration_since(Instant::now()).as_millis() as u32);
+        let wait = left.map(|l| if self.watched() && self.has(&[Kind::Focus]) { (l % 1000).max(20) } else { l.max(20) });
+        self.timer(SECOND, wait);
+        self.repaint(&[Kind::Focus]);
     }
     /// Colours for a place on the screen: light letters where the wallpaper is dark.
     fn palette(&self, i: &Item) -> Palette {
@@ -679,7 +978,7 @@ impl Host {
         let Some(w) = self.cfg.widgets.get(i.n) else { return };
         let (sw, sh) = w.kind.size();
         let mut taps = vec![];
-        let ok = i.layer.paint(sw, sh, i.scale, |p| taps = faces::draw(p, w.kind, w.plate, c, &self.facts));
+        let ok = i.layer.paint(sw, sh, i.scale, |p| taps = faces::draw(p, w, c, &self.facts));
         if ok.is_err() && self.gfx.as_ref().is_some_and(|g| g.recover()) {
             self.items.iter_mut().for_each(|i| i.old = true);
             self.timer(LOOK, Some(CALM));
@@ -737,8 +1036,14 @@ impl Host {
         match m {
             WM_LBUTTONDOWN => {
                 unsafe { SetCapture(hwnd(h)) };
+                if let Some((bar, Tap::Volume(which))) = self.hit(n, x, y) {
+                    self.pull = Some((h, bar, which));
+                    self.pulled(x);
+                    return;
+                }
                 self.drag = Some(Drag { window: h, from: (x, y), start: self.items[n].r, moved: false });
             }
+            WM_MOUSEMOVE if self.pull.is_some() => self.pulled(x),
             WM_MOUSEMOVE => {
                 let locked = self.cfg.locked;
                 let Some(d) = self.drag.as_mut().filter(|d| d.window == h && !locked) else { return };
@@ -751,25 +1056,20 @@ impl Host {
             }
             WM_LBUTTONUP => {
                 let d = self.drag.take();
+                self.pull = None;
                 let _ = unsafe { ReleaseCapture() };
                 match d {
                     Some(d) if d.moved => self.drop(n),
                     Some(_) => {
-                        let i = &self.items[n];
-                        let (px, py) = ((x as f32 - i.r.x) / i.scale, (y as f32 - i.r.y) / i.scale);
-                        let hit = i.taps.iter().find(|t| t.0.contains(px, py)).map(|t| t.1);
-                        if let (Some(t), Some(p)) = (hit, &self.player) {
-                            let _ = p.send(match t {
-                                Tap::Previous => media::Cmd::Prev,
-                                Tap::Toggle => media::Cmd::Toggle,
-                                Tap::Next => media::Cmd::Next,
-                            });
+                        if let Some((_, t)) = self.hit(n, x, y) {
+                            self.tapped(n, t);
                         }
                     }
                     None => {}
                 }
             }
             WM_CAPTURECHANGED => {
+                self.pull = None;
                 if let Some(d) = self.drag.take().filter(|d| d.moved) {
                     self.go(n, d.start);
                 }
@@ -777,6 +1077,12 @@ impl Host {
             WM_RBUTTONUP => crate::open_studio(&["widgets"]),
             _ => {}
         }
+    }
+    /// What of a widget lies under the pointer.
+    fn hit(&self, n: usize, x: i32, y: i32) -> Option<(Rect, Tap)> {
+        let i = &self.items[n];
+        let (px, py) = ((x as f32 - i.r.x) / i.scale, (y as f32 - i.r.y) / i.scale);
+        i.taps.iter().find(|t| t.0.contains(px, py)).copied()
     }
     fn go(&mut self, n: usize, r: Rect) {
         let i = &mut self.items[n];
@@ -824,14 +1130,30 @@ impl Host {
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() % 60_000) as u32;
         self.timer(MINUTE, Some(60_000 - ms + 30));
         self.facts.battery = power::battery();
-        self.read_todos();
-        self.repaint(&[Kind::Clock, Kind::Dial, Kind::Dots, Kind::Calendar, Kind::Year, Kind::Todo, Kind::Battery]);
+        self.read();
+        self.repaint(&CLOCKS);
         if !self.sheets.is_empty() && !self.sheets.iter().all(Sheets::stand) {
             self.arrange(true);
         }
         self.look();
     }
-    fn read_todos(&mut self) {
+    /// What others have written down.
+    fn read(&mut self) {
+        let file = |name: &str| store::read(&util::data_dir().join(name));
+        if self.has(&[Kind::Agenda]) {
+            // As with the list below: what cannot be read is left alone.
+            if let Some(v) = file("events.json").and_then(|t| serde_json::from_str(&t).ok()) {
+                self.facts.events = v;
+            }
+        }
+        if self.has(&[Kind::Screen]) {
+            if let Some(t) = file("screen.json").and_then(|t| serde_json::from_str::<store::ScreenTime>(&t).ok()) {
+                self.facts.screen = t.top(Date::of(util::local_now()), 5);
+            }
+        }
+        if self.has(&[Kind::Habit]) {
+            self.facts.habits = store::load(&habits());
+        }
         if self.cfg.widgets.iter().any(|w| w.kind == Kind::Todo) {
             // The dock writes it, so a moment of trouble must not move it out of the way.
             let text = store::read(&util::data_dir().join("todos.json")).unwrap_or_default();
@@ -844,18 +1166,43 @@ impl Host {
         self.seen.iter().any(|s| *s > 0.0)
     }
     fn sampling(&mut self) {
-        let on = self.watched() && self.cfg.widgets.iter().any(|w| w.kind == Kind::System);
+        let on = self.watched() && self.has(&BUSY);
         self.timer(SAMPLE, on.then_some(3000));
     }
     fn sample(&mut self) {
         let s = self.sampler.sample(true, false);
+        self.facts.traffic.push_back((s.down, s.up));
+        if self.facts.traffic.len() > TRAFFIC {
+            self.facts.traffic.pop_front();
+        }
         self.facts.stats = s;
-        self.repaint(&[Kind::System]);
+        if self.has(&[Kind::Cores]) {
+            self.facts.cores = self.cores.sample();
+        }
+        if self.has(&[Kind::Programs]) {
+            self.facts.busy = self.sampler.top(6, false);
+        }
+        self.repaint(&BUSY);
     }
     fn fetch(&mut self) {
+        let user = &self.facts.github;
+        if self.code_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3 * 3600))
+            && self.watched()
+            && self.has(&[Kind::Code])
+            && !user.is_empty()
+            && user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            self.code_at = Some(Instant::now());
+            let (l, url) = (self.link.clone(), format!("https://github.com/users/{user}/contributions"));
+            util::thread("github", move || {
+                if let Ok(t) = skew_platform::web::get(&url) {
+                    l.send(Msg::Code(skew_core::feeds::contributions(&t)));
+                }
+            });
+        }
         let due = self.weather_at.is_none_or(|t| t.elapsed() > Duration::from_secs(1800));
         let Some(t) = self.shell.weather.town.as_ref().filter(|_| due) else { return };
-        if !self.watched() || !self.cfg.widgets.iter().any(|w| w.kind == Kind::Weather) {
+        if !self.watched() || !self.has(&[Kind::Weather, Kind::Hours]) {
             return;
         }
         self.weather_at = Some(Instant::now());
@@ -877,6 +1224,7 @@ impl Host {
         for t in self.wall.told() {
             s += &format!("wall {} pace {} frames {} asleep {} what {} error {}\n", t.name, t.pace, t.frames, t.asleep, t.what, if t.error.is_empty() { "none" } else { &t.error });
         }
+        s += &format!("sound {}\nshows {}\n", self.wall.sound(), self.now);
         for i in &self.items {
             let kind = self.cfg.widgets.get(i.n).map(|w| w.kind);
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);
@@ -884,4 +1232,24 @@ impl Host {
         let to = util::data_dir().join("desktop-report.txt");
         let _ = store::write_atomic(&to, s.as_bytes());
     }
+}
+
+fn habits() -> std::path::PathBuf {
+    profile::home(&util::data_dir()).join("habits.json")
+}
+/// Windows turns it, so we have nothing to do for that. It goes on from where it stopped.
+fn spin(i: &Item, on: bool) -> Result<()> {
+    let v = &i.layer.visual;
+    if !on {
+        return v.StopAnimation(h!("RotationAngleInDegrees"));
+    }
+    let c = v.Compositor()?;
+    v.SetCenterPoint(windows_numerics::Vector3 { X: i.r.w / 2.0, Y: i.r.h / 2.0, Z: 0.0 })?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    let even = c.CreateLinearEasingFunction()?;
+    a.InsertExpressionKeyFrameWithEasingFunction(0.0, h!("this.StartingValue"), &even)?;
+    a.InsertExpressionKeyFrameWithEasingFunction(1.0, h!("this.StartingValue + 360"), &even)?;
+    a.SetDuration(windows::Foundation::TimeSpan { Duration: 72_000_000 })?;
+    a.SetIterationBehavior(windows::UI::Composition::AnimationIterationBehavior::Forever)?;
+    v.StartAnimation(h!("RotationAngleInDegrees"), &a)
 }

@@ -2,14 +2,16 @@
 use skew_compose::{Align, Bitmap, Painter, TextStyle};
 use skew_core::color::{Color, Palette};
 use skew_core::date::{clock, minutes, Date};
-use skew_core::desktop::Kind;
+use skew_core::desktop::{moon, sun, Kind, Widget};
 use skew_core::feeds::{Sky, Weather};
 use skew_core::i18n::{self, tr};
-use skew_core::store::Todo;
+use skew_core::store::{OwnEvent, Todo};
 use skew_core::{rect, Rect};
+use skew_platform::audio::{Sound, BANDS};
 use skew_platform::media::Track;
 use skew_platform::power::Battery;
-use skew_platform::stats::Stats;
+use skew_platform::stats::{Process, Stats};
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 /// All that a widget can know.
@@ -27,12 +29,68 @@ pub struct Facts {
     pub todos: Vec<Todo>,
     pub battery: Option<Battery>,
     pub stats: Stats,
+    /// Each processor core, 0 to 1.
+    pub cores: Vec<f32>,
+    /// Bytes per second that came in and went out, the newest last.
+    pub traffic: VecDeque<(f64, f64)>,
+    pub busy: Vec<Process>,
+    pub sound: Sound,
+    /// How much moves in the music that plays.
+    pub levels: [f32; BANDS],
+    /// Of the town: north and east.
+    pub place: Option<(f64, f64)>,
+    pub events: Vec<OwnEvent>,
+    /// Programs and seconds of today.
+    pub screen: Vec<(String, i64)>,
+    pub habits: Habits,
+    pub focus: Focus,
+    pub photos: HashMap<String, Option<Rc<Bitmap>>>,
+    pub github: String,
+    pub code: Vec<(Date, u8, u32)>,
 }
+/// The days somebody has done it, as `2027-01-31`, by the name of the habit.
+pub type Habits = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
+/// Work for a while, then rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Focus {
+    /// Seconds.
+    pub left: i64,
+    pub runs: bool,
+    pub rest: bool,
+}
+impl Focus {
+    pub const WORK: i64 = 25 * 60;
+    pub const REST: i64 = 5 * 60;
+    pub fn total(&self) -> i64 {
+        if self.rest {
+            Self::REST
+        } else {
+            Self::WORK
+        }
+    }
+}
+impl Default for Focus {
+    fn default() -> Self {
+        Focus { left: Self::WORK, runs: false, rest: false }
+    }
+}
+/// The days that a habit shows: this week and the one before it.
+pub const HABIT: i64 = 14;
+/// Points in the picture of the traffic.
+pub const TRAFFIC: usize = 40;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tap {
     Previous,
     Toggle,
     Next,
+    /// All of it, or one program by its number. How far from the left it was hit is how loud.
+    Volume(Option<usize>),
+    Mute(Option<usize>),
+    Output(usize),
+    Focus,
+    Again,
+    /// So many days ago.
+    Done(i64),
 }
 
 struct Pen<'a, 'p> {
@@ -65,6 +123,23 @@ impl Pen<'_, '_> {
     fn mark(&self, x: f32, cy: f32, h: f32) {
         self.p.fill(rect(x + 2.0, cy - h / 2.0, 4.0, h), 2.0, self.c.accent);
     }
+    /// The first line of a card: a mark, a name, and something short at the end.
+    fn title(&self, a: &mut Rect, name: &str, end: &str) {
+        let mut top = a.cut_top(28.0);
+        self.mark(top.x, top.cy(), 14.0);
+        top.cut_left(18.0);
+        if !end.is_empty() {
+            let w = self.p.measure(end, 14.0, 600) + 6.0;
+            self.right(end, top.cut_right(w), 14.0, 600, self.c.dim);
+            top.cut_right(8.0);
+        }
+        self.left(name, top, 16.0, 600, self.c.text);
+        a.cut_top(4.0);
+    }
+    /// A few words in the middle, in as many lines as they take.
+    fn say(&self, s: &str, a: Rect) {
+        self.p.text(s, a, TextStyle { size: 13.5, weight: 500, align: Align::Center, color: self.c.dim, wrap: true });
+    }
     /// A bar that is filled up to a share.
     fn bar(&self, r: Rect, share: f32, col: Color) {
         self.p.fill(r, r.h / 2.0, self.c.track);
@@ -74,15 +149,17 @@ impl Pen<'_, '_> {
 }
 
 /// Draw one, and say what in it can be clicked.
-pub fn draw(p: &mut Painter, kind: Kind, plate: bool, c: Palette, f: &Facts) -> Vec<(Rect, Tap)> {
+pub fn draw(p: &mut Painter, w: &Widget, c: Palette, f: &Facts) -> Vec<(Rect, Tap)> {
     let whole = p.area();
+    // These have a shape of their own.
+    let plate = w.plate && !matches!(w.kind, Kind::Record | Kind::Photo);
     if plate {
         p.fill(whole.inset(0.5, 0.5), 26.0, c.tint.0);
         p.stroke(whole.inset(0.5, 0.5), 26.0, 1.0, c.rim.alpha(c.rim.a * 0.6));
     }
     let a = if plate { whole.inset(22.0, 18.0) } else { whole.inset(8.0, 6.0) };
     let pen = Pen { p, c, bare: !plate };
-    match kind {
+    match w.kind {
         Kind::Clock => time(&pen, a, f),
         Kind::Dial => dial(&pen, a, f),
         Kind::Dots => dots(&pen, a, f),
@@ -93,6 +170,31 @@ pub fn draw(p: &mut Painter, kind: Kind, plate: bool, c: Palette, f: &Facts) -> 
         Kind::Year => year(&pen, a, f),
         Kind::Battery => battery(&pen, a, f),
         Kind::System => system(&pen, a, f),
+        Kind::Hands => hands(&pen, a, f),
+        Kind::Tall => tall(&pen, a, f),
+        Kind::Binary => binary(&pen, a, f),
+        Kind::Week => week(&pen, a, f),
+        Kind::Gone => gone(&pen, a, f),
+        Kind::Sky => heaven(&pen, a, f),
+        Kind::Hours => hours(&pen, a, f),
+        Kind::Record => return record(&pen, whole, f),
+        Kind::Levels => levels(&pen, a, f),
+        Kind::Volume => return volume(&pen, a, f),
+        Kind::Mixer => return mixer(&pen, a, f),
+        Kind::Outputs => return outputs(&pen, a, f),
+        Kind::Focus => return focus(&pen, a, f),
+        Kind::Until => until(&pen, a, f, w),
+        Kind::Note => note(&pen, a, w),
+        Kind::Habit => return habit(&pen, a, f, w),
+        Kind::Rings => rings(&pen, a, f),
+        Kind::Cores => cores(&pen, a, f),
+        Kind::Network => network(&pen, a, f),
+        Kind::Disks => disks(&pen, a, f),
+        Kind::Programs => programs(&pen, a, f),
+        Kind::Agenda => agenda(&pen, a, f),
+        Kind::Screen => screen(&pen, a, f),
+        Kind::Photo => photo(&pen, whole, f, w),
+        Kind::Code => code(&pen, a, f),
     }
     vec![]
 }
@@ -360,5 +462,512 @@ fn system(p: &Pen, a: Rect, f: &Facts) {
         p.right(&i18n::percent((v * 100.0).round()), r.cut_right(46.0), 13.0, 600, p.c.text);
         p.left(name, r.cut_left(96.0), 13.0, 500, p.c.dim);
         p.bar(r.center(r.w, 8.0), v, if v > 0.9 { p.c.warn } else { p.c.accent });
+    }
+}
+
+/// An hour hand, a minute hand, and twelve strokes around them.
+fn hands(p: &Pen, a: Rect, f: &Facts) {
+    let m = minutes(f.now) as f32;
+    let (x, y, r) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0);
+    p.p.circle(x, y, r, if p.c.dark { Color::BLACK.alpha(0.30) } else { Color::WHITE.alpha(0.50) });
+    let hand = |share: f32, from: f32, to: f32, half: f32, col: Color| {
+        let (s, c) = (share * std::f32::consts::TAU).sin_cos();
+        // Dots so close to each other that they are a line with round ends.
+        let n = ((to - from) / (half * 0.35)).ceil().max(1.0) as i32;
+        for i in 0..=n {
+            let d = from + (to - from) * i as f32 / n as f32;
+            p.p.circle(x + d * s, y - d * c, half, col);
+        }
+    };
+    for i in 0..12 {
+        let main = i % 3 == 0;
+        hand(i as f32 / 12.0, r - if main { 17.0 } else { 12.0 }, r - 8.0, if main { 1.8 } else { 1.1 }, if main { p.c.text } else { p.c.dim.alpha(1.0) });
+    }
+    hand(m / 720.0, 0.0, r * 0.48, 3.6, p.c.text);
+    hand(m / 60.0, 0.0, r * 0.74, 2.4, p.c.accent);
+    p.p.circle(x, y, 6.0, p.c.accent);
+    p.p.circle(x, y, 2.4, p.c.on_accent);
+}
+
+/// The hours over the minutes.
+fn tall(p: &Pen, a: Rect, f: &Facts) {
+    let m = minutes(f.now);
+    let h = if f.h24 { m / 60 } else { (m / 60 + 11) % 12 + 1 };
+    let (top, low) = (rect(a.x, a.y, a.w, a.h / 2.0), rect(a.x, a.cy(), a.w, a.h / 2.0));
+    p.center(&format!("{h:02}"), top.offset(0.0, 6.0), 116.0, 700, p.c.text);
+    p.center(&format!("{:02}", m % 60), low.offset(0.0, -6.0), 116.0, 300, p.c.text);
+}
+
+/// Each digit is a column of dots that count 8, 4, 2 and 1.
+fn binary(p: &Pen, a: Rect, f: &Facts) {
+    let m = minutes(f.now);
+    let digits = [m / 600, m / 60 % 10, m % 60 / 10, m % 10];
+    let foot = 20.0;
+    let step = ((a.h - foot) / 4.0).min(a.w / 4.6);
+    for (i, d) in digits.iter().enumerate() {
+        let x = a.cx() + (i as f32 - 1.5) * step * 1.35 + if i < 2 { -5.0 } else { 5.0 };
+        for b in 0..4 {
+            let on = d >> (3 - b) & 1 == 1;
+            // Some places are never needed.
+            if [2, 4, 3, 4][i] >= 4 - b {
+                p.p.circle(x, a.y + step * (b as f32 + 0.5), step * 0.34, if on { p.c.accent } else { p.c.track });
+            }
+        }
+        p.center(&d.to_string(), rect(x - 12.0, a.bottom() - foot + 2.0, 24.0, foot), 12.5, 600, p.c.dim);
+    }
+}
+
+fn week(p: &Pen, a: Rect, f: &Facts) {
+    let today = Date::of(f.now);
+    let first = today.week_start(f.monday);
+    for (i, r) in a.columns(7, 6.0).into_iter().enumerate() {
+        let d = first.add(i as i64);
+        let on = d == today;
+        if on {
+            p.p.fill(r.inset(-2.0, -4.0), 18.0, p.c.accent);
+        }
+        let (dim, ink) = if on { (p.c.on_accent, p.c.on_accent) } else { (p.c.dim, if d < today { p.c.dim } else { p.c.text }) };
+        p.center(i18n::weekday_short(d.weekday()), rect(r.x - 4.0, r.y + 4.0, r.w + 8.0, 18.0), 12.0, 500, dim);
+        p.center(&d.d.to_string(), rect(r.x - 4.0, r.y + 24.0, r.w + 8.0, 28.0), 21.0, 600, ink);
+    }
+}
+
+/// How much of the day, the week, the month and the year is over.
+fn gone(p: &Pen, a: Rect, f: &Facts) {
+    let today = Date::of(f.now);
+    let day = minutes(f.now) as f32 / 1440.0;
+    let part = |since: i64, days: i64| (since as f32 + day) / days as f32;
+    let (jan, next) = (Date::new(today.y, 1, 1).days(), Date::new(today.y + 1, 1, 1).days());
+    let rows = [
+        (tr("Day"), day),
+        (tr("Week"), part(today.days() - today.week_start(f.monday).days(), 7)),
+        (tr("Month"), part(today.d as i64 - 1, today.month_len() as i64)),
+        (tr("Year"), part(today.days() - jan, next - jan)),
+    ];
+    shares(p, a, &rows.map(|(n, v)| (n.to_string(), v, i18n::percent((v * 100.0).floor()))), 0.0);
+}
+/// Names, bars and what they come to.
+fn shares(p: &Pen, a: Rect, rows: &[(String, f32, String)], warn: f32) {
+    let h = (a.h / rows.len().max(1) as f32).min(36.0);
+    let end = rows.iter().map(|r| p.p.measure(&r.2, 13.0, 600)).fold(0.0, f32::max) + 12.0;
+    let name = rows.iter().map(|r| p.p.measure(&r.0, 13.0, 500)).fold(0.0, f32::max).min(a.w * 0.42) + 12.0;
+    let y = a.y + (a.h - h * rows.len() as f32) / 2.0;
+    for (i, (n, v, t)) in rows.iter().enumerate() {
+        let mut r = rect(a.x, y + i as f32 * h, a.w, h);
+        p.right(t, r.cut_right(end), 13.0, 600, p.c.text);
+        p.left(n, r.cut_left(name).inset(0.0, 0.0), 13.0, 500, p.c.dim);
+        p.bar(r.center(r.w, 8.0), *v, if warn > 0.0 && *v > warn { p.c.warn } else { p.c.accent });
+    }
+}
+
+/// The way of the sun over the day with the sun on it, and the moon as it looks tonight.
+fn heaven(p: &Pen, mut a: Rect, f: &Facts) {
+    let Some((lat, lon)) = f.place else { return p.say(tr("Choose a town in the settings of Skew"), a) };
+    let today = Date::of(f.now);
+    // What the clock of the user is ahead of UTC.
+    let ahead = ((f.now - skew_platform::util::now()) as f64 / 900.0).round() * 15.0;
+    let mut m = a.cut_right(86.0);
+    a.cut_right(14.0);
+    let foot = a.cut_bottom(20.0);
+    let now = minutes(f.now) as f64;
+    let ground = a.bottom() - a.h * 0.22;
+    let (rise, set) = sun(today, lat, lon).map_or((360.0, 1080.0), |(r, s)| (r + ahead, s + ahead));
+    // A wave that crosses the ground when the sun does.
+    let high = |t: f64| {
+        let (noon, half) = ((rise + set) / 2.0, (set - rise) / 2.0);
+        let at = |t: f64| ((t - noon) / 1440.0 * std::f64::consts::TAU).cos();
+        ((at(t) - at(noon + half)) / (1.0 - at(noon + half)).max(0.05)) as f32
+    };
+    let place = |t: f64| (a.x + (t / 1440.0) as f32 * a.w, ground - high(t).max(-0.35) * a.h * 0.68);
+    p.p.fill(rect(a.x, ground, a.w, 1.0), 0.0, p.c.faint);
+    for i in 0..=48 {
+        let t = i as f64 * 30.0;
+        let (x, y) = place(t);
+        p.p.circle(x, y, if t <= now { 1.9 } else { 1.3 }, if t <= now && y < ground { p.c.accent } else { p.c.faint });
+    }
+    let (x, y) = place(now);
+    if y < ground {
+        p.p.circle(x, y, 11.0, p.c.accent.alpha(0.28));
+    }
+    p.p.circle(x, y, 6.5, if y < ground { p.c.accent } else { p.c.dim });
+    if sun(today, lat, lon).is_some() {
+        let t = |m: f64| clock((m.round() as i64).rem_euclid(1440), f.h24);
+        p.left(&format!("↑ {}", t(rise)), foot, 13.0, 600, p.c.text);
+        p.right(&format!("↓ {}", t(set)), foot, 13.0, 600, p.c.text);
+    }
+    let share = moon(skew_platform::util::now());
+    p.center(&i18n::percent(((1.0 - (share * std::f32::consts::TAU).cos()) * 50.0).round()), m.cut_bottom(20.0), 13.0, 600, p.c.text);
+    disc(p, m.cx(), m.cy(), 31.0, share, lat < 0.0);
+}
+/// The moon, line by line. South of the equator it is lit from the other side.
+fn disc(p: &Pen, x: f32, y: f32, r: f32, share: f32, south: bool) {
+    p.p.circle(x, y, r, p.c.track);
+    let edge = (share * std::f32::consts::TAU).cos();
+    let n = 44;
+    let h = 2.0 * r / n as f32;
+    for i in 0..n {
+        let dy = -r + (i as f32 + 0.5) * h;
+        let w = (r * r - dy * dy).max(0.0).sqrt();
+        // Growing it is lit on the right from the shadow line on, waning on the left up to it.
+        let (mut from, mut to) = if share < 0.5 { (edge * w, w) } else { (-w, -edge * w) };
+        if south {
+            (from, to) = (-to, -from);
+        }
+        if to - from > 0.3 {
+            p.p.fill(rect(x + from, y + dy - h / 2.0, to - from, h + 0.4), 0.0, if p.c.dark { p.c.text } else { p.c.accent });
+        }
+    }
+}
+
+fn hours(p: &Pen, mut a: Rect, f: &Facts) {
+    let Some(w) = f.weather.as_ref().filter(|w| !w.hours.is_empty()) else {
+        return p.say(if f.town.is_empty() { tr("Choose a town in the settings of Skew") } else { tr("No weather right now") }, a);
+    };
+    let deg = |t: f32| format!("{:.0}°", if f.fahrenheit { t * 1.8 + 32.0 } else { t });
+    // What was read a while ago begins before now.
+    let hour = (minutes(f.now) / 60) as u8;
+    let skip = w.hours.iter().position(|h| h.0 == hour).unwrap_or(0);
+    let list: Vec<_> = w.hours.iter().skip(skip).take(9).collect();
+    let names = a.cut_bottom(18.0);
+    let tops = a.cut_top(20.0);
+    let icons = a.cut_top(24.0);
+    let (lo, hi) = list.iter().fold((f32::MAX, f32::MIN), |(l, h), x| (l.min(x.1), h.max(x.1)));
+    let n = list.len();
+    for (i, h) in list.iter().enumerate() {
+        let cell = |r: Rect| rect(r.x + r.w / n as f32 * i as f32, r.y, r.w / n as f32, r.h);
+        p.center(&deg(h.1), cell(tops), 12.5, 600, p.c.text);
+        p.center(sky(h.2, (7..20).contains(&h.0)), cell(icons), 14.0, 400, p.c.text);
+        let name = if f.h24 { h.0.to_string() } else { format!("{}", (h.0 + 11) % 12 + 1) };
+        p.center(&name, cell(names), 11.5, 500, if i == 0 { p.c.accent } else { p.c.faint });
+    }
+    let line: Vec<_> = list.iter().map(|h| 0.15 + (h.1 - lo) / (hi - lo).max(3.0) * 0.8).collect();
+    let half = a.w / n as f32 / 2.0;
+    p.p.chart(a.inset(half, 4.0), &line, 2.2, p.c.accent, true);
+}
+
+/// A record with the cover in its middle. Whoever shows it turns it.
+fn record(p: &Pen, a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let (x, y, r) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0 - 2.0);
+    let ink = |v: f32| Color { r: v, g: v, b: v, a: 1.0 };
+    p.p.circle(x, y, r, ink(0.055));
+    for i in 0..9 {
+        let k = r * (0.60 + i as f32 * 0.041);
+        p.p.arc(x, y, k, 0.7, 0.0, 1.0, ink(0.13 + (i % 3) as f32 * 0.02));
+    }
+    // Light on two sides, or nobody would see it turn.
+    for (from, a) in [(0.06, 0.10), (0.56, 0.10), (0.08, 0.10), (0.58, 0.10)] {
+        p.p.arc(x, y, r * 0.77, r * 0.36, from, from + 0.07 - (from % 0.5 - 0.06) * 2.0, Color::WHITE.alpha(a * 0.7));
+    }
+    let k = r * 0.52;
+    let mid = rect(x - k, y - k, k * 2.0, k * 2.0);
+    match &f.cover {
+        Some(b) => p.p.image(b, mid, k, 1.0),
+        None => p.p.circle(x, y, k, p.c.accent),
+    }
+    p.p.circle(x, y, 7.0, ink(0.055));
+    p.p.circle(x, y, 2.6, ink(0.75));
+    vec![(a, Tap::Toggle)]
+}
+
+fn levels(p: &Pen, a: Rect, f: &Facts) {
+    // Two neighbours share the space between them, so five values become a wave.
+    let n = BANDS * 4 - 3;
+    let step = a.w / n as f32;
+    for i in 0..n {
+        let (b, k) = (i / 4, (i % 4) as f32 / 4.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        let v = f.levels[b] * (1.0 - k) + f.levels[(b + 1).min(BANDS - 1)] * k;
+        let h = (v.clamp(0.0, 1.0) * a.h).max(step * 0.56);
+        p.p.fill(rect(a.x + (i as f32 + 0.22) * step, a.cy() - h / 2.0, step * 0.56, h), step * 0.28, p.c.accent.mix(p.c.text, i as f32 / n as f32 * 0.6));
+    }
+}
+
+/// One line with a loudspeaker and a bar. The bar takes clicks all along its height.
+fn loudness(p: &Pen, mut r: Rect, v: f32, muted: bool, which: Option<usize>, out: &mut Vec<(Rect, Tap)>) {
+    let b = r.cut_left(28.0);
+    p.p.icon(if muted || v <= 0.001 { '\u{E74F}' } else { '\u{E767}' }, b, 16.0, if muted { p.c.faint } else { p.c.text });
+    out.push((b, Tap::Mute(which)));
+    r.cut_left(8.0);
+    let shown = i18n::percent((v * 100.0).round());
+    p.right(&shown, r.cut_right(44.0), 13.0, 600, if muted { p.c.faint } else { p.c.text });
+    p.bar(r.center(r.w, 10.0), if muted { 0.0 } else { v }, p.c.accent);
+    out.push((r, Tap::Volume(which)));
+}
+fn volume(p: &Pen, a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let mut out = vec![];
+    if f.sound.device.is_empty() {
+        p.say(tr("No sound output"), a);
+        return out;
+    }
+    loudness(p, a, f.sound.volume, f.sound.muted, None, &mut out);
+    out
+}
+fn mixer(p: &Pen, mut a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let mut out = vec![];
+    p.title(&mut a, tr("Volume of apps"), "");
+    if f.sound.sessions.is_empty() {
+        p.say(tr("Nothing is playing"), a);
+        return out;
+    }
+    let n = (a.h / 42.0) as usize;
+    for (i, s) in f.sound.sessions.iter().enumerate().take(n) {
+        let mut r = a.cut_top(42.0);
+        let name = if s.exe.is_empty() { tr("System sounds").to_string() } else { skew_platform::util::file_stem(&s.exe) };
+        p.left(&name, r.cut_top(17.0), 12.5, 500, if s.playing { p.c.text } else { p.c.dim });
+        loudness(p, rect(r.x - 4.0, r.y, r.w + 4.0, 20.0), s.volume, s.muted, Some(i), &mut out);
+    }
+    out
+}
+fn outputs(p: &Pen, mut a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let mut out = vec![];
+    p.title(&mut a, tr("Sound output"), "");
+    if f.sound.devices.is_empty() {
+        p.say(tr("No sound output"), a);
+    }
+    for (i, d) in f.sound.devices.iter().enumerate().take((a.h / 34.0) as usize) {
+        let r = a.cut_top(34.0).inset(0.0, 2.0);
+        let on = d.id == f.sound.device;
+        if on {
+            p.p.fill(r, 15.0, p.c.accent);
+        }
+        let ink = if on { p.c.on_accent } else { p.c.text };
+        let mut t = r.inset(12.0, 0.0);
+        p.p.icon(if d.headphones { '\u{E7F6}' } else { '\u{E7F5}' }, t.cut_left(18.0), 14.0, ink);
+        t.cut_left(8.0);
+        p.left(&d.name, t, 13.0, if on { 600 } else { 500 }, ink);
+        out.push((r, Tap::Output(i)));
+    }
+    out
+}
+
+fn focus(p: &Pen, a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let t = f.focus;
+    let (x, y, r) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0 - 8.0);
+    let col = if t.rest { p.c.good } else { p.c.accent };
+    p.p.ring(x, y, r, 10.0, t.left as f32 / t.total() as f32, col, p.c.track);
+    p.center(if t.rest { tr("Break") } else { tr("Focus") }, rect(x - r, y - 48.0, 2.0 * r, 20.0), 13.5, 500, p.c.dim);
+    p.center(&skew_core::date::countdown(t.left), rect(x - r, y - 28.0, 2.0 * r, 48.0), 40.0, 600, p.c.text);
+    let b = rect(x - 38.0, y + 24.0, 36.0, 36.0);
+    let c = rect(x + 2.0, y + 24.0, 36.0, 36.0);
+    p.p.fill(b, 18.0, col);
+    p.p.icon(if t.runs { '\u{E769}' } else { '\u{E768}' }, b, 14.0, p.c.on_accent);
+    p.p.fill(c, 18.0, p.c.track);
+    p.p.icon('\u{E72C}', c, 13.0, p.c.text);
+    vec![(b, Tap::Focus), (c, Tap::Again)]
+}
+
+fn until(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) {
+    let Some(d) = Date::parse(&w.until) else { return p.say(tr("Choose a day in the window for widgets"), a) };
+    let left = d.days() - Date::of(f.now).days();
+    let foot = a.cut_bottom(20.0);
+    let mut top = a.cut_top(22.0);
+    p.mark(top.x, top.cy(), 14.0);
+    top.cut_left(18.0);
+    p.left(&w.text, top, 15.0, 600, p.c.text);
+    let n = left.abs().to_string();
+    let wide = p.p.measure(&n, 50.0, 700);
+    p.left(&n, rect(a.x, a.y, wide + 6.0, a.h), 50.0, 700, if left == 0 { p.c.accent } else { p.c.text });
+    let word = match left {
+        0 => tr("Today"),
+        ..0 => tr("days ago"),
+        1 => tr("day left"),
+        _ => tr("days left"),
+    };
+    p.left(word, rect(a.x + wide + 12.0, a.y + 9.0, a.w - wide - 12.0, a.h), 15.0, 500, p.c.dim);
+    p.left(&i18n::capital(&i18n::long_date(d)), foot, 13.0, 500, p.c.dim);
+}
+
+fn note(p: &Pen, a: Rect, w: &Widget) {
+    if w.text.trim().is_empty() {
+        return p.say(tr("Write something in the window for widgets"), a);
+    }
+    p.p.fill(rect(a.x - 6.0, a.y + 2.0, 4.0, a.h - 4.0), 2.0, p.c.accent);
+    let a = Rect { x: a.x + 12.0, w: a.w - 12.0, ..a };
+    // As large as it can be.
+    let size = [22.0, 19.0, 16.5, 14.5, 13.0].into_iter().find(|s| p.p.height(&w.text, *s, 500, a.w) <= a.h).unwrap_or(12.0);
+    p.p.text(&w.text, a, TextStyle { size, weight: 500, align: Align::Left, color: p.c.text, wrap: true });
+}
+
+/// How many days in a row, up to today or yesterday.
+pub fn streak(days: &std::collections::BTreeSet<String>, today: Date) -> i64 {
+    let has = |n: i64| days.contains(&today.add(-n).key());
+    let from = if has(0) { 0 } else { 1 };
+    (from..).take_while(|n| has(*n)).count() as i64
+}
+fn habit(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) -> Vec<(Rect, Tap)> {
+    let today = Date::of(f.now);
+    let none = Default::default();
+    let days = f.habits.get(&w.text).unwrap_or(&none);
+    let n = streak(days, today);
+    p.title(&mut a, if w.text.is_empty() { tr("Habit") } else { &w.text }, &if n > 0 { format!("🔥 {n}") } else { String::new() });
+    let mut out = vec![];
+    for (i, r) in a.columns(HABIT as usize / 2, 4.0).into_iter().enumerate() {
+        let back = HABIT / 2 - 1 - i as i64;
+        let d = today.add(-back);
+        let b = rect(r.cx() - 13.0, r.y, 26.0, 26.0);
+        if days.contains(&d.key()) {
+            p.p.fill(b, 13.0, p.c.accent);
+            p.p.icon('\u{E73E}', b, 12.0, p.c.on_accent);
+        } else {
+            p.p.fill(b, 13.0, p.c.track);
+            if back == 0 {
+                p.p.stroke(b.inset(0.8, 0.8), 12.2, 1.6, p.c.accent);
+            }
+        }
+        p.center(i18n::weekday_short(d.weekday()), rect(r.x - 4.0, b.bottom() + 3.0, r.w + 8.0, 16.0), 11.0, 500, if back == 0 { p.c.text } else { p.c.faint });
+        out.push((r, Tap::Done(back)));
+    }
+    out
+}
+
+fn part(used: u64, total: u64) -> f32 {
+    if total == 0 {
+        0.0
+    } else {
+        used as f32 / total as f32
+    }
+}
+fn rings(p: &Pen, a: Rect, f: &Facts) {
+    let s = &f.stats;
+    let disk = s.disks.first().map_or(0.0, |d| part(d.total - d.free.min(d.total), d.total));
+    for (r, (name, v)) in a.columns(3, 10.0).into_iter().zip([(tr("Processor"), s.cpu), (tr("Memory"), part(s.mem_used, s.mem_total)), (tr("Disk"), disk)]) {
+        let (x, y) = (r.cx(), r.y + 34.0);
+        p.p.ring(x, y, 29.0, 7.0, v, if v > 0.9 { p.c.warn } else { p.c.accent }, p.c.track);
+        p.center(&i18n::percent((v * 100.0).round()), rect(x - 28.0, y - 12.0, 56.0, 24.0), 14.0, 600, p.c.text);
+        p.center(name, rect(r.x - 4.0, r.bottom() - 20.0, r.w + 8.0, 18.0), 12.5, 500, p.c.dim);
+    }
+}
+
+fn cores(p: &Pen, mut a: Rect, f: &Facts) {
+    p.title(&mut a, tr("Processor"), &i18n::percent((f.stats.cpu * 100.0).round()));
+    let n = f.cores.len().max(1);
+    let rows = if n > 16 { 2 } else { 1 };
+    let cols = n.div_ceil(rows);
+    let (w, h) = (a.w / cols as f32, a.h / rows as f32);
+    for (i, v) in f.cores.iter().enumerate() {
+        let r = rect(a.x + (i % cols) as f32 * w, a.y + (i / cols) as f32 * h, w, h).inset((w * 0.16).min(4.0), 3.0);
+        let round = (r.w / 2.0).min(6.0);
+        p.p.fill(r, round, p.c.track);
+        let full = (r.h * v.clamp(0.0, 1.0)).max(round * 2.0).min(r.h);
+        p.p.fill(rect(r.x, r.bottom() - full, r.w, full), round, if *v > 0.9 { p.c.warn } else { p.c.accent });
+    }
+}
+
+/// `1.2 MB`, for so many bytes.
+pub fn size(b: f64) -> String {
+    let (v, unit) = match b {
+        ..1e6 => (b / 1e3, "KB"),
+        ..1e9 => (b / 1e6, "MB"),
+        ..1e12 => (b / 1e9, "GB"),
+        _ => (b / 1e12, "TB"),
+    };
+    let s = if v < 10.0 && b >= 1e6 { format!("{v:.1}") } else { format!("{v:.0}") };
+    format!("{} {unit}", if i18n::decimal_comma() { s.replace('.', ",") } else { s })
+}
+fn network(p: &Pen, mut a: Rect, f: &Facts) {
+    let (down, up) = f.traffic.back().copied().unwrap_or_default();
+    let top = a.cut_top(24.0).columns(2, 12.0);
+    for (r, arrow, v, col) in [(top[0], "↓", down, p.c.accent), (top[1], "↑", up, p.c.text)] {
+        let mut r = r;
+        p.left(arrow, r.cut_left(18.0), 16.0, 700, col);
+        p.left(&format!("{}/s", size(v)), r, 15.0, 600, p.c.text);
+    }
+    a.cut_top(8.0);
+    // Never larger than life: a line that lies flat is one where nothing happens.
+    let most = f.traffic.iter().fold(50_000.0, |m, t| t.0.max(t.1).max(m));
+    let line = |of: fn(&(f64, f64)) -> f64| -> Vec<f32> {
+        let mut v = vec![0.0; TRAFFIC - f.traffic.len().min(TRAFFIC)];
+        v.extend(f.traffic.iter().map(|t| ((of(t) / most) as f32).sqrt() * 0.94));
+        v
+    };
+    p.p.chart(a, &line(|t| t.1), 1.6, p.c.dim, false);
+    p.p.chart(a, &line(|t| t.0), 2.2, p.c.accent, true);
+}
+fn disks(p: &Pen, a: Rect, f: &Facts) {
+    let rows: Vec<_> = f.stats.disks.iter().take(4).map(|d| (format!("{}:", d.letter), part(d.total - d.free.min(d.total), d.total), size(d.free as f64))).collect();
+    shares(p, a, &rows, 0.9);
+}
+fn programs(p: &Pen, mut a: Rect, f: &Facts) {
+    p.title(&mut a, tr("Busiest programs"), "");
+    for b in f.busy.iter().take((a.h / 27.0) as usize) {
+        let mut r = a.cut_top(27.0);
+        p.right(&size(b.memory as f64), r.cut_right(66.0), 13.0, 500, p.c.dim);
+        p.right(&i18n::percent((b.cpu * 100.0).round()), r.cut_right(46.0), 13.0, 600, p.c.text);
+        r.cut_right(8.0);
+        p.left(&skew_platform::util::file_stem(&b.exe), r, 13.5, 500, p.c.text);
+    }
+}
+
+fn agenda(p: &Pen, mut a: Rect, f: &Facts) {
+    p.title(&mut a, tr("Next events"), "");
+    let today = Date::of(f.now);
+    // One without a time begins at midnight, and holds all day.
+    let mut list: Vec<_> = f.events.iter().filter(|e| e.start >= f.now - 900 || e.start == today.at(0)).collect();
+    list.sort_by_key(|e| e.start);
+    if list.is_empty() {
+        return p.say(tr("Nothing here yet"), a);
+    }
+    for e in list.into_iter().take((a.h / 30.0) as usize) {
+        let mut r = a.cut_top(30.0);
+        let (d, m) = (Date::of(e.start), minutes(e.start));
+        let when = if d == today && m > 0 {
+            clock(m, f.h24)
+        } else if d == today {
+            tr("Today").into()
+        } else {
+            format!("{} {}", i18n::weekday_short(d.weekday()), d.d)
+        };
+        p.left(&when, r.cut_left(74.0), 13.0, 600, if d == today { p.c.accent } else { p.c.dim });
+        p.left(&e.title, r, 13.5, 500, p.c.text);
+    }
+}
+fn screen(p: &Pen, mut a: Rect, f: &Facts) {
+    let all: i64 = f.screen.iter().map(|s| s.1).sum();
+    p.title(&mut a, tr("Screen time"), &if all > 0 { i18n::span(all) } else { String::new() });
+    if all == 0 {
+        return p.say(tr("Nothing here yet"), a);
+    }
+    let most = f.screen.iter().map(|s| s.1).max().unwrap_or(1).max(1);
+    let rows: Vec<_> = f.screen.iter().take((a.h / 27.0) as usize).map(|s| (program(&s.0), s.1 as f32 / most as f32, i18n::span(s.1))).collect();
+    shares(p, a, &rows, 0.0);
+}
+/// What people call a program, from its path or its name in Windows.
+fn program(id: &str) -> String {
+    match id.rsplit_once('!') {
+        // `Maker.Name_code!App`
+        Some((family, _)) => family.split('_').next().and_then(|n| n.rsplit('.').next()).unwrap_or(family).into(),
+        None => i18n::capital(&skew_platform::util::file_stem(id)),
+    }
+}
+
+fn photo(p: &Pen, a: Rect, f: &Facts, w: &Widget) {
+    let a = a.inset(1.0, 1.0);
+    match f.photos.get(&w.text) {
+        Some(Some(b)) => {
+            p.p.image(b, a, 26.0, 1.0);
+            p.p.stroke(a, 26.0, 1.0, p.c.rim.alpha(p.c.rim.a * 0.6));
+        }
+        _ => {
+            p.p.fill(a, 26.0, p.c.tint.0);
+            p.p.icon('\u{E8B9}', a, 30.0, p.c.dim);
+        }
+    }
+}
+fn code(p: &Pen, mut a: Rect, f: &Facts) {
+    if f.code.is_empty() {
+        return p.say(if f.github.is_empty() { tr("Enter a user name in settings") } else { tr("Nothing to show yet") }, a);
+    }
+    let all: u32 = f.code.iter().map(|d| d.2).sum();
+    p.title(&mut a, &f.github, &all.to_string());
+    // As many whole weeks as there is room for, the last one ending today.
+    let step = a.h / 7.0;
+    let weeks = (a.w / step) as i64;
+    let last = f.code[f.code.len() - 1].0;
+    let first = last.week_start(f.monday).add(-7 * (weeks - 1));
+    for (d, level, _) in f.code.iter().filter(|d| d.0 >= first) {
+        let n = d.days() - first.days();
+        let (x, y) = (a.right() - (weeks - n / 7) as f32 * step, a.y + (n % 7) as f32 * step);
+        let col = if *level == 0 { p.c.track } else { p.c.accent.alpha(0.25 + *level as f32 * 0.1875) };
+        p.p.fill(rect(x + 1.2, y + 1.2, step - 2.4, step - 2.4), 3.2, col);
     }
 }

@@ -14,13 +14,13 @@ use windows::Win32::System::Com::*;
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
 /// What we need of Media Foundation.
-struct Mf {
+pub(crate) struct Mf {
     attributes: unsafe extern "system" fn(*mut Option<IMFAttributes>, u32) -> HRESULT,
-    kind: unsafe extern "system" fn(*mut Option<IMFMediaType>) -> HRESULT,
+    pub kind: unsafe extern "system" fn(*mut Option<IMFMediaType>) -> HRESULT,
     manager: unsafe extern "system" fn(*mut u32, *mut Option<IMFDXGIDeviceManager>) -> HRESULT,
-    open: unsafe extern "system" fn(PCWSTR, *mut std::ffi::c_void, *mut Option<IMFSourceReader>) -> HRESULT,
+    pub open: unsafe extern "system" fn(PCWSTR, *mut std::ffi::c_void, *mut Option<IMFSourceReader>) -> HRESULT,
 }
-fn mf() -> Result<&'static Mf> {
+pub(crate) fn mf() -> Result<&'static Mf> {
     static MF: OnceLock<Option<Mf>> = OnceLock::new();
     #[allow(clippy::missing_transmute_annotations)]
     let load = || -> Result<Mf> {
