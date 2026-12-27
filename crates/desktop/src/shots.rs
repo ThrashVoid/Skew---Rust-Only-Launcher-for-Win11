@@ -70,7 +70,7 @@ pub fn sample() -> Facts {
     let photo = wallpaper(&Source::Scene("ridges".into()), (560, 420), Fit::Fill, &Play::default());
     // Icons that every Windows has.
     let icon = |f: &str| skew_platform::apps::icon(&format!(r"C:\Windows{f}"), 96);
-    let pictures = [("Beach.jpg", ""), ("Tickets.pdf", r"\System32\notepad.exe"), ("Route", ""), ("Notes.txt", r"\win.ini"), ("Budget.xlsx", r"\system.ini")].map(|(n, f)| (n, icon(f)));
+    let pictures = [("Beach", ""), ("Route", ""), ("Packing list", r"\System32\notepad.exe"), ("Camera.ini", r"\win.ini")].map(|(n, f)| (n, icon(f)));
     let now = skew_platform::util::local_now();
     let today = Date::of(now);
     let sky = [Sky::Partly, Sky::Clear, Sky::Clear, Sky::Partly, Sky::Rain, Sky::Cloudy, Sky::Clear];

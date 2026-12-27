@@ -1008,7 +1008,8 @@ fn flip(p: &Pen, a: Rect, f: &Facts) {
         p.p.fill(r, 22.0, card);
         p.p.stroke(r.inset(0.5, 0.5), 22.0, 1.0, p.c.rim.alpha(p.c.rim.a * 0.6));
         let n = if i == 0 { h } else { m % 60 };
-        p.p.text(&format!("{n:02}"), r, TextStyle { size, weight: 700, align: Align::Center, color: p.c.text, wrap: false });
+        // Digits have no part below the line, so they would look too low.
+        p.p.text(&format!("{n:02}"), r.offset(0.0, -size * 0.05), TextStyle { size, weight: 700, align: Align::Center, color: p.c.text, wrap: false });
         p.p.fill(rect(r.x, r.cy() - 1.0, r.w, 2.0), 0.0, if p.c.dark { Color::BLACK.alpha(0.55) } else { Color::WHITE.alpha(0.85) });
         for x in [r.x - 1.5, r.right() - 1.5] {
             p.p.fill(rect(x, r.cy() - 8.0, 3.0, 16.0), 1.5, p.c.accent);
@@ -1037,6 +1038,10 @@ fn world(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) {
         let tw = p.p.measure(&t, 25.0, 600) + 6.0;
         p.right(&t, r.cut_right(tw), 25.0, 600, p.c.text);
         r.cut_right(10.0);
+        if *ahead == 0 {
+            p.left(name, r, 15.0, 600, p.c.text);
+            continue;
+        }
         let mut r = r.center(r.w, 38.0);
         p.left(name, r.cut_top(20.0), 15.0, 600, p.c.text);
         // `+4h 30m`, and the day where it is another one.
@@ -1104,7 +1109,7 @@ fn machine(p: &Pen, mut a: Rect, f: &Facts) {
     p.title(&mut a, &m.name, &i18n::span(far::uptime()));
     // Memory is counted in steps of 1024, and a little of it is kept back.
     let memory = format!("{} GB", (m.memory as f64 / (1u64 << 30) as f64).ceil());
-    let rows = [('\u{E782}', &m.windows), ('\u{E950}', &m.processor), ('\u{E7F4}', &m.graphics), ('\u{E964}', &memory)];
+    let rows = [('\u{E770}', &m.windows), ('\u{E950}', &m.processor), ('\u{E7F4}', &m.graphics), ('\u{E964}', &memory)];
     let h = a.h / rows.len() as f32;
     for (glyph, what) in rows {
         let mut r = a.cut_top(h);
