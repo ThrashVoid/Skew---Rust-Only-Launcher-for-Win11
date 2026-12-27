@@ -105,17 +105,25 @@ if (-not $ping.HasExited) { Say "      in front: $((Get-Process -Id ([Win]::Fron
 Clean
 
 Say "The numbers"
+function Private { $k = @{}; Get-CimInstance Win32_PerfRawData_PerfProc_Process | ForEach-Object { $k[[int]$_.IDProcess] = [double]$_.WorkingSetPrivate }; $k }
 $burn = Start-Process pwsh "-NoProfile -Command `"while (1) {}`"" -WindowStyle Hidden -PassThru
 Start-Sleep 5
 $t = $burn.TotalProcessorTime.TotalSeconds; $w = [Diagnostics.Stopwatch]::StartNew()
+$before = Private
 Start-Process $Exe "--list `"$Out\list.txt`"" -Wait
 $burn.Refresh(); $real = ($burn.TotalProcessorTime.TotalSeconds - $t) / $w.Elapsed.TotalSeconds / $cores
 $list = Get-Content "$Out\list.txt" | ForEach-Object { $f = $_ -split "`t"; [pscustomobject]@{ Pid = [int]$f[0]; Born = $f[1]; Name = $f[2]; Cpu = [double]$f[3]; Memory = [double]$f[4] } }
 $mine = ($list | Where-Object Pid -eq $burn.Id).Cpu
 Check ("a busy program takes {0:p1}, Windows says {1:p1}" -f $mine, $real) ([Math]::Abs($mine - $real) -lt 0.03)
-$known = @{}; Get-CimInstance Win32_PerfRawData_PerfProc_Process | ForEach-Object { $known[[int]$_.IDProcess] = [double]$_.WorkingSetPrivate }
-$both = @($list | Where-Object { $_.Pid -gt 4 -and $known[$_.Pid] -gt 5MB })
-$near = @($both | Where-Object { [Math]::Abs($_.Memory - $known[$_.Pid]) / $known[$_.Pid] -lt 0.1 })
+# Programs take and give back memory all the time, so Windows is asked before and after, and ours has to lie between.
+$after = Private
+$both = @($list | Where-Object { $_.Pid -gt 4 -and $before[$_.Pid] -gt 5MB -and $after[$_.Pid] -gt 5MB })
+$near = @($both | Where-Object {
+  $lo, $hi = $before[$_.Pid], $after[$_.Pid] | Sort-Object
+  if ($_.Memory -gt $lo * 0.9 -and $_.Memory -lt $hi * 1.1) { $true } else {
+    Say ("      {0}: {1:n1} MB, Windows says {2:n1} before and {3:n1} after" -f $_.Name, ($_.Memory / 1MB), ($before[$_.Pid] / 1MB), ($after[$_.Pid] / 1MB))
+  }
+})
 Check "memory agrees with Windows for $($near.Count) of $($both.Count) programs" ($both.Count -gt 10 -and $near.Count / $both.Count -gt 0.85)
 $here = @(Get-Process).Count
 Check "it sees $($list.Count) processes, Windows $here" ([Math]::Abs($list.Count - $here) -le 6)
