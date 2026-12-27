@@ -1,11 +1,14 @@
 //! How each widget looks. Nothing here moves by itself: a widget is painted when what it shows has changed.
+use crate::far::{self, Machine};
 use skew_compose::{Align, Bitmap, Painter, TextStyle};
 use skew_core::color::{Color, Palette};
 use skew_core::date::{clock, minutes, Date};
 use skew_core::desktop::{moon, sun, Kind, Widget};
 use skew_core::feeds::{Sky, Weather};
 use skew_core::i18n::{self, tr};
+use skew_core::lyrics::{current, Line};
 use skew_core::store::{OwnEvent, Todo};
+use skew_core::zones::cities;
 use skew_core::{rect, Rect};
 use skew_platform::audio::{Sound, BANDS};
 use skew_platform::media::Track;
@@ -47,7 +50,16 @@ pub struct Facts {
     pub photos: HashMap<String, Option<Rc<Bitmap>>>,
     pub github: String,
     pub code: Vec<(Date, u8, u32)>,
+    /// How many seconds the clocks of a city are ahead of ours. `None` for one that nobody knows.
+    pub cities: HashMap<String, Option<i64>>,
+    /// The words of the song that plays.
+    pub words: Vec<Line>,
+    /// The newest files of a folder.
+    pub folders: HashMap<String, Vec<Shown>>,
+    pub machine: Machine,
 }
+/// A file and its icon.
+pub type Shown = (String, Option<Rc<Bitmap>>);
 /// The days somebody has done it, as `2027-01-31`, by the name of the habit.
 pub type Habits = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
 /// Work for a while, then rest.
@@ -91,6 +103,8 @@ pub enum Tap {
     Again,
     /// So many days ago.
     Done(i64),
+    /// A file of the folder, or the folder itself.
+    Open(Option<usize>),
 }
 
 struct Pen<'a, 'p> {
@@ -195,6 +209,11 @@ pub fn draw(p: &mut Painter, w: &Widget, c: Palette, f: &Facts) -> Vec<(Rect, Ta
         Kind::Screen => screen(&pen, a, f),
         Kind::Photo => photo(&pen, whole, f, w),
         Kind::Code => code(&pen, a, f),
+        Kind::Flip => flip(&pen, a, f),
+        Kind::World => world(&pen, a, f, w),
+        Kind::Lyrics => words(&pen, a, f),
+        Kind::Folder => return folder(&pen, a, f, w),
+        Kind::Machine => machine(&pen, a, f),
     }
     vec![]
 }
@@ -976,5 +995,121 @@ fn code(p: &Pen, mut a: Rect, f: &Facts) {
         let (x, y) = (a.right() - (weeks - n / 7) as f32 * step, a.y + (n % 7) as f32 * step);
         let col = if *level == 0 { p.c.track } else { p.c.accent.alpha(0.25 + *level as f32 * 0.1875) };
         p.p.fill(rect(x + 1.2, y + 1.2, step - 2.4, step - 2.4), 3.2, col);
+    }
+}
+
+/// Two cards, each with a line through its middle where it would turn over.
+fn flip(p: &Pen, a: Rect, f: &Facts) {
+    let m = minutes(f.now);
+    let h = if f.h24 { m / 60 } else { (m / 60 + 11) % 12 + 1 };
+    let card = if p.c.dark { Color::BLACK.alpha(0.46) } else { Color::WHITE.alpha(0.62) };
+    let size = (a.h * 0.74).min(a.w * 0.36);
+    for (i, r) in a.columns(2, 10.0).into_iter().enumerate() {
+        p.p.fill(r, 22.0, card);
+        p.p.stroke(r.inset(0.5, 0.5), 22.0, 1.0, p.c.rim.alpha(p.c.rim.a * 0.6));
+        let n = if i == 0 { h } else { m % 60 };
+        p.p.text(&format!("{n:02}"), r, TextStyle { size, weight: 700, align: Align::Center, color: p.c.text, wrap: false });
+        p.p.fill(rect(r.x, r.cy() - 1.0, r.w, 2.0), 0.0, if p.c.dark { Color::BLACK.alpha(0.55) } else { Color::WHITE.alpha(0.85) });
+        for x in [r.x - 1.5, r.right() - 1.5] {
+            p.p.fill(rect(x, r.cy() - 8.0, 3.0, 16.0), 1.5, p.c.accent);
+        }
+        if i == 0 && !f.h24 {
+            p.p.text(if m < 720 { "AM" } else { "PM" }, rect(r.x + 14.0, r.bottom() - 28.0, 40.0, 18.0), TextStyle { size: 12.0, weight: 600, align: Align::Left, color: p.c.dim, wrap: false });
+        }
+    }
+}
+fn world(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) {
+    let list: Vec<_> = cities(&w.text).take(4).collect();
+    if list.is_empty() {
+        return p.say(tr("Write cities in the window for widgets"), a);
+    }
+    let h = (a.h / list.len() as f32).min(56.0);
+    a = a.center(a.w, h * list.len() as f32);
+    for name in list {
+        let mut r = a.cut_top(h);
+        let Some(Some(ahead)) = f.cities.get(name) else {
+            p.right("–", r.cut_right(60.0), 24.0, 600, p.c.faint);
+            p.left(name, r, 15.0, 600, p.c.dim);
+            continue;
+        };
+        let there = f.now + ahead;
+        let t = clock(minutes(there), f.h24);
+        let tw = p.p.measure(&t, 25.0, 600) + 6.0;
+        p.right(&t, r.cut_right(tw), 25.0, 600, p.c.text);
+        r.cut_right(10.0);
+        let mut r = r.center(r.w, 38.0);
+        p.left(name, r.cut_top(20.0), 15.0, 600, p.c.text);
+        // `+4h 30m`, and the day where it is another one.
+        let far = i18n::span(ahead.abs());
+        let far = if ahead % 3600 == 0 { far.split(' ').next().unwrap_or_default().to_string() } else { far };
+        let (here, day) = (Date::of(f.now), Date::of(there));
+        let day = if day == here { String::new() } else { format!("  {}", i18n::weekday_short(day.weekday())) };
+        p.left(&format!("{}{far}{day}", if *ahead < 0 { "−" } else { "+" }), r, 12.5, 500, p.c.dim);
+    }
+}
+/// The line that is sung, between the one before and the next one.
+fn words(p: &Pen, mut a: Rect, f: &Facts) {
+    let Some(t) = &f.track else { return p.center(tr("Nothing is playing"), a, 14.0, 500, p.c.dim) };
+    if f.words.is_empty() {
+        p.center(&t.title, a.cut_top(a.h * 0.55), 22.0, 600, p.c.text);
+        return p.center(tr("No lyrics for this song"), a.cut_top(22.0), 13.5, 500, p.c.dim);
+    }
+    // A little early, as the eye needs a moment.
+    let at = current(&f.words, t.now() + EARLY);
+    let line = |i: Option<usize>| i.and_then(|i| f.words.get(i)).map_or("", |l| l.text.as_str());
+    let (above, below) = (a.cut_top(28.0), a.cut_bottom(28.0));
+    p.center(line(at.and_then(|i| i.checked_sub(1))), above, 15.0, 500, p.c.faint);
+    p.center(line(Some(at.map_or(0, |i| i + 1))), below, 15.0, 500, p.c.dim);
+    let now = if line(at).is_empty() { "♪" } else { line(at) };
+    // As large as it fits, and in two lines if it is long.
+    let wide = p.p.measure(now, 28.0, 700);
+    if wide * 0.7 <= a.w {
+        p.center(now, a, (28.0 * a.w / wide.max(1.0) * 0.98).min(28.0), 700, p.c.text);
+    } else {
+        let t = |color| TextStyle { size: 20.0, weight: 700, align: Align::Center, color, wrap: true };
+        if p.bare {
+            p.p.text(now, a.offset(0.0, 1.0), t(if p.c.dark { Color::BLACK } else { Color::WHITE }.alpha(0.3)));
+        }
+        p.p.text(now, a, t(p.c.text));
+    }
+}
+/// Seconds that a line is shown before it is sung.
+pub const EARLY: f64 = 0.15;
+fn folder(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) -> Vec<(Rect, Tap)> {
+    if w.text.is_empty() {
+        p.say(tr("Choose a folder in the window for widgets"), a);
+        return vec![];
+    }
+    let mut out = vec![(rect(a.x, a.y, a.w, 28.0), Tap::Open(None))];
+    p.title(&mut a, &far::name(&w.text), "");
+    let Some(list) = f.folders.get(&w.text).filter(|l| !l.is_empty()) else {
+        p.say(tr("This folder is empty"), a);
+        return out;
+    };
+    let (w, h) = (a.w / 4.0, a.h / 2.0);
+    for (i, (path, icon)) in list.iter().enumerate().take(far::FILES) {
+        let r = rect(a.x + (i % 4) as f32 * w, a.y + (i / 4) as f32 * h, w, h);
+        let pic = rect(r.cx() - 21.0, r.y + 6.0, 42.0, 42.0);
+        match icon {
+            Some(b) => p.p.image_fit(b, pic, 1.0),
+            None => p.p.icon('\u{E8A5}', pic, 30.0, p.c.dim),
+        }
+        p.center(&far::name(path), rect(r.x + 3.0, r.y + 52.0, r.w - 6.0, 18.0), 11.5, 500, p.c.text);
+        out.push((r, Tap::Open(Some(i))));
+    }
+    out
+}
+fn machine(p: &Pen, mut a: Rect, f: &Facts) {
+    let m = &f.machine;
+    p.title(&mut a, &m.name, &i18n::span(far::uptime()));
+    // Memory is counted in steps of 1024, and a little of it is kept back.
+    let memory = format!("{} GB", (m.memory as f64 / (1u64 << 30) as f64).ceil());
+    let rows = [('\u{E782}', &m.windows), ('\u{E950}', &m.processor), ('\u{E7F4}', &m.graphics), ('\u{E964}', &memory)];
+    let h = a.h / rows.len() as f32;
+    for (glyph, what) in rows {
+        let mut r = a.cut_top(h);
+        p.p.icon(glyph, r.cut_left(20.0), 15.0, p.c.accent);
+        r.cut_left(12.0);
+        p.left(what, r, 13.5, 500, p.c.text);
     }
 }

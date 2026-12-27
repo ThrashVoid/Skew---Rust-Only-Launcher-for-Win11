@@ -31,6 +31,7 @@ pub mod tasks;
 pub mod toast;
 pub mod tray_menu;
 pub mod usage;
+pub mod zones;
 
 pub use skew_shapes::{color, geom, pixel, rect, Rect};
 

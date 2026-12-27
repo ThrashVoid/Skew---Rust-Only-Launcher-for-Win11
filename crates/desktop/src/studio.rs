@@ -252,7 +252,7 @@ impl Studio {
             let kind = self.cfg.widgets.get(self.picked).map(|w| w.kind);
             let more = match kind {
                 Some(Kind::Until) => 84.0,
-                Some(Kind::Note | Kind::Habit | Kind::Photo) => 42.0,
+                Some(Kind::Note | Kind::Habit | Kind::Photo | Kind::World | Kind::Folder) => 42.0,
                 _ => 0.0,
             };
             let foot = a.cut_bottom(136.0 + more);
@@ -271,6 +271,11 @@ impl Studio {
                 match w.kind {
                     Kind::Note => line(ui, TEXT, tr("What the note says")),
                     Kind::Habit => line(ui, TEXT, tr("Name of the habit")),
+                    Kind::World => line(ui, TEXT, tr("Cities, with commas between them")),
+                    Kind::Folder => {
+                        ui.button(a.cut_top(34.0), Some('\u{E8B7}'), tr("Choose a folder"), skew_window::Kind::Normal, Act::Photo);
+                        a.cut_top(8.0);
+                    }
                     Kind::Until => {
                         line(ui, TEXT, tr("What for"));
                         line(ui, UNTIL, tr("Which day, such as 24 December"));
@@ -549,8 +554,9 @@ impl App for Studio {
             }
             Act::Photo => {
                 let owner = cx.window();
+                let what = if self.cfg.widgets.get(self.picked).is_some_and(|w| w.kind == Kind::Folder) { Pick::Folder } else { Pick::Photo };
                 cx.link().work(move |l| {
-                    if let Some(f) = files(owner, true).pop() {
+                    if let Some(f) = files(owner, what).pop() {
                         l.send(Msg::Photo(f));
                     }
                 });
@@ -564,7 +570,7 @@ impl App for Studio {
             Act::Add => {
                 let owner = cx.window();
                 cx.link().work(move |l| {
-                    let v = files(owner, false);
+                    let v = files(owner, Pick::Walls);
                     if !v.is_empty() {
                         l.send(Msg::Added(v));
                     }
@@ -584,14 +590,17 @@ impl App for Studio {
                     let y = Date::of(util::local_now()).y + 1;
                     (w.text, w.until) = (y.to_string(), Date::new(y, 1, 1).key());
                 }
+                if k == Kind::World {
+                    w.text = "London, New York, Tokyo".into();
+                }
                 self.cfg.widgets.push(w);
                 self.cfg.on = true;
                 self.picked = self.cfg.widgets.len() - 1;
                 cx.see("placed", self.picked);
                 self.fields(cx);
                 match k {
-                    Kind::Note | Kind::Habit | Kind::Until => cx.focus(Some(TEXT)),
-                    Kind::Photo => self.act(Act::Photo, how, cx),
+                    Kind::Note | Kind::Habit | Kind::Until | Kind::World => cx.focus(Some(TEXT)),
+                    Kind::Photo | Kind::Folder => self.act(Act::Photo, how, cx),
                     _ => {}
                 }
             }
@@ -676,7 +685,7 @@ impl App for Studio {
                 }
             }
             Msg::Photo(f) => {
-                if let Some(w) = self.cfg.widgets.get_mut(self.picked).filter(|w| w.kind == Kind::Photo) {
+                if let Some(w) = self.cfg.widgets.get_mut(self.picked).filter(|w| matches!(w.kind, Kind::Photo | Kind::Folder)) {
                     w.text = f;
                     self.save();
                 }
@@ -723,17 +732,29 @@ impl Studio {
 }
 
 /// Let somebody choose files. Blocks.
-fn files(owner: isize, photo: bool) -> Vec<String> {
+/// What somebody is asked to choose.
+#[derive(Clone, Copy, PartialEq)]
+enum Pick {
+    Walls,
+    Photo,
+    Folder,
+}
+fn files(owner: isize, what: Pick) -> Vec<String> {
     let ask = || -> Result<Vec<String>> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
+            if what == Pick::Folder {
+                d.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)?;
+                d.Show(Some(hwnd(owner)))?;
+                return Ok(vec![util::take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?)]);
+            }
             let name = HSTRING::from(tr("Pictures and videos"));
-            let films: &[&str] = if photo { &[] } else { &VIDEOS };
+            let films: &[&str] = if what == Pick::Photo { &[] } else { &VIDEOS };
             let ends: Vec<_> = films.iter().chain(&PICTURES).chain(&["gif"]).map(|e| format!("*.{e}")).collect();
             let ends = HSTRING::from(ends.join(";"));
             d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(ends.as_ptr()) }])?;
-            d.SetOptions(if photo { FILEOPENDIALOGOPTIONS(0) } else { FOS_ALLOWMULTISELECT } | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+            d.SetOptions(if what == Pick::Photo { FILEOPENDIALOGOPTIONS(0) } else { FOS_ALLOWMULTISELECT } | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
             d.Show(Some(hwnd(owner)))?;
             let all = d.GetResults()?;
             (0..all.GetCount()?).map(|i| all.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH).map(util::take)).collect()

@@ -2,18 +2,21 @@
 use crate::behind::{class, Behind, Sheets};
 use crate::cores::Cores;
 use crate::faces::{self, Facts, Focus, Habits, Tap, TRAFFIC};
+use crate::far;
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
 use skew_core::color::{self, Color, Palette};
 use skew_core::config::{Clock, Config, Edge, Look, Theme, Units};
 use skew_core::date::Date;
 use skew_core::desktop::{pace, seen, snap, Desktop, Fit, Kind, Moment, Pace, Play, Source, SLIVER};
+use skew_core::lyrics::{self, Line};
+use skew_core::zones::cities;
 use skew_core::{i18n, profile, rect, store, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, id, Monitor};
 use skew_platform::{audio, media, power, stats, wins};
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::Sender;
@@ -54,6 +57,8 @@ const WATCH: usize = 6;
 const SETTLE: usize = 7;
 /// The focus timer.
 const SECOND: usize = 8;
+/// The next line of a song.
+const LINE: usize = 9;
 /// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
 /// looked at every second for this many seconds, and built anew at most this often.
 const SETTLING: (u32, u32) = (40, 8);
@@ -74,7 +79,12 @@ enum Msg {
     Levels([f32; audio::BANDS]),
     Photo(String, Option<Pixels>),
     Code(Vec<(Date, u8, u32)>),
+    Words(Song, Vec<Line>),
+    Folder(String, Vec<(String, Option<Pixels>)>),
+    Machine(far::Machine),
 }
+/// Name, artist, seconds, and whether the network may be asked for its words.
+type Song = (String, String, i64, bool);
 enum Ev {
     Hub(u32, usize, isize),
     Mouse(isize, u32, i32, i32),
@@ -114,7 +124,7 @@ struct Item {
 /// These show how busy the computer is.
 const BUSY: [Kind; 6] = [Kind::System, Kind::Rings, Kind::Cores, Kind::Network, Kind::Disks, Kind::Programs];
 /// These change with the clock or with what the dock writes down.
-const CLOCKS: [Kind; 19] = [
+const CLOCKS: [Kind; 22] = [
     Kind::Clock,
     Kind::Dial,
     Kind::Dots,
@@ -134,8 +144,11 @@ const CLOCKS: [Kind; 19] = [
     Kind::Agenda,
     Kind::Screen,
     Kind::Code,
+    Kind::Flip,
+    Kind::World,
+    Kind::Machine,
 ];
-const MUSIC: [Kind; 3] = [Kind::Music, Kind::Record, Kind::Levels];
+const MUSIC: [Kind; 4] = [Kind::Music, Kind::Record, Kind::Levels, Kind::Lyrics];
 const SOUND: [Kind; 3] = [Kind::Volume, Kind::Mixer, Kind::Outputs];
 struct Drag {
     window: isize,
@@ -172,6 +185,10 @@ struct Host {
     focus_end: Option<Instant>,
     cores: Cores,
     code_at: Option<Instant>,
+    /// The song whose words were asked for.
+    song: Option<Song>,
+    /// When something last changed in a folder that is shown.
+    folders: HashMap<String, Option<std::time::SystemTime>>,
     /// What lies on every screen that has nothing of its own, and what that followed from.
     now: String,
     turn: Option<(i64, bool, i64)>,
@@ -258,6 +275,8 @@ pub fn run(with: Option<u32>) -> Result<()> {
             focus_end: None,
             cores: Cores::default(),
             code_at: None,
+            song: None,
+            folders: HashMap::new(),
             now: String::new(),
             turn: None,
             skipped: 0,
@@ -449,6 +468,10 @@ impl Host {
                 WATCH => self.look(),
                 SETTLE => self.settle(),
                 SECOND => self.second(),
+                LINE => {
+                    self.repaint(&[Kind::Lyrics]);
+                    self.sing();
+                }
                 SAMPLE => self.sample(),
                 RETRY => {
                     self.timer(RETRY, None);
@@ -516,8 +539,12 @@ impl Host {
                 let other = shown(&t) != shown(&self.facts.track);
                 self.facts.track = t;
                 if other {
-                    self.repaint(&[Kind::Music, Kind::Record]);
+                    self.repaint(&[Kind::Music, Kind::Record, Kind::Lyrics]);
                     self.music();
+                } else {
+                    // Somebody may have jumped to another place in the song.
+                    self.repaint(&[Kind::Lyrics]);
+                    self.sing();
                 }
             }
             Msg::Weather(w) => {
@@ -539,6 +566,22 @@ impl Host {
             Msg::Photo(path, p) => {
                 self.facts.photos.insert(path, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
                 self.repaint(&[Kind::Photo]);
+            }
+            Msg::Words(song, v) => {
+                if self.song.as_ref() == Some(&song) {
+                    self.facts.words = v;
+                    self.repaint(&[Kind::Lyrics]);
+                    self.sing();
+                }
+            }
+            Msg::Folder(path, v) => {
+                let v = v.into_iter().map(|(f, p)| (f, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))).collect();
+                self.facts.folders.insert(path, v);
+                self.repaint(&[Kind::Folder]);
+            }
+            Msg::Machine(m) => {
+                self.facts.machine = m;
+                self.repaint(&[Kind::Machine]);
             }
             Msg::Code(v) => {
                 if !v.is_empty() {
@@ -869,6 +912,52 @@ impl Host {
                 let _ = m.send(audio::Cmd::Watch(on));
             }
         }
+        self.sing();
+    }
+    /// Fetch the words of the song that plays, and wake up for its next line.
+    fn sing(&mut self) {
+        let track = self.facts.track.as_ref().filter(|_| self.has(&[Kind::Lyrics]) && self.watched());
+        let Some(t) = track else { return self.timer(LINE, None) };
+        let song = (t.title.clone(), t.artist.clone(), t.duration.round() as i64, self.shell.feeds.lyrics);
+        let wait = lyrics::next(&self.facts.words, t.now() + faces::EARLY).filter(|_| t.playing).map(|at| at - t.now() - faces::EARLY);
+        if self.song.as_ref() != Some(&song) {
+            self.song = Some(song.clone());
+            self.facts.words.clear();
+            self.timer(LINE, None);
+            self.repaint(&[Kind::Lyrics]);
+            let l = self.link.clone();
+            return util::thread("lyrics", move || {
+                let v = far::words(&song.0, &song.1, song.2 as f64, song.3);
+                l.send(Msg::Words(song, v));
+            });
+        }
+        self.timer(LINE, wait.map(|s| (s * 1000.0).ceil().clamp(20.0, 600_000.0) as u32));
+    }
+    /// Look into the folders that are shown, where something has changed since the last time.
+    fn folders(&mut self) {
+        let shown: Vec<_> = self.cfg.widgets.iter().filter(|w| w.kind == Kind::Folder && !w.text.is_empty()).map(|w| w.text.clone()).collect();
+        self.folders.retain(|f, _| shown.contains(f));
+        self.facts.folders.retain(|f, _| shown.contains(f));
+        let l = self.link.clone();
+        let mut due = vec![];
+        for f in shown {
+            let at = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
+            if self.folders.insert(f.clone(), at) != Some(at) {
+                due.push(f);
+            }
+        }
+        if due.is_empty() {
+            return;
+        }
+        util::thread("folders", move || {
+            unsafe {
+                let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            }
+            for f in due {
+                let v = far::newest(&f).into_iter().map(|p| (p.clone(), far::icon(&p))).collect();
+                l.send(Msg::Folder(f, v));
+            }
+        });
     }
     /// The volume of everything or of one program, by where the bar was hit.
     fn pulled(&mut self, x: i32) {
@@ -929,6 +1018,19 @@ impl Host {
             Tap::Again => {
                 (self.facts.focus, self.focus_end) = (Focus::default(), None);
                 self.second();
+            }
+            Tap::Open(which) => {
+                let Some(folder) = self.cfg.widgets.get(self.items[n].n).map(|w| w.text.clone()) else { return };
+                let target = match which {
+                    None => Some(folder),
+                    Some(i) => self.facts.folders.get(&folder).and_then(|l| l.get(i)).map(|f| f.0.clone()),
+                };
+                if let Some(t) = target {
+                    // The program that opens may take its time to answer.
+                    util::thread("open", move || {
+                        util::open(&t);
+                    });
+                }
             }
             Tap::Done(back) => {
                 let Some(name) = self.cfg.widgets.get(self.items[n].n).map(|w| w.text.clone()) else { return };
@@ -1188,6 +1290,14 @@ impl Host {
         }
         if self.has(&[Kind::Habit]) {
             self.facts.habits = store::load(&habits());
+        }
+        // Once a minute, as summer can begin somewhere.
+        let texts = self.cfg.widgets.iter().filter(|w| w.kind == Kind::World);
+        self.facts.cities = texts.flat_map(|w| cities(&w.text)).map(|c| (c.to_string(), far::ahead(c))).collect();
+        self.folders();
+        if self.has(&[Kind::Machine]) && self.facts.machine == far::Machine::default() {
+            let l = self.link.clone();
+            util::thread("machine", move || l.send(Msg::Machine(far::machine())));
         }
         if self.cfg.widgets.iter().any(|w| w.kind == Kind::Todo) {
             // The dock writes it, so a moment of trouble must not move it out of the way.

@@ -1,0 +1,109 @@
+//! What some widgets ask Windows or the network for: clocks of other cities, words of a song, a folder, this PC.
+use skew_core::lyrics::{self, Line};
+use skew_core::zones::zone;
+use skew_platform::image::Pixels;
+use skew_platform::{apps, util, web};
+use std::os::windows::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION};
+
+/// How many seconds the clocks of a city are ahead of ours at this moment.
+pub fn ahead(city: &str) -> Option<i64> {
+    let path = format!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones\{}", zone(city)?);
+    let raw = util::reg_bytes(HKEY_LOCAL_MACHINE, &path, "TZI")?;
+    // Three numbers, then the days on which winter and summer begin.
+    let n = |i: usize| Some(i32::from_le_bytes(raw.get(i..i + 4)?.try_into().ok()?));
+    let day = |i: usize| {
+        let w = |k: usize| Some(u16::from_le_bytes(raw.get(i + k * 2..i + k * 2 + 2)?.try_into().ok()?));
+        Some(SYSTEMTIME { wYear: w(0)?, wMonth: w(1)?, wDayOfWeek: w(2)?, wDay: w(3)?, wHour: w(4)?, wMinute: w(5)?, wSecond: w(6)?, wMilliseconds: w(7)? })
+    };
+    let z = TIME_ZONE_INFORMATION { Bias: n(0)?, StandardBias: n(4)?, DaylightBias: n(8)?, StandardDate: day(12)?, DaylightDate: day(28)?, ..Default::default() };
+    const EPOCH: i64 = 11_644_473_600;
+    let now = util::now();
+    let t = ((now + EPOCH) * 10_000_000) as u64;
+    let (mut utc, mut there, mut out) = (SYSTEMTIME::default(), SYSTEMTIME::default(), FILETIME::default());
+    unsafe {
+        FileTimeToSystemTime(&FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 }, &mut utc).ok()?;
+        SystemTimeToTzSpecificLocalTime(Some(&z), &utc, &mut there).ok()?;
+        SystemTimeToFileTime(&there, &mut out).ok()?;
+    }
+    let there = ((out.dwHighDateTime as u64) << 32 | out.dwLowDateTime as u64) as i64 / 10_000_000 - EPOCH;
+    Some(there - util::to_local(now))
+}
+
+/// The words of a song: from SkewPlay, which keeps them on this computer, or, if `online`, from LRCLIB.
+pub fn words(title: &str, artist: &str, length: f64, online: bool) -> Vec<Line> {
+    let found = skewplay(title).unwrap_or_default();
+    if !found.is_empty() || !online {
+        return found;
+    }
+    let Some(ask) = lyrics::Song::new(title, artist, length) else { return vec![] };
+    for url in ask.addresses() {
+        match web::get(&url).map(|json| ask.read(&json)) {
+            Ok(v) if !v.is_empty() => return v,
+            Err(e) if !web::missing(&e) => break,
+            _ => {}
+        }
+    }
+    vec![]
+}
+fn skewplay(title: &str) -> Option<Vec<Line>> {
+    let read = |p: PathBuf| std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() < 4 << 20).and_then(|_| std::fs::read_to_string(p).ok());
+    // Its folder still has the name it had before.
+    let now = read(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"NIGTUBE-Rust\now.json"))?;
+    let (file, shift) = lyrics::playing(&now, title)?;
+    Some(lyrics::theirs(&read(file.into())?, shift))
+}
+
+/// So many files of a folder are shown.
+pub const FILES: usize = 8;
+/// The newest things in a folder, without what Windows hides.
+pub fn newest(folder: &str) -> Vec<String> {
+    const HIDDEN: u32 = 0x2 | 0x4;
+    let Ok(all) = std::fs::read_dir(folder) else { return vec![] };
+    let mut all: Vec<_> = all.flatten().filter_map(|e| Some((e.metadata().ok()?, e.path()))).filter(|(m, _)| m.file_attributes() & HIDDEN == 0).map(|(m, p)| (m.last_write_time(), p)).collect();
+    all.sort_by(|a, b| b.cmp(a));
+    all.into_iter().take(FILES).map(|(_, p)| p.to_string_lossy().into_owned()).collect()
+}
+pub fn icon(path: &str) -> Option<Pixels> {
+    apps::icon(path, 96)
+}
+/// `Holiday.jpg` for a path.
+pub fn name(path: &str) -> String {
+    Path::new(path).file_name().map_or(path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// What this computer is made of. Read once, as it stays the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Machine {
+    pub name: String,
+    pub windows: String,
+    pub processor: String,
+    pub graphics: String,
+    /// In bytes.
+    pub memory: u64,
+}
+pub fn machine() -> Machine {
+    let text = |path: &str, name: &str| util::reg_text(HKEY_LOCAL_MACHINE, path, name).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    let _ = unsafe { GlobalMemoryStatusEx(&mut m) };
+    // The first one that is a real card, which the plain driver of Windows is not.
+    const CARDS: &str = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    let cards: Vec<_> = (0..8).map(|i| text(&format!(r"{CARDS}\{i:04}"), "DriverDesc")).filter(|c| !c.is_empty()).collect();
+    let graphics = cards.iter().find(|c| !c.starts_with("Microsoft")).or(cards.first()).cloned().unwrap_or_default();
+    let version = text(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion");
+    Machine {
+        name: std::env::var("COMPUTERNAME").unwrap_or_default(),
+        windows: format!("Windows {} {version}", if util::win11() { 11 } else { 10 }),
+        processor: text(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString"),
+        graphics,
+        memory: m.ullTotalPhys,
+    }
+}
+/// Seconds since Windows has started.
+pub fn uptime() -> i64 {
+    (unsafe { GetTickCount64() } / 1000) as i64
+}

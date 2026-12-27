@@ -1,5 +1,6 @@
 //! Pictures of what is not on the desktop: for the cards in the window where it is chosen, and for people to look at.
 use crate::faces::{self, Facts};
+use crate::far::Machine;
 use crate::{gpu, media, wall};
 use skew_compose::{Bitmap, Gfx};
 use skew_core::color::{Color, Palette};
@@ -8,6 +9,7 @@ use skew_core::date::Date;
 use skew_core::desktop::{Desktop, Fit, Kind, Play, Source, Widget};
 use skew_core::feeds::{Sky, Weather};
 use skew_core::i18n::tr;
+use skew_core::lyrics::Line;
 use skew_core::store::{OwnEvent, Todo};
 use skew_core::{color, rect, Rect};
 use skew_platform::audio::{Device, Session, Sound};
@@ -56,6 +58,8 @@ pub fn example(kind: Kind) -> Widget {
             w.until = Date::of(skew_platform::util::local_now()).add(23).key();
         }
         Kind::Habit => w.text = tr("Read").into(),
+        Kind::World => w.text = "London, New York, Tokyo, Delhi".into(),
+        Kind::Folder => w.text = tr("Holidays").into(),
         _ => {}
     }
     w
@@ -64,6 +68,9 @@ pub fn example(kind: Kind) -> Widget {
 pub fn sample() -> Facts {
     let cover = wallpaper(&Source::Scene("folds".into()), (220, 220), Fit::Fill, &Play { hue: 0.45, ..Play::default() });
     let photo = wallpaper(&Source::Scene("ridges".into()), (560, 420), Fit::Fill, &Play::default());
+    // Icons that every Windows has.
+    let icon = |f: &str| skew_platform::apps::icon(&format!(r"C:\Windows{f}"), 96);
+    let pictures = [("Beach.jpg", ""), ("Tickets.pdf", r"\System32\notepad.exe"), ("Route", ""), ("Notes.txt", r"\win.ini"), ("Budget.xlsx", r"\system.ini")].map(|(n, f)| (n, icon(f)));
     let now = skew_platform::util::local_now();
     let today = Date::of(now);
     let sky = [Sky::Partly, Sky::Clear, Sky::Clear, Sky::Partly, Sky::Rain, Sky::Cloudy, Sky::Clear];
@@ -92,7 +99,7 @@ pub fn sample() -> Facts {
             can_next: true,
             app: String::new(),
             cover: None,
-            position: 0.0,
+            position: 6.0,
             duration: 0.0,
             at: std::time::Instant::now(),
             can_seek: false,
@@ -118,6 +125,15 @@ pub fn sample() -> Facts {
         habits: [(tr("Read").to_string(), [0, 1, 2, 3, 5, 6].map(|n| today.add(-n).key()).into())].into(),
         focus: faces::Focus { left: 17 * 60 + 42, runs: true, rest: false },
         photos: [(String::new(), photo.ok().map(|p| Bitmap::new(p.w, p.h, p.bgra)))].into(),
+        // As seen from Lisbon in winter.
+        cities: [("London", 0), ("New York", -5), ("Tokyo", 9), ("Delhi", 5)].map(|(c, h)| (c.to_string(), Some(h * 3600 + if c == "Delhi" { 1800 } else { 0 }))).into(),
+        words: ["Every window holds a little sky", "Slow light, slow light", "Carry me over the harbour", "Until the morning finds us"]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Line { at: i as f64 * 5.0, text: (*t).into() })
+            .collect(),
+        folders: [(tr("Holidays").to_string(), pictures.into_iter().map(|(n, p)| (n.to_string(), p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))).collect())].into(),
+        machine: Machine { name: "ATELIER".into(), windows: "Windows 11 25H2".into(), processor: "AMD Ryzen 7 7840U".into(), graphics: "AMD Radeon 780M".into(), memory: 32 << 30 },
         github: "ada".into(),
         code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1, 0, 2, 0, 1][(i * i * 7 + i * i / 9 + i / 5) as usize % 11], (i * i) as u32 % 7)).collect(),
         battery: Some(Battery { percent: 72, plugged: false, charging: false, saver: false, minutes: Some(214) }),

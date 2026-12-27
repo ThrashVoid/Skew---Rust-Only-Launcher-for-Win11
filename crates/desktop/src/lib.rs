@@ -6,6 +6,7 @@
 pub mod behind;
 mod cores;
 pub mod faces;
+pub mod far;
 pub mod gpu;
 pub mod host;
 pub mod media;

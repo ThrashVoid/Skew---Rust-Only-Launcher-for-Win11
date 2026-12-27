@@ -151,9 +151,14 @@ pub enum Kind {
     Screen,
     Photo,
     Code,
+    Flip,
+    World,
+    Lyrics,
+    Folder,
+    Machine,
 }
 impl Kind {
-    pub const ALL: [Kind; 35] = [
+    pub const ALL: [Kind; 40] = [
         Kind::Clock,
         Kind::Dial,
         Kind::Dots,
@@ -189,6 +194,11 @@ impl Kind {
         Kind::Screen,
         Kind::Photo,
         Kind::Code,
+        Kind::Flip,
+        Kind::World,
+        Kind::Lyrics,
+        Kind::Folder,
+        Kind::Machine,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -227,11 +237,16 @@ impl Kind {
             Kind::Screen => "Screen time",
             Kind::Photo => "Photo",
             Kind::Code => "GitHub year",
+            Kind::Flip => "Flip clock",
+            Kind::World => "World clock",
+            Kind::Lyrics => "Lyrics",
+            Kind::Folder => "Folder",
+            Kind::Machine => "This computer",
         }
     }
     /// It looks best without a plate.
     pub fn bare(self) -> bool {
-        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo)
+        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics)
     }
     /// In units of the design, before the size somebody has chosen.
     pub fn size(self) -> (f32, f32) {
@@ -271,6 +286,11 @@ impl Kind {
             Kind::Screen => (290.0, 200.0),
             Kind::Photo => (280.0, 210.0),
             Kind::Code => (420.0, 140.0),
+            Kind::Flip => (320.0, 170.0),
+            Kind::World => (290.0, 210.0),
+            Kind::Lyrics => (460.0, 170.0),
+            Kind::Folder => (360.0, 250.0),
+            Kind::Machine => (340.0, 200.0),
         }
     }
 }
@@ -287,7 +307,7 @@ pub struct Widget {
     pub scale: f32,
     /// On a plate, or drawn straight on the wallpaper.
     pub plate: bool,
-    /// What a note says, what is counted down to, the name of a habit, the file of a photo.
+    /// What a note says, what is counted down to, the name of a habit, the file of a photo, cities, a folder.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// The day that is counted down to, as `2027-01-31`.
