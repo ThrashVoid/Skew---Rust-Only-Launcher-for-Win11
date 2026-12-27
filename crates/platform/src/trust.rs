@@ -4,7 +4,7 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Cryptography::*;
 use windows::Win32::Security::WinTrust::*;
-use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -71,6 +71,16 @@ unsafe fn signer(state: HANDLE) -> Option<String> {
 /// Tell Windows that a file came from the internet, the way browsers do. The virus scanner of this computer looks at it now, and
 /// Windows says what it thinks of it when it is started. An error means that it must not be used.
 pub fn came_from(file: &Path, url: &str) -> Result<()> {
+    // The object behind this works only on a thread of the old kind, which ours are not.
+    let work = || unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let done = mark(file, url);
+        CoUninitialize();
+        done
+    };
+    std::thread::scope(|s| s.spawn(work).join()).unwrap_or_else(|_| Err(E_FAIL.into()))
+}
+fn mark(file: &Path, url: &str) -> Result<()> {
     unsafe {
         let a: IAttachmentExecute = CoCreateInstance(&AttachmentServices, None, CLSCTX_INPROC_SERVER)?;
         a.SetClientGuid(&GUID::from_u128(0x5d0e6d0b_3f0c_4c1e_9a55_5b1c7a0f5e21))?;
@@ -129,9 +139,6 @@ mod tests {
     }
     #[test]
     fn marked_as_downloaded() {
-        unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
-        }
         let f = std::env::temp_dir().join(format!("skew-mark-{}.txt", std::process::id()));
         std::fs::write(&f, "hello").unwrap();
         came_from(&f, "https://github.com/a/b/releases/download/v1/x.txt").unwrap();
