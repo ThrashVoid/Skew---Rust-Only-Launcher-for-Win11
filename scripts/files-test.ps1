@@ -154,7 +154,7 @@ Start-Process $Exe "--take-over", "off" -Wait
 Opens "a folder, after," { Start-Process "$dir\work" } $false
 Opens "Win+E, after," { [Desk]::WinE() } $false
 $after = @($keys | ForEach-Object { Test-Path $_ })
-Check "no key is left" (($before -join) -eq ($after -join))
+Check "no key is left" ((-join $before) -eq (-join $after))
 
 if ($failed) { Say "$($failed.Count) failed"; exit 1 }
 Say "all good"
