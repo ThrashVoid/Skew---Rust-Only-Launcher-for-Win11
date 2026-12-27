@@ -92,6 +92,14 @@ foreach ($i in 1..3) {
   Start-Sleep 4
 }
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 10 }
+# On a new machine Start or the search opens by itself and keeps the keyboard.
+function Calm {
+  foreach ($i in 1..5) {
+    if ([Desk]::InFront() -notmatch '"(Search|Start)"') { return }
+    Say "      closing $([Desk]::InFront())"
+    [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2
+  }
+}
 
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-files-test-data"
 $dir = Join-Path ([IO.Path]::GetTempPath()) "skew files test"
@@ -111,7 +119,7 @@ $times = foreach ($i in 1..4) {
 Say "      window after $($times -join ', ') ms"
 $best = ($times | Measure-Object -Minimum).Minimum
 Check "start is $best, at most $($limits.start * $slow)" ($best -le $limits.start * $slow)
-[Desk]::Front($p.Id); Start-Sleep 2
+Calm; [Desk]::Front($p.Id); Start-Sleep 2
 foreach ($i in 1..8) { Keys "{PGDN}" }
 Shot "1-many"
 $p.Refresh(); $mb = [int]($p.PrivateMemorySize64 / 1MB)
@@ -123,6 +131,7 @@ Check ("idle is {0:n2}, at most {1}" -f $idle, ($limits.idle * $slow)) ($idle -l
 CloseAll
 
 Say "Working with it by keyboard"
+Calm
 $p = Start-Process $Exe "--files", "`"$dir\work`"" -PassThru
 $null = Wait 20 { [Desk]::Titles($p.Id).Count -gt 0 }
 Start-Sleep (2 * $slow); [Desk]::Front($p.Id); Start-Sleep 1
