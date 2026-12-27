@@ -273,10 +273,10 @@ unsafe extern "system" fn widget(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
 }
 
 /// Every window that hides what lies behind it, in pixels.
-fn covers() -> Vec<Rect> {
+fn covers() -> Vec<(HWND, Rect)> {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
-            let out = &mut *(l.0 as *mut Vec<Rect>);
+            let out = &mut *(l.0 as *mut Vec<(HWND, Rect)>);
             let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
             if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_TRANSPARENT) {
                 return true.into();
@@ -295,12 +295,12 @@ fn covers() -> Vec<Rect> {
             }
             let mut r = RECT::default();
             if DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).is_ok() && r.right > r.left && r.bottom > r.top {
-                out.push(rect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32));
+                out.push((h, rect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32)));
             }
             true.into()
         }
     }
-    let mut v: Vec<Rect> = vec![];
+    let mut v: Vec<(HWND, Rect)> = vec![];
     unsafe {
         let _ = EnumWindows(Some(each), LPARAM(&mut v as *mut _ as isize));
     }
@@ -504,7 +504,7 @@ impl Host {
         }
     }
     fn look(&mut self) {
-        let windows = covers();
+        let windows: Vec<_> = covers().into_iter().map(|w| w.1).collect();
         let front = wins::foreground();
         let fullscreen = wins::game_running() || front != 0 && !matches!(class(hwnd(front)).as_str(), "Progman" | "WorkerW") && wins::fullscreen(front).is_some();
         let battery = power::battery();
@@ -848,8 +848,8 @@ impl Host {
         for (i, m) in self.monitors.iter().enumerate() {
             s += &format!("screen {} {}x{} at {},{} scale {} seen {:.2}\n", m.name, m.w, m.h, m.x, m.y, m.scale, self.seen.get(i).unwrap_or(&-1.0));
         }
-        for r in covers() {
-            s += &format!("window {:.0}x{:.0} at {:.0},{:.0}\n", r.w, r.h, r.x, r.y);
+        for (h, r) in covers() {
+            s += &format!("window {} {:.0}x{:.0} at {:.0},{:.0}\n", class(h), r.w, r.h, r.x, r.y);
         }
         for t in self.wall.told() {
             s += &format!("wall {} pace {} frames {} asleep {} what {} error {}\n", t.name, t.pace, t.frames, t.asleep, t.what, if t.error.is_empty() { "none" } else { &t.error });

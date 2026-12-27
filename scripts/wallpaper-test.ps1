@@ -157,9 +157,13 @@ Check "nothing went wrong meanwhile" ((Ask).error -eq "none")
 
 Say "When Windows shows the desktop"
 $cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20
-$shell.ToggleDesktop(); Start-Sleep 2
-$r = Ask; Say "      raised: $($r.raised)"
+# It is a switch, and which way it stands after windows were minimized one by one differs between machines.
+$shell.ToggleDesktop()
+if ($null -eq (Until { (Ask).raised } 4)) { Say "      once more"; $shell.ToggleDesktop(); $null = Until { (Ask).raised } 6 }
+$r = Ask
+Check "the widgets come to the front with it" $r.raised
 Check "it is in sight and moves" ($r.pace -eq "Go")
+if ($r.pace -ne "Go" -or -not $r.raised) { Say $r.text }
 Shot "9-wallpaper-shown"
 $shell.ToggleDesktop()
 $ms = Until { $r = Ask; $r.pace -eq "Still" -and -not $r.raised } 12
@@ -179,6 +183,7 @@ $p.Kill(); $p.WaitForExit(); $env:SKEW_BATTERY = $null
 Begin; $null = Until { (Ask).frames -gt 3 } 20
 
 Say "Files"
+Clear-Desk
 foreach ($f in "clip.mp4", "clip.gif") {
   Settings "$media\$f"; Change; Start-Sleep 3
   $a = Ask; Start-Sleep 2; $b = Ask
@@ -186,6 +191,7 @@ foreach ($f in "clip.mp4", "clip.gif") {
   $server = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
   if ($f -like "*.mp4" -and $server -and $b.error -ne "none") { Say "      no videos here: $($b.error)"; continue }
   Check "$f plays, $(($b.frames - $a.frames) / 2) frames a second, error $($b.error)" ($b.error -eq "none" -and $b.frames -gt $a.frames + 4)
+  if ($b.pace -ne "Go") { Say $b.text }
   Shot "9-wallpaper-$($f.Replace('.', '-'))"
 }
 $i = Grab; $i.Dispose()
