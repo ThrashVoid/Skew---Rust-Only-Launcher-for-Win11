@@ -581,7 +581,11 @@ fn accent(l: &mut List) {
             l.ui.center(letter, r, 11.0, 600, skew_core::color::rgb(0x101014));
         }
         if *hex == cur {
-            l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+            if st.pal.skin == Skin::Pixel {
+                l.ui.p.stroke(r.center(25.0, 25.0), 0.0, 2.0, c.text);
+            } else {
+                l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+            }
         }
         let v = hex.to_string();
         let name = match *hex {

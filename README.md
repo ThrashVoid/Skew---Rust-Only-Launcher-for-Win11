@@ -107,5 +107,6 @@ Microsoft.
 
 Free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used under MIT or Apache 2.0, as in Smooth.
 The letters of the blocky look are [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) by its authors, under the
-[SIL Open Font License](crates/compose/fonts/PixelifySans-OFL.txt); its ground, grass and icons are worked out by Skew.
+[SIL Open Font License](crates/compose/fonts/PixelifySans-OFL.txt), with the figures and some letters drawn anew to be read more easily.
+The ground, the grass and the icons are worked out by Skew.
 Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Windows is a trademark of Microsoft, which has nothing to do with this project.

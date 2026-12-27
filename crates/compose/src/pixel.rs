@@ -4,7 +4,8 @@ use windows::core::*;
 use windows::Win32::Foundation::{E_FAIL, RECT};
 use windows::Win32::Graphics::DirectWrite::*;
 
-/// Pixelify Sans, one weight, under the SIL Open Font License (`fonts/PixelifySans-OFL.txt`). Its figures all have the same width here.
+/// Pixelify Sans, one weight, under the SIL Open Font License (`fonts/PixelifySans-OFL.txt`). Changed here: the figures all have
+/// the same width, and they and the letters `ABCEFGLSTZft` are drawn anew, because 2, 5 and 8 or 1 and 7 looked too much alike.
 static FONT: &[u8] = include_bytes!("../fonts/PixelifySans-Regular.ttf");
 pub const FAMILY: &str = "Pixelify Sans";
 /// Its letters are drawn on a grid of so many squares to the height of a line.
