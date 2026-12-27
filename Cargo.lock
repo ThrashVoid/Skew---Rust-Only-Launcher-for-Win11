@@ -204,6 +204,7 @@ dependencies = [
  "skew-motion",
  "skew-platform",
  "skew-tasks",
+ "skew-video",
  "skew-window",
  "windows",
  "windows-core",

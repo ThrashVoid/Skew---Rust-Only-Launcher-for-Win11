@@ -263,6 +263,8 @@ pub enum Act {
     Autostart(bool),
     /// Our file manager.
     Files,
+    /// The video editor.
+    Video,
     /// Whether folders open in it.
     TakeFolders(bool),
     Claude(Claude),

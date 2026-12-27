@@ -447,14 +447,8 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
-            Act::Files => {
-                self.expect();
-                self.close(false);
-                wins::let_forward();
-                if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--files").spawn()) {
-                    self.say(tr("That did not work"), &e.to_string());
-                }
-            }
+            Act::Files => self.run_part("--files"),
+            Act::Video => self.run_part("--video"),
             Act::TakeFolders(on) => {
                 if let Err(e) = skew_files::takeover::set(on) {
                     self.say(tr("That did not work"), &e);
@@ -482,6 +476,15 @@ impl App {
         }
     }
 
+    /// Start a bigger part of Skew, which has a window and a process of its own.
+    fn run_part(&mut self, option: &str) {
+        self.expect();
+        self.close(false);
+        wins::let_forward();
+        if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(option).spawn()) {
+            self.say(tr("That did not work"), &e.to_string());
+        }
+    }
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }

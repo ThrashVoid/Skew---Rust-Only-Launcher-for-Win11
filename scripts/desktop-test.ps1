@@ -225,6 +225,18 @@ Check "each app has an icon ($($bare.Name -join ', '))" ($bare.Count -eq 0)
 $made.Keys | ForEach-Object { Remove-Item "$menu\$_.lnk" -Force }
 Remove-Item $probe -Recurse -Force -ErrorAction SilentlyContinue
 
+Say "Its own video editor"
+$p = Start-Process $Exe "--video", "`"$(Join-Path $PSScriptRoot ..\crates\video\tests\valley.mp4)`"" -PassThru
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+Check "it opens a video" ([Desk]::Windows($p.Id) -gt 0)
+Say "      after $($t.ElapsedMilliseconds) ms"
+Start-Sleep 3
+Shot "9-video"
+$null = $p.CloseMainWindow()
+Check "it closes" ($p.WaitForExit(5000))
+if (-not $p.HasExited) { $p.Kill() }
+
 Say "Its own file manager"
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $Exe "--files", "`"$env:SystemRoot`"" -PassThru
