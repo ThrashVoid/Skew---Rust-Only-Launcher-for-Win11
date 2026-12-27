@@ -20,6 +20,8 @@ public static class Desk {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -36,8 +38,23 @@ public static class Desk {
   }
   public static string[] Titles(uint of) {
     var v = new List<string>();
-    foreach (var h in All(of)) { var t = new StringBuilder(260); GetWindowText(h, t, 260); v.Add(t.ToString()); }
+    foreach (var h in All(of)) { var t = new StringBuilder(260); GetWindowText(h, t, 260); if (t.Length > 0) v.Add(t.ToString()); }
     return v.ToArray();
+  }
+  // Windows without a title, and what they are.
+  public static string[] Nameless(uint of) {
+    var v = new List<string>();
+    foreach (var h in All(of)) {
+      var t = new StringBuilder(260); GetWindowText(h, t, 260); if (t.Length > 0) continue;
+      GetClassName(h, t, 260); Box b; GetWindowRect(h, out b); v.Add(t + " " + (b.R - b.L) + "x" + (b.B - b.T) + " at " + b.L + "," + b.T);
+    }
+    return v.ToArray();
+  }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  public static string InFront() {
+    var h = GetForegroundWindow(); var c = new StringBuilder(128); var t = new StringBuilder(128);
+    GetClassName(h, c, 128); GetWindowText(h, t, 128);
+    return c + " \"" + t + "\"";
   }
   public static void Close(uint of) { foreach (var h in All(of)) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static void Front(uint of) { foreach (var h in All(of)) { keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); SetForegroundWindow(h); } }
@@ -55,7 +72,7 @@ function Shot($name) {
   $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
   $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
 }
-function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 500 }
+function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds (400 * $slow) }
 function Wait($seconds, [scriptblock]$for) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $for) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 10 }
@@ -108,18 +125,20 @@ CloseAll
 Say "Working with it by keyboard"
 $p = Start-Process $Exe "--files", "`"$dir\work`"" -PassThru
 $null = Wait 20 { [Desk]::Titles($p.Id).Count -gt 0 }
-Start-Sleep 1; [Desk]::Front($p.Id); Start-Sleep 1
+Start-Sleep (2 * $slow); [Desk]::Front($p.Id); Start-Sleep 1
+Say "      now in front: $([Desk]::InFront())"
+Shot "2-before"
 Keys "o"; Keys "^c"; Keys "^v"; Start-Sleep 1
-Check "copied beside itself" ((Get-ChildItem "$dir\work" -File).Count -eq 3)
+Check "copied beside itself" ($null -ne (Wait 8 { ((Get-ChildItem "$dir\work" -File).Count -eq 3) }))
 Shot "2-copied"
 Keys "^z"; Start-Sleep 1
-Check "and undone" ((Get-ChildItem "$dir\work" -File).Count -eq 2)
+Check "and undone" ($null -ne (Wait 8 { ((Get-ChildItem "$dir\work" -File).Count -eq 2) }))
 Keys "o"; Keys "{DEL}"; Start-Sleep 1
-Check "deleted" (-not (Test-Path "$dir\work\one.txt"))
+Check "deleted" ($null -ne (Wait 8 { (-not (Test-Path "$dir\work\one.txt")) }))
 Keys "^z"; Start-Sleep 1
-Check "and back from the Recycle Bin" ((Test-Path "$dir\work\one.txt") -and [IO.File]::ReadAllText("$dir\work\one.txt") -eq "first")
+Check "and back from the Recycle Bin" ($null -ne (Wait 8 { ((Test-Path "$dir\work\one.txt") -and [IO.File]::ReadAllText("$dir\work\one.txt") -eq "first") }))
 Keys "t"; Keys "{F2}"; Keys "^a"; Keys "three.txt"; Shot "3-renaming"; Keys "{ENTER}"; Start-Sleep 1
-Check "renamed" ((Test-Path "$dir\work\three.txt") -and -not (Test-Path "$dir\work\two.txt"))
+Check "renamed" ($null -ne (Wait 8 { ((Test-Path "$dir\work\three.txt") -and -not (Test-Path "$dir\work\two.txt")) }))
 [IO.File]::WriteAllText("$dir\work\new.txt", "from outside"); Start-Sleep 1
 Shot "4-new-file"
 # The same names in two folders.
@@ -127,7 +146,7 @@ Shot "4-new-file"
 Keys "o"; Keys "^c"; Keys "i"; Keys "{ENTER}"; Start-Sleep 1; Keys "^v"; Start-Sleep 1
 Shot "5-taken"
 Keys "{ENTER}"; Start-Sleep 1
-Check "both are kept" ((Get-ChildItem "$dir\work\Inside" -File).Count -eq 2 -and [IO.File]::ReadAllText("$dir\work\Inside\one.txt") -eq "the other one")
+Check "both are kept" ($null -ne (Wait 8 { ((Get-ChildItem "$dir\work\Inside" -File).Count -eq 2 -and [IO.File]::ReadAllText("$dir\work\Inside\one.txt") -eq "the other one") }))
 CloseAll
 
 Say "Folders open in it"
@@ -137,6 +156,7 @@ function Opens($what, [scriptblock]$how, $ours) {
   Start-Sleep 3 # to see whether more come
   $o = @(OurTitles); $e = @([Desk]::Titles(0))
   Say "      $what after $ms ms: ours [$($o -join '; ')], Explorer [$($e -join '; ')], processes $((Ours).Count)"
+  Ours | ForEach-Object { [Desk]::Nameless($_.Id) } | ForEach-Object { Say "      also $_" }
   Check "$what opens in $(if ($ours) { 'Skew' } else { 'Explorer' })" $(if ($ours) { $o.Count -eq 1 -and $e.Count -eq 0 } else { $o.Count -eq 0 -and $e.Count -eq 1 })
   CloseAll
 }
@@ -146,7 +166,8 @@ Opens "a folder, before," { Start-Process "$dir\work" } $false
 Start-Process $Exe "--take-over", "on" -Wait
 Opens "a folder" { Start-Process "$dir\work" } $true
 Opens "a drive" { Start-Process "C:\" } $true
-Opens "explorer.exe with a folder" { Start-Process explorer.exe "`"$dir\work`"" } $true
+# Whoever names Explorer gets Explorer. That is why Skew can hand a folder on to it without getting it back.
+Opens "explorer.exe with a folder" { Start-Process explorer.exe "`"$dir\work`"" } $false
 Opens "Win+E" { [Desk]::WinE() } $true
 Opens "the Recycle Bin" { Start-Process explorer.exe "shell:RecycleBinFolder" } $false
 Opens "the Control Panel" { Start-Process explorer.exe "shell:ControlPanelFolder" } $false

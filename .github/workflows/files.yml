@@ -3,7 +3,7 @@ name: files
 on:
   push:
     branches: ["claude/**"]
-    paths: ["crates/files/**", "crates/window/**", "crates/platform/**", "scripts/files-test.ps1", ".github/workflows/files.yml"]
+    paths: ["crates/files/**", "crates/window/**", "crates/platform/**", "scripts/files-test.ps1", "scripts/show-pictures.ps1", ".github/workflows/files.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
         with:
           name: files-views
           path: views
+      - run: .\scripts\show-pictures.ps1 views
 
   desktop:
     needs: build
@@ -57,21 +58,6 @@ jobs:
         with:
           name: files-desktop-${{ matrix.os }}
           path: desktop
-
-  # Small pictures in the log, for whoever can read logs but not download files.
-  show:
-    needs: [build, desktop]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: files-*
-          path: new
-      - run: |
-          command -v convert || { sudo apt-get update -q && sudo apt-get install -qy imagemagick; }
-          for f in new/*/*.png; do
-            n="$(basename "$(dirname "$f")")-$(basename "$f" .png)"
-            convert "$f" -background '#26242e' -flatten -resize '1960x>' -quality 80 out.jpg
-            echo "PICTURE $n"; base64 -w 3000 out.jpg; echo "END"
-          done
+      - if: always()
+        run: .\scripts\show-pictures.ps1 desktop
+        shell: pwsh
