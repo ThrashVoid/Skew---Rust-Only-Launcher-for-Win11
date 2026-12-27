@@ -147,10 +147,13 @@ pub fn run(args: &[String]) {
             end(std::fs::write(arg(1), lines).is_ok());
         }
         "--packages" => {
+            // The window asks from threads that have COM already.
+            util::hold_com();
             let lines: String = packages().iter().map(|p| format!("{}\t{}\t{}\n", p.full, p.name, p.rarely)).collect();
             end(std::fs::write(arg(1), lines).is_ok());
         }
         "--remove" if std::env::var_os("SKEW_TEST").is_some() => {
+            util::hold_com();
             let list: Vec<_> = packages().into_iter().filter(|p| p.full == arg(1)).map(|p| (p.full, p.name)).collect();
             end(!list.is_empty() && remove(&list));
         }

@@ -141,7 +141,7 @@ Check "are refused" ((Skew "--apply nonsense") -ne 0)
 Same "after that"
 
 Say "Removing an app"
-# These machines have none of the apps, so one gets the name of Clipchamp and stands in for it.
+# Not every machine has one of the apps, so one gets the name of Clipchamp and stands in for it. The real one must stay.
 $fake = "$Out\app"; New-Item -ItemType Directory -Force $fake | Out-Null
 $i = New-Object Drawing.Bitmap 150, 150; $i.Save("$fake\logo.png"); $i.Dispose()
 Copy-Item "$env:WINDIR\System32\where.exe" "$fake\app.exe"
@@ -171,12 +171,12 @@ foreach ($i in 1..15) {
   Start-Sleep 2
   $null = Skew "--packages `"$Out\packages.txt`""
   $here = @(Get-Content "$Out\packages.txt" -ErrorAction SilentlyContinue | ForEach-Object { ($_ -split "`t")[0] })
-  if ($here -like "Clipchamp*") { break }
+  if ($here -like "Clipchamp*__kwhf7fw73kec8") { break }
 }
 Say "      after $($i * 2) s"
 Say "      in Start: $((powershell -NoProfile -Command "(Get-StartApps | Where-Object AppID -like 'Clipchamp*').AppID"))"
 Say "      offered here: $($here -join ', ')"
-$one = $here | Where-Object { $_ -like "Clipchamp.Clipchamp_*" } | Select-Object -First 1
+$one = $here | Where-Object { $_ -like "Clipchamp.Clipchamp_*__kwhf7fw73kec8" } | Select-Object -First 1
 Check "the stand-in is offered" ($null -ne $one)
 if ($one) {
   Check "without a test nothing is removed from outside" ((Skew "--remove $one") -ne 0 -and $one -in (Packages))
