@@ -20,6 +20,7 @@ skew-files.workspace = true
 skew-tasks.workspace = true
 skew-video.workspace = true
 skew-debloat.workspace = true
+skew-desktop.workspace = true
 skew-window.workspace = true
 serde_json.workspace = true
 windows.workspace = true

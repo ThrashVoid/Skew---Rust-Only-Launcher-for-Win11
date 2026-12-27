@@ -974,3 +974,4 @@ Now playing = 再生中
 Year = 年
 Battery = バッテリー
 System = システム
+Moving wallpapers, videos and widgets behind the icons = アイコンの後ろに動く壁紙、動画、ウィジェットを表示します

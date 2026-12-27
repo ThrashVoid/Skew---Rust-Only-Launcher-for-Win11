@@ -971,3 +971,4 @@ Now playing = Teraz odtwarzane
 Year = Rok
 Battery = Bateria
 System = System
+Moving wallpapers, videos and widgets behind the icons = Ruchome tapety, filmy i widżety za ikonami

@@ -972,3 +972,4 @@ Now playing = En cours de lecture
 Year = Année
 Battery = Batterie
 System = Système
+Moving wallpapers, videos and widgets behind the icons = Fonds animés, vidéos et widgets derrière les icônes

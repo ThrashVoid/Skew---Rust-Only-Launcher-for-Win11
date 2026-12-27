@@ -972,3 +972,4 @@ Now playing = Most szól
 Year = Év
 Battery = Akkumulátor
 System = Rendszer
+Moving wallpapers, videos and widgets behind the icons = Mozgó hátterek, videók és widgetek az ikonok mögött

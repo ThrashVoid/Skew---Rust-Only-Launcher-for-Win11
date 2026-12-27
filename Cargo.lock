@@ -225,6 +225,7 @@ dependencies = [
  "skew-compose",
  "skew-core",
  "skew-debloat",
+ "skew-desktop",
  "skew-files",
  "skew-motion",
  "skew-platform",

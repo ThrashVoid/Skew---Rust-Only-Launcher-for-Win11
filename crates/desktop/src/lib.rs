@@ -14,6 +14,18 @@ pub mod wall;
 
 use skew_core::store::Todo;
 
+/// What the dock hears as `SkewShellCall` when the small picture of the wallpaper is another one, or gone.
+pub const STILL: isize = 3;
+pub(crate) fn tell_dock() {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, RegisterWindowMessageW};
+    unsafe {
+        if let Ok(h) = FindWindowW(windows::core::w!("SkewShell"), None) {
+            let _ = PostMessageW(Some(h), RegisterWindowMessageW(windows::core::w!("SkewShellCall")), WPARAM(STILL as usize), LPARAM(0));
+        }
+    }
+}
+
 pub(crate) fn todos(text: &str) -> Option<Vec<Todo>> {
     if text.trim().is_empty() {
         return Some(vec![]);

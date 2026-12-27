@@ -104,7 +104,7 @@ function Changed($a, $b) {
   $n / $all
 }
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
-function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps)" } | Select-Object -First 1 }
+function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps|video|debloat|desktop|wallpaper)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
@@ -250,6 +250,18 @@ $null = $p.CloseMainWindow()
 Check "they close" ($p.WaitForExit(5000))
 if (-not $p.HasExited) { $p.Kill() }
 
+Say "Its own wallpaper"
+$p = Start-Process $Exe "--wallpaper" -PassThru
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+Check "its window opens" ([Desk]::Windows($p.Id) -gt 0)
+Say "      after $($t.ElapsedMilliseconds) ms"
+Start-Sleep 3
+Shot "9-wallpaper"
+$null = $p.CloseMainWindow()
+Check "it closes" ($p.WaitForExit(5000))
+if (-not $p.HasExited) { $p.Kill() }
+
 Say "Its own file manager"
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $Exe "--files", "`"$env:SystemRoot`"" -PassThru
@@ -375,6 +387,25 @@ Clean
 
 }
 if ($Part -in "", "basics") {
+Say "The wallpaper comes and goes with Skew"
+$behind = { @(Copies | Where-Object { $_.CommandLine -match "--desktop" }) }
+$desk = "$env:SKEW_HOME\profiles\main\desktop.toml"
+Set-Content $desk "on = true`nwallpaper = 'scene:ridges'"
+Start-Process $Exe
+Until "hidden" 20 | Out-Null
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ((& $behind).Count -eq 0 -and $t.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }
+Check "it is there" ((& $behind).Count -eq 1)
+Start-Sleep 5
+Shot "3-wallpaper"
+$m = Main
+if ($m) { Stop-Process -Id $m.ProcessId -Force }
+$t.Restart()
+while ((& $behind).Count -gt 0 -and $t.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 200 }
+Check "it ends when Skew is killed" ((& $behind).Count -eq 0)
+Remove-Item $desk
+Clean
+
 Say "Explorer restarts"
 Start-Process $Exe
 Until "hidden" 20 | Out-Null

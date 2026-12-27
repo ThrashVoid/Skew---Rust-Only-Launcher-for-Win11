@@ -972,3 +972,4 @@ Now playing = Právě hraje
 Year = Rok
 Battery = Baterie
 System = Systém
+Moving wallpapers, videos and widgets behind the icons = Živé tapety, videa a widgety za ikonami plochy

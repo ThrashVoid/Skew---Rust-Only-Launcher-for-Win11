@@ -363,8 +363,8 @@ impl Painter {
                     show(s.spec.sheets.live, false);
                     s.coming = Some((Instant::now(), None, None));
                 }
-                if s.spec.main {
-                    let _ = std::fs::remove_file(Desktop::still(&util::data_dir()));
+                if s.spec.main && std::fs::remove_file(Desktop::still(&util::data_dir())).is_ok() {
+                    crate::tell_dock();
                 }
             }
         }
@@ -506,8 +506,8 @@ impl Painter {
         let s = p.shrink((p.w as f32 * k) as u32, (p.h as f32 * k) as u32);
         let to = Desktop::still(&util::data_dir());
         let part = to.with_extension("part");
-        if save_png(&part, &s).is_ok() {
-            let _ = std::fs::rename(&part, &to);
+        if save_png(&part, &s).is_ok() && std::fs::rename(&part, &to).is_ok() {
+            crate::tell_dock();
         }
         (self.changed)(Arc::new(s));
     }

@@ -276,6 +276,8 @@ pub enum Act {
     Video,
     /// The debloat tools.
     Debloat,
+    /// The window for moving wallpapers and widgets.
+    Studio,
     /// Whether folders open in it.
     TakeFolders(bool),
     Claude(Claude),

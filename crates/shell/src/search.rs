@@ -130,7 +130,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 17] = [
+    let commands: [(&'static str, char, Act); 19] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -147,6 +147,8 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Files", g::FOLDER, Act::Files),
         ("Video editor", g::CUT, Act::Video),
         ("Debloat", g::BROOM, Act::Debloat),
+        ("Wallpaper", g::PICTURE, Act::Studio),
+        ("Widgets", g::PICTURE, Act::Studio),
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {

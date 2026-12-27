@@ -975,3 +975,4 @@ Now playing = Đang phát
 Year = Năm
 Battery = Pin
 System = Hệ thống
+Moving wallpapers, videos and widgets behind the icons = Hình nền động, video và widget phía sau biểu tượng

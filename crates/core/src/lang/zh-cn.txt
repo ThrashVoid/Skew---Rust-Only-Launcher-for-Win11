@@ -974,3 +974,4 @@ Now playing = 正在播放
 Year = 年
 Battery = 电池
 System = 系统
+Moving wallpapers, videos and widgets behind the icons = 图标后面的动态壁纸、视频和小组件

@@ -973,3 +973,4 @@ Now playing = 재생 중
 Year = 연도
 Battery = 배터리
 System = 시스템
+Moving wallpapers, videos and widgets behind the icons = 아이콘 뒤에 움직이는 배경, 동영상, 위젯을 표시합니다

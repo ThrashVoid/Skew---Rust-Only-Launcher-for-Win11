@@ -2,6 +2,7 @@
 use skew_core::agents::Agent;
 use skew_core::color::Color;
 use skew_core::date::{self, Date};
+use skew_core::desktop::{Desktop, Source};
 use skew_core::feeds::{self, Town, Weather};
 use skew_core::i18n::tr;
 use skew_core::ics::{self, Event};
@@ -545,16 +546,48 @@ fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
     })
 }
 
-/// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
-pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+/// Our own wallpaper and the widgets, if they are on. They end when we do.
+pub fn desktop() {
+    let on = || Desktop::load(&Desktop::path(&data_dir())).on;
+    if !on() {
+        return;
+    }
+    thread("desktop", move || {
+        // The bar comes first. And after a restart the one of the copy before us needs a moment to end.
+        std::thread::sleep(Duration::from_secs(1));
+        for _ in 0..2 {
+            let since = Instant::now();
+            let ended = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(["--desktop", &std::process::id().to_string()]).status());
+            // Somebody turned it off. If it went wrong it gets one more chance, not a hundred.
+            if ended.is_ok_and(|s| s.success()) && since.elapsed() > Duration::from_secs(3) {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(2));
+            if !on() {
+                return;
+            }
+        }
+    });
+}
+
+/// `screens`: the ones that need a blurred picture, as id, name, x, y, width, height.
+pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, String, i32, i32, i32, i32)>) {
     let link = link.clone();
     thread("wallpaper", move || {
-        let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
+        // Our own lies over the one of Windows. There is a small picture of it, which is enough for glass and colours.
+        let ours = Desktop::load(&Desktop::path(&data_dir()));
+        let still = Some(Desktop::still(&data_dir())).filter(|p| ours.on && p.is_file()).map(|p| p.to_string_lossy().into_owned());
+        let behind = |x: i32, y: i32, covered: bool| match &still {
+            Some(p) if covered => os::wallpaper::Picture::File(p.clone()),
+            _ => os::wallpaper::current(x, y),
+        };
+        let small = os::wallpaper::pixels(&behind(main.0, main.1, true), 320, 180);
         let accent = skew_core::color::accent(&small.rgba());
         let blurred = screens
             .into_iter()
-            .map(|(id, x, y, w, h)| {
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
+            .map(|(id, name, x, y, w, h)| {
+                let covered = ours.source(&name) != Source::Windows;
+                let mut p = os::wallpaper::pixels(&behind(x + w / 2, y + h / 2, covered), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
                 p.blur(9);
                 (id, p)
             })

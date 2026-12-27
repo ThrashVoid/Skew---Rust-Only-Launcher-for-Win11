@@ -39,6 +39,8 @@ const HELP: &str = "skew [option]
   --files       the file manager, at a folder if one is named
   --video       the video editor, with the videos that are named
   --debloat     turn off what is annoying in Windows, and take it back; with --undo all without the window
+  --wallpaper   choose moving wallpapers and widgets
+  --desktop     what shows them behind the icons; Skew starts it by itself; with --quit it ends
   --apps        what Start knows, one app a line, to a file if one is named: how it is listed, whether it has an icon
   --quit        end the running copy
   --restore     bring the Windows taskbar back, and let Explorer open folders again
@@ -53,7 +55,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--tasks" | "--files" | "--video" | "--debloat" | "--apps" | "--help" | "-h" | "/?" | "--version") {
+    if matches!(first, "--render" | "--tasks" | "--files" | "--video" | "--debloat" | "--wallpaper" | "--desktop" | "--apps" | "--help" | "-h" | "/?" | "--version") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -71,6 +73,8 @@ fn main() {
         "--files" => skew_files::run(&args[1..]),
         "--video" => skew_video::run(&args[1..]),
         "--debloat" => skew_debloat::run(&args[1..]),
+        "--wallpaper" => skew_desktop::choose(&args[1..]),
+        "--desktop" => skew_desktop::run(&args[1..]),
         "--apps" => jobs::list_apps(args.get(1).cloned()),
         "" | "--try" => run(first == "--try", None),
         "--measure" => run(true, Some(measure::Measure::new(args.get(1).map(Into::into)))),

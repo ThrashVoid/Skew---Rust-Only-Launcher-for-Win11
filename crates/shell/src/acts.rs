@@ -458,6 +458,7 @@ impl App {
             Act::Files => self.run_part("--files"),
             Act::Video => self.run_part("--video"),
             Act::Debloat => self.run_part("--debloat"),
+            Act::Studio => self.run_part("--wallpaper"),
             Act::TakeFolders(on) => {
                 if let Err(e) = skew_files::takeover::set(on) {
                     self.say(tr("That did not work"), &e);

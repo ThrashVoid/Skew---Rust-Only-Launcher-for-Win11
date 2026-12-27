@@ -975,3 +975,4 @@ Now playing = Tocando agora
 Year = Ano
 Battery = Bateria
 System = Sistema
+Moving wallpapers, videos and widgets behind the icons = Papéis de parede animados, vídeos e widgets atrás dos ícones
