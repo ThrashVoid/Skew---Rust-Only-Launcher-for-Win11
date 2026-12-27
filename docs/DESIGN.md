@@ -49,6 +49,18 @@ reason the keyboard hook starts it and not the loop.
 They share `window`. An `App` draws everything anew when something has changed and announces its lists by the number of their rows; the window
 paints only the rows near the view and leaves scrolling to the compositor. What screen readers see is built only once one has asked.
 
+## Changing Windows, and back
+
+`core/debloat.rs` has the list and the order of things: read, write a note, flush, read the note again, change, flush. Undoing goes the other way and deletes
+the note last. So an end at any line leaves either nothing changed or a note that is enough. The tests end it at every step, in both directions.
+
+- The notes are in the registry, in the hive they are about (`Software\Skew\Undo`). Removing Skew's settings does not remove them, and the ones for
+  the whole computer can only be written by an administrator, so nobody can have the copy with more rights write something else.
+- A value that is neither what Skew wrote nor what was there before belongs to somebody else. It stays.
+- Keys Skew made go away again when they are empty: for some of them being there is already the setting.
+- A change lies in one hive only. So it is done either by the window or by the copy with more rights, never half by each.
+- An id is never reused and a value never moves to another one: somebody's note may still be named like that.
+
 ## Fast by measurement
 
 `shell/measure.rs` opens every panel eight times, moves the dock and then rests, and writes down times, memory and what was slow.

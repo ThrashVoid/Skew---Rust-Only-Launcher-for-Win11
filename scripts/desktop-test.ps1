@@ -18,6 +18,7 @@ $limits = [ordered]@{
   "memory"       = 45    # MB after every panel was opened many times
 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -237,6 +238,18 @@ $null = $p.CloseMainWindow()
 Check "it closes" ($p.WaitForExit(5000))
 if (-not $p.HasExited) { $p.Kill() }
 
+Say "Its own debloat tools"
+$p = Start-Process $Exe "--debloat" -PassThru
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
+Check "they open" ([Desk]::Windows($p.Id) -gt 0)
+Say "      after $($t.ElapsedMilliseconds) ms"
+Start-Sleep 3
+Shot "9-debloat"
+$null = $p.CloseMainWindow()
+Check "they close" ($p.WaitForExit(5000))
+if (-not $p.HasExited) { $p.Kill() }
+
 Say "Its own file manager"
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $Exe "--files", "`"$env:SystemRoot`"" -PassThru
@@ -444,6 +457,33 @@ if ($can) {
   Clean
 }
 Remove-Item Env:SKEW_BATTERY
+
+Say "VoidPad"
+$app = "$env:APPDATA\VoidPad"
+$config = "$env:SKEW_HOME\profiles\main\config.toml"
+if (Test-Path $app) { Say "      skipped: the VoidPad app has settings here" }
+else {
+  mkdir $app | Out-Null
+  Set-Content "$app\settings.ini" "enabled=1`nhold_key=ralt`nsensitivity=9`ntap=next"
+  Set-Content $config "[general]`nwelcomed = true`nupdates = false"
+  Start-Process $Exe
+  Until "hidden" 20 | Out-Null
+  $has = { param($what) (Get-Content $config -Raw) -match "(?ms)^\[voidpad\].*^$what" }
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt 20 -and -not (& $has 'looked = true')) { Start-Sleep -Milliseconds 300 }
+  Check "it takes over the settings of the app" ((& $has 'listen = "on"') -and (& $has 'key = "right-alt"') -and (& $has 'sensitivity = 9') -and (& $has 'tap = "next"'))
+  Clean
+  # What was chosen in Skew afterwards stays.
+  Set-Content $config "[general]`nwelcomed = true`nupdates = false`n[voidpad]`nlooked = true`nsensitivity = 3"
+  Start-Process $Exe
+  Until "hidden" 20 | Out-Null
+  Start-Sleep 5
+  Check "      but only once" (& $has 'sensitivity = 3')
+  Check "it listens without trouble" ($null -ne (Main))
+  Clean
+  Remove-Item $app -Recurse
+  Set-Content $config "[general]`nwelcomed = true`nupdates = false"
+}
 
 }
 if ($Part -in "", "install") {

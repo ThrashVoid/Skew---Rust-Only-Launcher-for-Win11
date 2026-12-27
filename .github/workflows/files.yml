@@ -3,7 +3,7 @@ name: files
 on:
   push:
     branches: ["claude/**"]
-    paths: ["crates/files/**", "crates/window/**", "crates/platform/**", "scripts/files-test.ps1", "scripts/show-pictures.ps1", ".github/workflows/files.yml"]
+    paths: ["crates/files/**", "crates/window/**", "crates/platform/**", "scripts/files-test.ps1", "scripts/quiet.ps1", "scripts/show-pictures.ps1", ".github/workflows/files.yml"]
   workflow_dispatch:
 
 permissions:

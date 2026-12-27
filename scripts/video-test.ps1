@@ -4,6 +4,7 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Cut, [s
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
 $limits = @{ open = 1200; memory = 160; idle = 0.5 }
 $ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path; $Cut = (Resolve-Path $Cut).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -49,7 +50,15 @@ function Load($p, $seconds) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
   ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
 }
-function Keys($k, $wait = 500) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+# Windows 11 on ARM offers to install Linux in the middle of it, in a window that takes any key for a yes.
+function Ours {
+  $w = Get-Process wsl -ErrorAction SilentlyContinue
+  if ($w) { Say "      closing wsl"; $w | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+  if ($script:p -and -not $script:p.HasExited -and [Win]::Front() -ne $script:p.Id -and [Win]::Title() -notin "Search", "Start") {
+    $null = [Win]::SetForegroundWindow([Win]::Of($script:p.Id)); Start-Sleep -Milliseconds 500
+  }
+}
+function Keys($k, $wait = 500) { Ours; [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
 # How many points differ between two pictures, in a hundred, looking at every fourth one.
 function Differ($a, $b) {
   $n = 0; $all = 0

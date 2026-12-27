@@ -42,6 +42,7 @@ pub mod g {
     pub const BACK: char = '\u{E72B}';
     pub const FOLDER: char = '\u{E8B7}';
     pub const CUT: char = '\u{E8C6}';
+    pub const BROOM: char = '\u{EA99}';
     pub const FILE: char = '\u{E8A5}';
     pub const GLOBE: char = '\u{E774}';
     pub const CALC: char = '\u{E8EF}';
@@ -87,6 +88,7 @@ pub mod g {
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
+    pub const TOUCHPAD: char = '\u{EFA5}';
     pub const STORE: char = '\u{E719}';
     pub const WARN: char = '\u{E7BA}';
     pub const STOP: char = '\u{E71A}';
@@ -172,6 +174,8 @@ pub struct Out {
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
+    /// The picture of the touchpad that fingers show on.
+    pub pad: Option<Rect>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
 }

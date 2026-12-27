@@ -74,6 +74,12 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// VoidPad: what the gestures do, and which key is held.
+    Sideways,
+    Upright,
+    Tap,
+    TwoFingers,
+    HoldKey,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -88,15 +94,17 @@ pub enum Page {
     Search,
     Alerts,
     Keys,
-    /// Only where there is a battery or a touchpad.
+    /// Only where there is a battery.
     Laptop,
+    VoidPad,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] =
+        [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::VoidPad, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -136,6 +144,7 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    Sensitivity,
     /// How close the picture of the profile is.
     Zoom,
 }
@@ -265,6 +274,8 @@ pub enum Act {
     Files,
     /// The video editor.
     Video,
+    /// The debloat tools.
+    Debloat,
     /// Whether folders open in it.
     TakeFolders(bool),
     Claude(Claude),
@@ -280,6 +291,10 @@ pub enum Act {
     /// Fetch it and start its installer.
     Get(&'static str),
     ColorPicker,
+    /// Let the VoidPad app end, so that its gestures count here.
+    QuitVoidPad,
+    /// Take the settings of the app again.
+    CopyVoidPad,
     Quit,
     RestartExplorer,
 }
@@ -379,12 +394,27 @@ pub struct Shot {
     pub away: bool,
 }
 
+/// How VoidPad is doing.
+#[derive(Clone, Debug, Default)]
+pub struct PadState {
+    /// The app runs, and goes first.
+    pub theirs: bool,
+    /// The settings of the app, if it was ever used here.
+    pub app: Option<skew_core::config::VoidPad>,
+    /// The key is held.
+    pub held: bool,
+    /// What the last gesture did, for the pill, and until when it says so.
+    pub did: Option<(os::pad::Action, Instant)>,
+}
+
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
+    /// A gesture on the touchpad did this.
+    Did(os::pad::Action),
     Toast,
     Shot,
     Code,
@@ -432,6 +462,7 @@ pub struct State {
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
     pub touchpad: bool,
+    pub pad: PadState,
     /// What laptop mode does right now. Worked out from the settings and the power source, never saved.
     pub laptop: skew_core::laptop::Now,
     pub screens: Vec<os::power::Screen>,
@@ -530,6 +561,7 @@ impl State {
             net: Default::default(),
             battery: None,
             touchpad: false,
+            pad: Default::default(),
             laptop: Default::default(),
             screens: vec![],
             mode: None,
@@ -677,6 +709,8 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
+        } else if let Some((a, _)) = self.pad.did.filter(|d| d.1 > now) {
+            Pill::Did(a)
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot

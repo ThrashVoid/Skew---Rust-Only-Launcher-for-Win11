@@ -26,6 +26,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Laptop => (g::LEAF, tr("Laptop")),
+        Page::VoidPad => (g::TOUCHPAD, "VoidPad"),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
@@ -43,7 +44,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(10.0);
     ui.text(skew_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
-    for x in Page::ALL.into_iter().filter(|x| *x != Page::Laptop || portable(ui.st)) {
+    for x in Page::ALL.into_iter().filter(|x| *x != Page::Laptop || ui.st.battery.is_some()) {
         let r = nav.cut_top(40.0).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
@@ -65,6 +66,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     ui.text(page(p).1, head, 20.0, 600, c.text);
     a.cut_top(8.0);
+    if p == Page::VoidPad {
+        super::voidpad::top(ui, a.cut_top(super::voidpad::TOP));
+    }
     // Measure the page by laying it out without painting.
     let h = {
         let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true };
@@ -77,11 +81,6 @@ pub fn draw(ui: &mut Ui, p: Page) {
 pub fn body(ui: &mut Ui, p: Page) {
     let a = ui.p.area();
     rows(&mut List { ui, a, dry: false }, p);
-}
-
-/// Is there anything here that laptop mode could do something for?
-fn portable(st: &State) -> bool {
-    st.battery.is_some() || st.touchpad
 }
 
 struct List<'u, 'a, 'p> {
@@ -231,6 +230,7 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.switch(tr("Open folders with Skew"), tr("Also drives and Win+E, instead of File Explorer"), st.folders, Act::TakeFolders(!st.folders));
+            l.button(tr("Debloat"), tr("Turn off ads and clutter in Windows, and take it back at any time"), tr("Open"), Act::Debloat);
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
@@ -402,20 +402,35 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Save energy"), tr("Windows runs in its efficient mode meanwhile, and goes back afterwards"), cfg.laptop.save, |c| c.laptop.save ^= true);
                 l.toggle(tr("Lighter effects"), tr("Glass shows the blurred wallpaper; long titles and the music wave stand still"), cfg.laptop.light, |c| c.laptop.light ^= true);
             }
-            if st.touchpad {
-                l.section(tr("Touchpad"));
-                l.toggle(tr("Music gestures"), tr("Hold a key and use the touchpad, with VoidPad built in"), cfg.laptop.gestures, |c| c.laptop.gestures ^= true);
-                if cfg.laptop.gestures {
-                    l.pick(
-                        tr("Key to hold"),
-                        tr("A quick press still does what it always did"),
-                        picks!(cfg.laptop.key, laptop.key; HoldKey::CapsLock.name() => HoldKey::CapsLock, HoldKey::RightCtrl.name() => HoldKey::RightCtrl, HoldKey::RightAlt.name() => HoldKey::RightAlt),
-                    );
-                    l.pick(tr("Length of a swipe"), "", picks!(cfg.laptop.swipe, laptop.swipe; tr("Short") => Reach::Short, tr("Normal") => Reach::Normal, tr("Long") => Reach::Long));
-                    l.note(tr("Swipe left or right for the previous or next track, up or down for the volume. Tap to pause, tap with two fingers to mute."));
-                    l.note(tr("While the VoidPad app runs, it does this instead."));
-                }
+        }
+        Page::VoidPad => {
+            let v = &cfg.voidpad;
+            let on = v.on(st.touchpad);
+            l.switch(tr("Music gestures"), tr("Hold a key and use the touchpad, with VoidPad built in"), on, Act::Set(Rc::new(move |c| c.voidpad.listen = if on { Listen::Off } else { Listen::On })));
+            let w = super::voidpad::widest(l.ui);
+            l.select(tr("Key to hold"), tr("A quick press still does what it always did"), v.key.name(), w, Menu::HoldKey);
+            if let Some(q) = l.row(tr("Sensitivity"), tr("The higher, the shorter a swipe"), 230.0) {
+                let r = rect(q.right() - 220.0, q.cy() - 15.0, 180.0, 30.0);
+                let share = (v.sensitivity - VoidPad::LEAST) as f32 / (VoidPad::MOST - VoidPad::LEAST) as f32;
+                l.ui.slider(r, share, None, tr("Sensitivity"), Slide::Sensitivity);
+                let color = l.ui.c.text;
+                l.ui.right(&v.sensitivity.to_string(), rect(q.right() - 34.0, q.y, 34.0, q.h), 12.5, 400, color);
             }
+            if [v.sideways, v.upright].contains(&Swipe::Tracks) {
+                l.toggle(tr("Swap next and previous"), "", v.swap_tracks, |c| c.voidpad.swap_tracks ^= true);
+            }
+            l.toggle(tr("Hold the pointer still"), tr("While the key is held, nothing below is clicked or scrolled"), v.freeze_pointer, |c| c.voidpad.freeze_pointer ^= true);
+            l.toggle(tr("Show what a gesture did"), tr("For a moment, in the pill"), v.feedback, |c| c.voidpad.feedback ^= true);
+            // The switch and what was looked for are not worth copying.
+            if st.pad.app.as_ref().is_some_and(|a| VoidPad { listen: v.listen, looked: v.looked, ..a.clone() } != *v) {
+                l.button(tr("Settings of the VoidPad app"), tr("Use the same ones here"), tr("Take over"), Act::CopyVoidPad);
+            }
+            l.button(
+                tr("Start over"),
+                tr("Every gesture as it was in the beginning"),
+                tr("Reset"),
+                Act::Set(Rc::new(|c| c.voidpad = VoidPad { listen: c.voidpad.listen, looked: true, ..Default::default() })),
+            );
         }
         Page::Ai => {
             l.section(tr("Where the numbers come from"));
