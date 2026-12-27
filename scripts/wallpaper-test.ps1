@@ -4,8 +4,8 @@
 #   pwsh scripts/wallpaper-test.ps1 -Exe target\fast\examples\desktop.exe -Out shots
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "wallpaper-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
-# awake and asleep: MB that belong to it alone. away: % of one core while it cannot be seen. back: ms until it moves again.
-$limits = @{ asleep = 45; away = 0.3; back = 1500; end = 3000 }
+# awake and asleep: MB that belong to it alone. away: % of one core while it cannot be seen. back: ms until it moves again. again: the same with a new Explorer.
+$limits = @{ asleep = 45; away = 0.3; back = 1500; again = 6000; end = 3000 }
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -16,6 +16,17 @@ $media = (Resolve-Path "$PSScriptRoot\..\crates\desktop\examples\media").Path
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $failed = @()
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Sys {
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint n, IntPtr v, uint how);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+  // Windows Server shows no animations unless it is asked to, and then a wallpaper has to stand still.
+  public static void Animations(bool on) { SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2); }
+  public static bool Icons() { return FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero; }
+}
+"@
 function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
 function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name } }
 function Grab {
@@ -85,14 +96,21 @@ function Ask {
 function Begin($with = "") { $script:p = if ($with) { Start-Process $Exe "--desktop $with" -PassThru } else { Start-Process $Exe "--desktop" -PassThru } }
 # Something that fills the whole screen, in a process of its own.
 function Cover {
-  $code = 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.WindowState = "Maximized"; $f.BackColor = "White"; [Windows.Forms.Application]::Run($f)'
-  Start-Process powershell "-NoProfile -WindowStyle Hidden -Command `"$($code.Replace('"', "'"))`"" -PassThru
+  $code = 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.WindowState = 2; $f.BackColor = 255; $f.TopMost = $true; [Windows.Forms.Application]::Run($f)'
+  Start-Process pwsh -ArgumentList "-NoProfile", "-Command", $code -NoNewWindow -PassThru
 }
-function Pages { Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
-foreach ($i in 1..3) { Pages; Start-Sleep 2 }
-# Only the desktop itself should be in sight.
+# Only the desktop itself should be in sight. New machines ask questions, open Start and say things about their disks.
+function Clear-Desk {
+  Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process | Where-Object MainWindowTitle -eq "System Properties" | ForEach-Object { $null = $_.CloseMainWindow() }
+  Start-Sleep 1
+  [Windows.Forms.SendKeys]::SendWait("{ESC}")
+  (New-Object -ComObject Shell.Application).MinimizeAll()
+  Start-Sleep 1
+}
+[Sys]::Animations($true)
+foreach ($i in 1..3) { Clear-Desk }
 $shell = New-Object -ComObject Shell.Application
-$shell.MinimizeAll(); Start-Sleep 2
 $before = Points; Shot "0-before"
 
 Say "Behind the icons"
@@ -129,11 +147,14 @@ Check "it moves again after $ms ms, at most $($limits.back * $slow)" ($null -ne 
 Check "nothing went wrong meanwhile" ((Ask).error -eq "none")
 
 Say "When Windows shows the desktop"
+$cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20
 $shell.ToggleDesktop(); Start-Sleep 2
-$r = Ask; Say "      raised: $($r.raised), pace $($r.pace)"
+$r = Ask; Say "      raised: $($r.raised)"
+Check "it is in sight and moves" ($r.pace -eq "Go")
 Shot "9-wallpaper-shown"
 $shell.ToggleDesktop(); Start-Sleep 2
-Check "it goes on" ((Ask).pace -eq "Go")
+$r = Ask; Check "back again it stands still behind the window" ($r.pace -eq "Still" -and -not $r.raised)
+$cover.Kill(); Start-Sleep 2; Clear-Desk
 
 Say "Files"
 foreach ($f in "clip.mp4", "clip.gif") {
@@ -158,10 +179,10 @@ Settings "scene:snow"; Change; Start-Sleep 2
 Get-Process explorer | Stop-Process -Force
 Start-Sleep 3
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+$null = Until { [Sys]::Icons() } 60
 $ms = Until { $x = Ask; $x.stands -and $x.frames -gt 3 } 40
-Check "it is back behind the new one's icons after $ms ms" ($null -ne $ms)
-Pages; Start-Sleep 3; Pages; Start-Sleep 1
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+Check "it is back $ms ms after the new one has its icons, at most $($limits.again * $slow)" ($null -ne $ms -and $ms -le $limits.again * $slow)
+foreach ($i in 1..3) { Clear-Desk }
 Shot "9-wallpaper-snow"; Say (Ask).text
 
 Say "However it ends"

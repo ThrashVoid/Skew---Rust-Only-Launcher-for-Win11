@@ -4,12 +4,14 @@
 #[cfg(windows)]
 fn main() -> windows::core::Result<()> {
     use skew_desktop::{shots, studio};
+    use windows::Win32::System::Com::*;
     use windows::Win32::UI::HiDpi::*;
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (first, rest) = args.split_first().map_or(("", &args[..]), |(f, r)| (f.as_str(), r));
     match first {
         "--picture" => {
+            let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             let dark = !rest.iter().any(|a| a == "light");
             if let Some(l) = rest.iter().skip(2).find(|a| skew_core::i18n::find(a).is_some()) {
                 skew_core::i18n::set_language(l);
