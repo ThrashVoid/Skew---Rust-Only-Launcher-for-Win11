@@ -432,7 +432,7 @@ fn sheet(s: &Sheet, a: Rect, ui: &mut Ui<Act>) {
             ui.button(foot.cut_right(150.0), Some('\u{E74D}'), tr("Delete for good"), Kind::Danger, Act::Go);
         }
         Sheet::Problems(l) => {
-            title(ui, &plural(l.len() as u64, "thing did not work", "things did not work"), tr("Everything else is done. Nothing was lost."));
+            title(ui, &plural(l.len() as u64, "thing did not work", "things did not work"), tr("Nothing was lost."));
             ui.list(SHEET, a, 48.0, l.len());
             ui.button(foot.cut_right(100.0), None, tr("Close"), Kind::Main, Act::Cancel);
         }
