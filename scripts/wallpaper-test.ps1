@@ -30,6 +30,12 @@ public static class Sys {
   public static void Animations(bool on) { SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2); }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static void Close(string title) { IntPtr h = FindWindow(null, title); if (h != IntPtr.Zero) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
+  // What a new Explorer does while it is not done yet: its own wallpaper comes to lie over ours, right behind the icons.
+  public static bool Bury() {
+    IntPtr top = FindWindow("Progman", null), icons = FindWindowEx(top, IntPtr.Zero, "SHELLDLL_DefView", null), own = FindWindowEx(top, IntPtr.Zero, "WorkerW", null);
+    return icons != IntPtr.Zero && own != IntPtr.Zero && SetWindowPos(own, icons, 0, 0, 0, 0, 0x13);
+  }
   public static bool Icons() { return FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero; }
 }
 "@
@@ -211,6 +217,12 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process e
 $null = Until { [Sys]::Icons() } 60
 $ms = Until { (Ask).stands } 40
 Check "it is back $ms ms after the new one has its icons, at most $($limits.again * $slow)" ($null -ne $ms -and $ms -le $limits.again * $slow)
+if ([Sys]::Bury()) {
+  $was = (Ask).stands
+  $ms = Until { (Ask).stands } 20
+  Check "when Explorer puts its own wallpaper in front, ours is back after $ms ms" ($null -ne $ms -and $ms -le 5000)
+  Say "      it was behind it: $(-not $was)"
+}
 foreach ($i in 1..3) { Clear-Desk }
 $a = (Ask).frames; Start-Sleep 1; Check "and moves" ((Ask).frames -gt $a)
 Shot "9-wallpaper-snow"; Say (Ask).text

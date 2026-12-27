@@ -46,6 +46,10 @@ const SAMPLE: usize = 3;
 const RETRY: usize = 4;
 const TRIM: usize = 5;
 const WATCH: usize = 6;
+const SETTLE: usize = 7;
+/// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
+/// looked at every second for this many seconds, and put right at most this often.
+const SETTLING: (u32, u32) = (40, 8);
 /// Windows come and go in bursts; looking once afterwards is enough.
 const CALM: u32 = 150;
 /// Free space at the edges, and what the dock takes.
@@ -122,6 +126,8 @@ struct Host {
     sampler: stats::Sampler,
     weather_at: Option<Instant>,
     looking: bool,
+    /// How long a new desktop is still watched, and how often it may be put right.
+    settling: (u32, u32),
     /// How often in vain, and why.
     tries: u32,
     trouble: String,
@@ -193,6 +199,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
             sampler: Default::default(),
             weather_at: None,
             looking: false,
+            settling: SETTLING,
             tries: 0,
             trouble: String::new(),
         };
@@ -351,6 +358,7 @@ impl Host {
                     self.look();
                 }
                 WATCH => self.look(),
+                SETTLE => self.settle(),
                 SAMPLE => self.sample(),
                 RETRY => {
                     self.timer(RETRY, None);
@@ -386,6 +394,7 @@ impl Host {
             // A new resolution, a new screen, a new Explorer.
             Ev::Hub(..) => {
                 self.sheets.clear();
+                self.settling = SETTLING;
                 self.timer(RETRY, Some(400));
             }
         }
@@ -396,6 +405,7 @@ impl Host {
             Msg::Lost => {
                 self.sheets.clear();
                 self.tries = 0;
+                self.settling = SETTLING;
                 self.timer(RETRY, Some(500));
             }
             Msg::Small(p) => {
@@ -467,7 +477,10 @@ impl Host {
         if whole {
             let rects = self.monitors.iter().map(|m| RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h }).collect();
             match self.behind.arrange(rects) {
-                Ok(s) => (self.sheets, self.tries, self.trouble) = (s, 0, String::new()),
+                Ok(s) => {
+                    (self.sheets, self.tries, self.trouble) = (s, 0, String::new());
+                    self.timer(SETTLE, Some(1000));
+                }
                 Err(e) => {
                     // Explorer is on its way. If it takes long, there may be none at all.
                     self.sheets.clear();
@@ -494,6 +507,16 @@ impl Host {
         }
         if let Err(e) = self.place() {
             eprintln!("widgets: {e}");
+        }
+    }
+    fn settle(&mut self) {
+        let (left, mends) = &mut self.settling;
+        *left = left.saturating_sub(1);
+        if *left == 0 {
+            self.timer(SETTLE, None);
+        } else if *mends > 0 && !self.sheets.is_empty() && !self.sheets.iter().all(Sheets::stand) {
+            *mends -= 1;
+            self.arrange(false);
         }
     }
     /// Look at the screens in a moment.
