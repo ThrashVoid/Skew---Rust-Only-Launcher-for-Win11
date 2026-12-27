@@ -283,6 +283,31 @@ So two things have to stay as they are, because older versions rely on them: the
 GitHub answers “not found” for a repository that is not public. In that case Skew asks `gh`, GitHub's own command line tool, if it is installed;
 it signs in by itself, and Skew never sees a token.
 
+## Store
+
+`core/market.rs` decides, `shell/market.rs` fetches, `platform/trust.rs` asks Windows, and `crates/market` is a tool for the cloud that is not part of
+the program. There are two lists, on purpose:
+
+- `core/src/market/apps.toml` says which apps there are and whose releases they come from. It is part of the program.
+- `core/src/market/pins.json` says which file was checked, down to its SHA-256 sum. Skew comes with one and fetches a newer one from `main` when the
+  store is opened. An entry counts only if its address is a release of the repository the first list names, so whoever got hold of the second list could
+  still offer nothing but files the makers themselves have published. An app that is missing from it is not offered.
+
+The workflow `market` makes the second list every week, on throwaway computers: it takes the newest finished release that is at least a week old, compares
+size and sum with what GitHub says, reads the signature, lets Microsoft Defender look (after making sure that it finds a harmless test file), and asks whether
+GitHub vouches for the build and whether winget has the same file. Then it installs every app once, on a computer without any keys, to see that Windows
+lists it under the name we expect. The result is proposed as a pull request.
+
+On the user's computer the file goes to a folder of its own, under a name that cannot be started. It gets its real name when size and sum are right.
+Then Windows is told that it came from the internet, which makes the virus scanner look at it and keeps SmartScreen's warning, and the signature is read again,
+because a certificate can be taken back later. The installer opens as if it had been double-clicked. Skew never clicks through it, never asks for administrator rights
+on its behalf, and deletes the file afterwards. Updating is the same thing again. Removing is up to the uninstaller of the app, as for every other program.
+
+Icons and screenshots are part of the program (`shell/res/store`), so the store opens at once, works without a connection, and tells nobody what is
+looked at. They belong to the makers of the apps; [STORE-PICTURES.md](STORE-PICTURES.md) says where each one comes from.
+
+What this does not do: nobody has read the code of these apps. A maker who means harm and is patient would pass, so the store says that it cannot promise anything.
+
 ## Files
 
 In `%LOCALAPPDATA%\Skew` (or the folder in `SKEW_HOME`):
@@ -295,6 +320,7 @@ In `%LOCALAPPDATA%\Skew` (or the folder in `SKEW_HOME`):
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
+| `market` | there only while something from the store is fetched or installed |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 

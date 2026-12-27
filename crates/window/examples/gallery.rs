@@ -33,6 +33,8 @@ impl App for Gallery {
         ui.text("Gallery", top.cut_left(90.0), 15.0, 600, ui.c.text);
         ui.field(top.cut_left(280.0).inset(0.0, 9.0), "find", "Find a row", Some('\u{E721}'));
         let mut foot = a.cut_bottom(52.0).inset(16.0, 9.0);
+        ui.stage("sign", foot.cut_left(24.0).center(16.0, 16.0));
+        foot.cut_left(8.0);
         ui.button(foot.cut_right(120.0), None, "Add more", Kind::Main, Act::More);
         foot.cut_right(10.0);
         ui.button(foot.cut_right(90.0), None, "Reset", Kind::Normal, Act::Ask);
@@ -48,6 +50,19 @@ impl App for Gallery {
         ui.text(&format!("Row {i}"), rect(q.x + 46.0, q.y, 200.0, q.h), 13.0, if i == self.chosen { 600 } else { 400 }, ui.c.text);
         ui.right(&format!("{} KB", i * 37 % 911), q.inset(14.0, 0.0), 12.5, 400, ui.c.dim);
         ui.spot(q, &format!("Row {i}"), Some(9.0), Act::Row(i));
+    }
+    fn staged(&mut self, _: Id, on: Option<&Stage>) {
+        let Some(s) = on else { return };
+        // Whatever moves here is moved by Windows: nothing is painted for it.
+        let fill = || -> windows::core::Result<()> {
+            let kids = s.visual.Children()?;
+            kids.RemoveAll()?;
+            let v = s.compositor.CreateSpriteVisual()?;
+            v.SetSize(windows_numerics::Vector2 { X: s.size.0, Y: s.size.1 })?;
+            v.SetBrush(&s.compositor.CreateColorBrushWithColor(skew_compose::glass::ui_color(s.c.accent))?)?;
+            kids.InsertAtTop(&v)
+        };
+        let _ = fill();
     }
     fn sheet(&self) -> Option<(f32, f32)> {
         self.asking.then_some((380.0, 158.0))
