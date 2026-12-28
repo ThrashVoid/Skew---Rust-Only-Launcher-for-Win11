@@ -25,7 +25,7 @@ pub fn data_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("SKEW_HOME") {
         return p.into();
     }
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("skew")
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Skew")
 }
 
 #[derive(Debug, Default, PartialEq)]

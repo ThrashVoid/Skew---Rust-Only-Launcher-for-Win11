@@ -1451,10 +1451,7 @@ fn sync_name_index(on: bool, excluded: &[String], let_in: &[String], hard_drives
             return;
         }
         // a copy with its own settings folder (tests, portable) keeps its index there too
-        let dir = match std::env::var_os("SKEWFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(rf_win::portable::data_dir) {
-            Some(cfg) => cfg.join("index"),
-            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join("skewfiles").join("index"),
-        };
+        let dir = std::env::var_os("SKEWFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(local_data_dir).unwrap_or_else(std::env::temp_dir).join("index");
         rf_win::indexer::forget_made_otherwise(&dir, &choices);
         // SKEWFILES_INDEX_ROOTS="E:\;F:\" picks the roots (testing)
         let roots = match std::env::var("SKEWFILES_INDEX_ROOTS") {

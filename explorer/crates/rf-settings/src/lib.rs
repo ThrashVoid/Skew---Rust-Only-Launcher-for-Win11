@@ -4454,7 +4454,7 @@ pub fn local_data_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::data_local_dir().map(|d| d.join("skewfiles"))
+    in_skews_data()
 }
 
 /// `%APPDATA%\skewfiles`, or `SKEWFILES_CONFIG_DIR` when set (portable use, tests).
@@ -4466,7 +4466,13 @@ pub fn app_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::config_dir().map(|d| d.join("skewfiles"))
+    in_skews_data()
+}
+
+/// Everything lies in a folder of Skew's own data, so that removing Skew removes it too.
+fn in_skews_data() -> Option<std::path::PathBuf> {
+    let skew = std::env::var_os("SKEW_HOME").filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+    skew.or_else(|| Some(dirs::data_local_dir()?.join("Skew"))).map(|d| d.join("files"))
 }
 
 #[cfg(all(test, windows))]
