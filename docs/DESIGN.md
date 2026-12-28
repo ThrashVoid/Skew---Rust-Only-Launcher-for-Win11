@@ -388,8 +388,9 @@ unpacked, so none gets worse, and it is as fast as copying. It knows nothing of 
 `crates/play` shows videos with what Windows has. The pictures go from the graphics card to the compositor without passing through the program, and
 the line over the strip is moved by the compositor. The editor and the viewer share it. Whatever may have to wait for
 Windows happens on a thread of the player, so the window answers while the first video is loading. That thread and the one
-for small pictures load nothing before there is a video, and then wait for the window to come to rest (`Link::wait_for_rest`): Windows loads one library at
-a time, and a window that draws something for the first time meanwhile would have to queue behind up to two seconds of them. With `SKEW_SLOW=file` a window and its player note every step over 50 ms there, and where every thread is while the window does not answer; the tests print it. `crates/video` is the editor, a process of its own.
+for small pictures load nothing before there is a video, and then wait for the window to come to rest (`Link::wait_for_rest`), so that both don't want
+the disk at once. A window also reads the libraries it is drawn with ahead (`ahead.rs`): Windows reads them page by page where they are used first, and
+with a busy disk one such page once held a window up for three seconds in the middle of drawing. With `SKEW_SLOW=file` a window and its player note every step over 50 ms there, and where every thread is while the window does not answer; the tests print it. `crates/video` is the editor, a process of its own.
 
 ## Looking at pictures and videos
 

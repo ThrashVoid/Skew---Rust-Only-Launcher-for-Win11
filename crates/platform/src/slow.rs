@@ -51,7 +51,6 @@ pub fn watch(window: isize) {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, SMTO_NORMAL};
     let Some(mut file) = file() else { return };
-    libraries();
     crate::util::thread("watch", move || {
         let begun = Instant::now();
         let mut seen = vec![];
@@ -73,50 +72,6 @@ pub fn watch(window: isize) {
                 }
             }
             std::thread::sleep(Duration::from_millis(20));
-        }
-    });
-}
-/// Note every library that is loaded from now on, and which thread wanted it: only one can load at a time, and whoever needs
-/// one meanwhile waits.
-#[cfg(target_arch = "x86_64")]
-fn libraries() {
-    use std::ffi::c_void;
-    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-    use windows::core::{s, w, PWSTR};
-    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    static WINDOW: AtomicU32 = AtomicU32::new(0);
-    WINDOW.store(unsafe { GetCurrentThreadId() }, Relaxed);
-    /// LDR_DLL_LOADED_NOTIFICATION_DATA; the names are counted in bytes.
-    #[repr(C)]
-    struct Loaded {
-        flags: u32,
-        full: *const Name,
-        base: *const Name,
-    }
-    #[repr(C)]
-    struct Name {
-        len: u16,
-        room: u16,
-        text: PWSTR,
-    }
-    unsafe extern "system" fn told(why: u32, l: *const Loaded, _: *const c_void) {
-        let Some(mut file) = file().filter(|_| why == 1) else { return };
-        unsafe {
-            let name = &*(*l).base;
-            let name = String::from_utf16_lossy(std::slice::from_raw_parts(name.text.0, name.len as usize / 2));
-            let _ = file.write_all(
-                format!("{} 0 {} loads {name}\n", GetTickCount64(), if GetCurrentThreadId() == WINDOW.load(Relaxed) { "the window".into() } else { GetCurrentThreadId().to_string() }).as_bytes(),
-            );
-        }
-    }
-    type Register = unsafe extern "system" fn(u32, unsafe extern "system" fn(u32, *const Loaded, *const c_void), *const c_void, *mut *mut c_void) -> i32;
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| unsafe {
-        let Ok(ntdll) = GetModuleHandleW(w!("ntdll.dll")) else { return };
-        if let Some(f) = GetProcAddress(ntdll, s!("LdrRegisterDllNotification")) {
-            let mut cookie = std::ptr::null_mut();
-            std::mem::transmute::<unsafe extern "system" fn() -> isize, Register>(f)(0, told, std::ptr::null(), &mut cookie);
         }
     });
 }
@@ -151,14 +106,11 @@ mod stack {
                 if e.th32OwnerProcessID == process && e.th32ThreadID != me {
                     if let Ok(t) = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, false, e.th32ThreadID) {
                         let name = GetThreadDescription(t).ok().and_then(|n| n.to_string().ok()).unwrap_or_default();
-                        let mut b = [0u8; 8];
-                        let s = of(t);
-                        read(s.first().copied().unwrap_or_default(), &mut b);
                         let mut times = [FILETIME::default(); 4];
                         let [a, z, k, u] = &mut times;
                         let _ = GetThreadTimes(t, a, z, k, u);
                         let ms = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
-                        r.push((format!("{} {name}, used {} + {} ms, at {b:02x?},", e.th32ThreadID, ms(times[2]), ms(times[3])), s));
+                        r.push((format!("{} {name}, after {} ms of work,", e.th32ThreadID, ms(times[2]) + ms(times[3])), of(t)));
                         let _ = CloseHandle(t);
                     }
                 }

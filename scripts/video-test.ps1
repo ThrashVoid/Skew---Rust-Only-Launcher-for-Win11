@@ -105,17 +105,13 @@ $p = Start-Process $Exe -PassThru
 $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 [Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3
 Say "      the first start, without a video: the window answered at the latest after $([Asking]::Finish()) ms"
-Slow
 $p.Kill(); $p.WaitForExit()
-$perf = Start-Process typeperf -ArgumentList '"\PhysicalDisk(_Total)\Current Disk Queue Length" "\PhysicalDisk(_Total)\Avg. Disk sec/Read" "\PhysicalDisk(_Total)\Disk Bytes/sec" "\Processor(_Total)\% Processor Time" "\System\Processor Queue Length" "\Memory\Pages Input/sec" "\Memory\Available MBytes" -si 1 -sc 7' -RedirectStandardOutput "$Out\perf.txt" -PassThru -NoNewWindow; Start-Sleep 1
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 # The first video since the computer was started: Windows loads all it has for them, and the window must not wait for that.
 [Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3; $ms = [Asking]::Finish()
 Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
-if ($env:SKEW_AHEAD) { Start-Sleep 4; Get-Content "$Out\perf.txt" | ForEach-Object { Say "      $_" } }
-Slow
-if ($env:SKEW_AHEAD) { exit [int]($failed.Count -gt 0) }
+if ($ms -gt $limits.answer * $slow) { Slow }
 $p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $ms = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30

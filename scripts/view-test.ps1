@@ -220,7 +220,7 @@ Keys "{LEFT}" 1500
 Check "the film comes before it" (Shows "valley ü.mp4")
 $ms = [Asking]::Finish()
 Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
-Slow
+if ($ms -gt $limits.answer * $slow) { Slow }
 Close
 
 Say "A film"
