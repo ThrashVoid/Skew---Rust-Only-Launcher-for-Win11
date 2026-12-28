@@ -125,6 +125,7 @@ fn run(trial: bool, measure: Option<measure::Measure>) {
             _ => std::thread::sleep(Duration::from_millis(50)),
         }
     }
+    skew_platform::ahead::read();
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("SKEW_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
     let how = app::Run { trial, hands_off: measure.is_some() || var("SKEW_TEST").is_some(), screens };
