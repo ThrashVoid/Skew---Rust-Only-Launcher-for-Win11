@@ -116,7 +116,9 @@ Start-Sleep 1
 At $h 294 242 "Right"; Shot "8-files-menu"; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 # After its new name three.txt is the first file, two.txt the second.
 $b = [Hand]::Inside($h); $k = [Hand]::Dpi($h) / 96
-[Hand]::Drag([int]($b[0] + 294 * $k), [int]($b[1] + 242 * $k), [int]($b[0] + 294 * $k), [int]($b[1] + 182 * $k)); Start-Sleep 2; Shot "9-files-pulled"
+$ms = [Hand]::Pull([int]($b[0] + 294 * $k), [int]($b[1] + 242 * $k), [int]($b[0] + 294 * $k), [int]($b[1] + 182 * $k)); Start-Sleep 2; Shot "9-files-pulled"
+Say "      it hung on the pointer after $ms ms"
+Get-ChildItem @($env:LOCALAPPDATA, $env:APPDATA, $dir, $env:SKEW_HOME | Where-Object { $_ }) -Recurse -Filter skewfiles.log -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName -Unique | ForEach-Object { Get-Content $_ | Where-Object { $_ -match "drag" } | ForEach-Object { Say "      $_" } }
 Check "pulled into a folder" (Wait 6 { Test-Path "$dir\Inside\two.txt" })
 At $h 74 213
 Check "a place at the side" (Wait 5 { [Hand]::Title($h) -like "Downloads*" })

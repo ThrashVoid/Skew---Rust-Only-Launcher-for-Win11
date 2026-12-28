@@ -37,10 +37,23 @@ public static class Hand {
   public static void Point(int x, int y) { Go(x, y); }
   public static void Away() { Real(); SetCursorPos(400, 5); }
   public static void Drag(int x, int y, int tx, int ty) {
-    // As slow as a hand: Windows takes over a pull of files a moment after it begins, and half a second in all was over before.
     Go(x, y); Do(2); Thread.Sleep(150);
     for (int i = 1; i <= 24; i++) { SetCursorPos(x + (tx - x) * i / 24, y + (ty - y) * i / 24); Thread.Sleep(30); }
-    Thread.Sleep(600); Do(4);
+    Thread.Sleep(300); Do(4);
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll", EntryPoint = "IsWindowVisible")] static extern bool Seen(IntPtr h);
+  // Pulls files. A hand lets go once it sees them hang on the pointer: how many milliseconds that took, or -1 if they never did.
+  public static int Pull(int x, int y, int tx, int ty) {
+    Go(x, y); Do(2); Thread.Sleep(150);
+    var t = System.Diagnostics.Stopwatch.StartNew(); int hang = -1;
+    for (int i = 1; i <= 24; i++) { SetCursorPos(x + (tx - x) * i / 24, y + (ty - y) * i / 24); Thread.Sleep(30); }
+    while (t.ElapsedMilliseconds < 5000) {
+      var h = FindWindow("SysDragImage", null);
+      if (h != IntPtr.Zero && Seen(h)) { hang = (int)t.ElapsedMilliseconds; break; }
+      SetCursorPos(tx + (int)(t.ElapsedMilliseconds / 50 % 2), ty); Thread.Sleep(20);
+    }
+    Thread.Sleep(400); Do(4); return hang;
   }
   public static string Under(int x, int y) {
     Real(); var h = WindowFromPoint(new Spot { X = x, Y = y }); uint pid; GetWindowThreadProcessId(h, out pid);
