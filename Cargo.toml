@@ -7,7 +7,7 @@ version = "0.1.2"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
-authors = ["Skew contributors", "Smooth contributors"]
+authors = ["ThrashVoid", "Skew contributors", "Smooth contributors"]
 
 [workspace.dependencies]
 skew-shapes = { path = "crates/shapes" }

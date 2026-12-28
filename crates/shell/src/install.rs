@@ -96,9 +96,7 @@ pub fn install() -> Done {
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    for (k, v) in
-        [("DisplayName", APP), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("Publisher", env!("CARGO_PKG_AUTHORS")), ("DisplayIcon", &path), ("InstallLocation", &home().to_string_lossy())]
-    {
+    for (k, v) in [("DisplayName", APP), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("Publisher", skew_core::MAKER), ("DisplayIcon", &path), ("InstallLocation", &home().to_string_lossy())] {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
     // The setup has written its own.

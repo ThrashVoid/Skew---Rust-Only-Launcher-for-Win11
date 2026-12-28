@@ -1,6 +1,6 @@
 # Skew
 
-A desktop shell for Windows 11, written entirely in Rust. No Electron, no Chromium, no browser engine.
+A desktop shell for Windows 11 by [ThrashVoid](https://github.com/ThrashVoid), written entirely in Rust. No Electron, no Chromium, no browser engine.
 
 > **[Download Skew 0.1.2](../../releases/latest)**. It passed every test on Windows 11 build machines, but has not been tried on
 > many real computers yet. The file is not signed, so Windows may warn before it opens.
@@ -99,12 +99,12 @@ a build: every run of the [ci workflow](../../actions/workflows/ci.yml) has a `s
 
 ## Credits and licence
 
-Skew started from [Smooth](https://github.com/fursonek/smooth) 0.6.0 by the Smooth contributors, whose bar, Start, pill and rescue guard it
-builds on. Skew is a modified version: its files have been changed since 27 December 2026, and [CHANGELOG.md](CHANGELOG.md) and the commit
-history say how. It is a separate project that Smooth's makers have no part in, and its mistakes are its own.
+Skew is made by [ThrashVoid](https://github.com/ThrashVoid).
 
-Which values the debloat tools change was learned from [Win11Debloat](https://github.com/Raphire/Win11Debloat) by Raphire (MIT) and the documentation of
-Microsoft.
+It is a modified version of [Smooth](https://github.com/fursonek/smooth) 0.6.0, changed since 27 December 2026 ([CHANGELOG.md](CHANGELOG.md)). The
+values the debloat tools change were learned from [Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT). Ideas, but no code, came from
+[lite-wallpaper](https://github.com/HM-dev3/lite-wallpaper), [LosslessCut](https://losslesscut.app) and [Drapeo](https://drapeo.dev). None of them has a part in Skew.
+The notices of everything built into it are in [licenses.txt](crates/shell/res/licenses.txt).
 
 Free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used under MIT or Apache 2.0, as in Smooth.
 The letters of the blocky look are [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) by its authors, under the

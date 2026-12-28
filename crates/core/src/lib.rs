@@ -39,3 +39,5 @@ pub use skew_shapes::{color, geom, pixel, rect, Rect};
 
 /// The one place the product name lives.
 pub const APP: &str = "Skew";
+/// Who makes Skew.
+pub const MAKER: &str = "ThrashVoid";

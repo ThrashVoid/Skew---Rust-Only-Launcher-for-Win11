@@ -116,6 +116,9 @@ foreach ($page in $pages) {
   }
   Check "${page}: $($done.Count) switches $(if ($bad) { "- $($bad -join ', ')" })" (-not $bad)
 }
+Settings "About"; $licenses = Join-Path ([IO.Path]::GetTempPath()) "Skew licenses.txt"; Remove-Item $licenses -ErrorAction SilentlyContinue
+$null = Point $dock "*icenses*"
+Check "a click opens the licenses" (Wait 10 { Test-Path $licenses }); Start-Sleep 3
 Shot "last"
 Start-Process $Exe "--quit" -Wait
 if ($failed) { Say "$($failed.Count) failed: $($failed -join '; ')"; exit 1 }

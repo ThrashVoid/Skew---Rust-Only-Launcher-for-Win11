@@ -4,7 +4,7 @@
 use crate::jobs::{Link, Msg};
 use crate::{guard, win};
 use skew_core::i18n::tr;
-use skew_core::release::{self, Memory, Release, LARGEST, REPO};
+use skew_core::release::{self, Memory, Release, Version, LARGEST, REPO};
 use skew_core::store;
 use skew_platform::util::{sha256, thread};
 use skew_platform::web;
@@ -141,6 +141,13 @@ fn says(exe: &Path) -> Option<String> {
     }
     let out = p.wait_with_output().ok()?;
     end.filter(|ok| *ok).map(|_| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+/// Whether another file runs that is an older Skew. Opening a newer one means that one, not the settings of the old.
+pub fn older_runs() -> Option<u32> {
+    let pid = win::running()?;
+    let path = Some(PathBuf::from(skew_platform::util::process_path(pid)?)).filter(|p| *p != exe())?;
+    let version = Version::parse(says(&path)?.strip_prefix(skew_core::APP)?)?;
+    (version < Version::own()).then_some(pid)
 }
 /// `Some(true)`: it has ended well. `None`: it is still running after that time.
 fn wait(p: &mut Child, time: Duration) -> Option<bool> {

@@ -270,6 +270,8 @@ pub enum Act {
     ScreenDay(i64),
     Url(String),
     Reveal(String),
+    /// The notices of everything that is built into Skew.
+    Licenses,
     Copy(String),
     Town(Town),
     Set(Change),
