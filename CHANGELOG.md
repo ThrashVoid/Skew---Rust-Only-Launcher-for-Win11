@@ -25,7 +25,7 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - A window for pictures and videos, `skew.exe --view`: zoom, turn, slide show and full screen, subtitles, speed and sound tracks, and films go on where they were stopped. The file manager opens them in it, and Windows offers it under Open with.
 - VoidPad is part of Skew, with a page of its own in Settings: every gesture can be changed, and the swipe shows on the touchpad there.
 - Moving wallpapers, videos, GIFs and pictures behind the icons, and widgets on top of them, in a process of their own that stands still when nobody can see it.
-- Video wallpapers can have sound, wallpapers can take turns or follow dark mode, and there are 43 widgets for the desktop.
+- Video wallpapers can have sound, wallpapers can take turns or follow dark mode, and there are 46 widgets for the desktop.
 - A second look, under Settings, Appearance: blocks of earth and grass, with letters and icons made of squares, dark and light. Glass stays the first one.
 - Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. The home panel, the to-do list, Settings and the power menu can have some too, and have none until you choose them.
 - Start can be compact: a narrow list with the pinned apps as icons above it. The switch is in Settings, under Search.

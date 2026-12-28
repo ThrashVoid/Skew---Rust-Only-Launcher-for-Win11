@@ -7,7 +7,7 @@ use skew_core::color::{Color, Palette};
 use skew_core::config::Look;
 use skew_core::date::Date;
 use skew_core::desktop::{Desktop, Fit, Kind, Play, Source, Widget};
-use skew_core::feeds::{Sky, Weather};
+use skew_core::feeds::{Rate, Sky, Weather};
 use skew_core::i18n::tr;
 use skew_core::lyrics::Line;
 use skew_core::store::{OwnEvent, Todo};
@@ -138,6 +138,25 @@ pub fn sample() -> Facts {
         clips: ["https://www.rust-lang.org", tr("Pick up the parcel and call the plumber"), "#ff6b57"].map(String::from).into(),
         radios: (Some(true), Some(false)),
         dark: true,
+        apps: [(
+            String::new(),
+            ["explorer.exe", r"System32\notepad.exe", "regedit.exe", r"System32\mspaint.exe", r"System32\Taskmgr.exe", r"System32\calc.exe"]
+                .map(|f| {
+                    let p = skew_platform::apps::icon(&format!(r"C:\Windows\{f}"), 96);
+                    (f.to_string(), skew_platform::util::file_stem(f), p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))
+                })
+                .into(),
+        )]
+        .into(),
+        rates: [(
+            String::new(),
+            Some(
+                [("EUR", 0.8492, 0.004), ("GBP", 0.7416, -0.003), ("INR", 89.84, 0.002), ("JPY", 156.3, -0.005)]
+                    .map(|(code, now, by)| Rate { code: code.into(), days: (0..22).map(|i| i as f64 - 21.0).map(|d| now * (1.0 + by * d / 4.0 + by * (d * 0.9).sin())).collect() })
+                    .into(),
+            ),
+        )]
+        .into(),
         github: "ada".into(),
         code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1, 0, 2, 0, 1][(i * i * 7 + i * i / 9 + i / 5) as usize % 11], (i * i) as u32 % 7)).collect(),
         battery: Some(Battery { percent: 72, plugged: false, charging: false, saver: false, minutes: Some(214) }),
