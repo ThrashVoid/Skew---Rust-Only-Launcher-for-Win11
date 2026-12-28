@@ -165,11 +165,14 @@ Check "and while the mark moved on, at the latest after $ms ms, at most $($limit
 Start-Sleep 3
 function Save-Next($n, $before) {
   $f = "$work\valley ü - cut $n.mp4"
-  if ($before) { Ours; [Windows.Forms.SendKeys]::SendWait($before) }
+  Ours
+  if ($before) { [Windows.Forms.SendKeys]::SendWait($before) }
   $t = [Diagnostics.Stopwatch]::StartNew()
   [Windows.Forms.SendKeys]::SendWait("^s")
-  $null = Until { Test-Path $f } 20
-  [int]$t.ElapsedMilliseconds; Start-Sleep 1
+  $there = Until { Test-Path $f } 20
+  $ms = [int]$t.ElapsedMilliseconds
+  if ($null -eq $there) { $null = Shot "9-video-stuck"; Write-Host "      nothing came, and in front is: $([Win]::Title())" }
+  $ms; Start-Sleep 1
 }
 $ms = Save-Next 3
 Check "saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)

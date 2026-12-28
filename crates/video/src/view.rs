@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use windows::core::{h, Result, HSTRING, PCWSTR};
 use windows::Foundation::TimeSpan;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST, THREAD_PRIORITY_NORMAL};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::UI::Composition::{Compositor, ContainerVisual, SpriteVisual};
@@ -166,6 +166,8 @@ struct Work {
     /// What is being packed now, and whether it is still wanted.
     busy: Option<Mark>,
     stop: bool,
+    /// Somebody waits for it.
+    hurry: bool,
     /// What was packed last.
     last: Option<(Mark, Option<Arc<Exact>>)>,
     since: Option<Instant>,
@@ -189,16 +191,14 @@ impl Packer {
     fn wait(&self, m: Mark, stop: &dyn Fn() -> bool) -> Option<Option<Arc<Exact>>> {
         let mut w = self.work.lock().unwrap();
         while w.busy == Some(m) {
+            w.hurry = true;
             w.stop |= stop();
             w = self.bell.wait_timeout(w, Duration::from_millis(50)).unwrap().0;
         }
         w.last.as_ref().filter(|l| l.0 == m).map(|l| l.1.clone())
     }
     fn serve(&self, link: Link<Msg>) {
-        // Whatever else is going on comes first.
-        unsafe {
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
-        }
+        let rank = |p| unsafe { drop(SetThreadPriority(GetCurrentThread(), p)) };
         loop {
             let (c, s) = {
                 let mut w = self.work.lock().unwrap();
@@ -213,10 +213,18 @@ impl Packer {
                     };
                 }
                 let next = w.list.remove(0);
-                (w.busy, w.stop) = (Some(next.0.mark()), false);
+                (w.busy, w.stop, w.hurry) = (Some(next.0.mark()), false, false);
                 next
             };
-            let stop = || self.work.lock().unwrap().stop;
+            // Whatever else is going on comes first, until somebody waits for this.
+            rank(THREAD_PRIORITY_LOWEST);
+            let stop = || {
+                let w = self.work.lock().unwrap();
+                if w.hurry {
+                    rank(THREAD_PRIORITY_NORMAL);
+                }
+                w.stop
+            };
             let e = pack(&s, &c, &stop);
             let mut w = self.work.lock().unwrap();
             w.busy = None;
