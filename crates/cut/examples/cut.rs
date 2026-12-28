@@ -5,12 +5,14 @@ use std::path::Path;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let [file] = &args[..] {
+        let t = std::time::Instant::now();
         let s = Source::open(Path::new(file))?;
+        let t = t.elapsed();
         println!("{:.3} s, {} bytes, {:.2} pictures a second, {} tracks left out", s.length, s.bytes, s.pace(), s.left_out);
         for t in s.video().into_iter().chain(s.sounds()) {
             println!("{:?} {} {:?}", t.kind, t.codec, t.size);
         }
-        println!("{} places to cut", s.keys().len());
+        println!("{} places to cut, {:.1} ms to open", s.keys().len(), t.as_secs_f64() * 1000.0);
         return Ok(());
     }
     let (mut sources, mut pieces) = (vec![], vec![]);

@@ -38,7 +38,7 @@ struct Pen {
 }
 impl Pen {
     fn bit(&mut self, v: u32) {
-        if self.n % 8 == 0 {
+        if self.n.is_multiple_of(8) {
             self.b.push(0);
         }
         if let (true, Some(l)) = (v & 1 != 0, self.b.last_mut()) {
@@ -60,7 +60,7 @@ impl Pen {
         let last = r.b.iter().rposition(|b| *b != 0)?;
         let end = last * 8 + 8 - r.b[last].trailing_zeros() as usize;
         let mut at = r.at;
-        while at < end && self.n % 8 != 0 {
+        while at < end && !self.n.is_multiple_of(8) {
             self.bit((r.b[at / 8] >> (7 - at % 8)) as u32);
             at += 1;
         }
@@ -365,7 +365,7 @@ mod tests {
             w.ue(12);
             w.ue(7);
             w.ue(0);
-            (0..long).for_each(|i| w.bits(i * 77 % 256 & 0xC3, 8));
+            (0..long).for_each(|i| w.bits((i * 77 % 256) & 0xC3, 8));
             w.bit(1);
             let unit = w.done(0x65);
             let new = slice(&unit, id).unwrap();

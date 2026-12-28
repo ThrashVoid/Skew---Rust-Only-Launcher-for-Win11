@@ -19,8 +19,6 @@ pub struct Job {
     pub size: (u32, u32),
     /// Pictures in a second.
     pub pace: f64,
-    /// Bits in a second that the source has.
-    pub rate: u32,
     /// In the order they are unpacked. Units begin with 0 0 0 1, and the first packet has the settings in front.
     pub packets: Vec<Vec<u8>>,
     /// Which place each of them has when they are shown.
@@ -139,12 +137,12 @@ impl Source {
         let mut close = None;
         if let Some(r) = resume {
             let mut high = shown(r);
-            for i in r + 1..=n {
+            for (i, low) in self.lows.iter().enumerate().skip(r + 1) {
                 high = high.max(shown(i - 1));
-                if self.lows[i] > end || high >= end {
+                if *low > end || high >= end {
                     break;
                 }
-                if self.lows[i] > high {
+                if *low > high {
                     close = Some(i);
                 }
             }
@@ -200,8 +198,7 @@ impl Source {
             order.sort_unstable();
             let place = |v: i64| order.partition_point(|o| *o < v);
             let (from, to) = (place(a), place(b));
-            let bits = used.iter().map(|p| p.size as f64 * 8.0).sum::<f64>() / t.seconds(order[order.len() - 1] - order[0]).max(0.2);
-            let job = Job { size: old[0].size, pace: self.pace(), rate: bits.min(4e8) as u32, places: used.iter().map(|p| place(t.shown(p))).collect(), packets, from, to };
+            let job = Job { size: old[0].size, pace: self.pace(), places: used.iter().map(|p| place(t.shown(p))).collect(), packets, from, to };
             let Some(made) = recode(&job).filter(|m| m.len() == to - from && from < to) else { return Ok(None) };
             let mut fresh = vec![];
             for (i, b) in made.iter().enumerate() {

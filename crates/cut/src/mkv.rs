@@ -205,7 +205,7 @@ pub(crate) fn open(path: &Path, f: File, stamp: (u64, Option<std::time::SystemTi
     let length = find(&info, 0x4489).map(|b| float(b) * scale as f64 / 1e9).filter(|l| l.is_finite() && *l > 0.0 && *l < FAR as f64 / RATE as f64);
 
     let mut all = 0;
-    let (mut lead, mut sound): (Option<(Track, (u64, Option<u64>))>, Vec<_>) = (None, vec![]);
+    let (mut lead, mut sound): (Option<Told>, Vec<_>) = (None, vec![]);
     for (_, e, _) in elements(&tracks).filter(|e| e.0 == ENTRY) {
         all += 1;
         let Some((t, n)) = track(e)? else { continue };
@@ -280,7 +280,9 @@ pub(crate) fn open(path: &Path, f: File, stamp: (u64, Option<std::time::SystemTi
 }
 
 /// `None` for a track that is not taken along.
-fn track(e: &[u8]) -> Result<Option<(Track, (u64, Option<u64>))>, Fault> {
+/// A track, its number, and how many nanoseconds each of its pictures is there.
+type Told = (Track, (u64, Option<u64>));
+fn track(e: &[u8]) -> Result<Option<Told>, Fault> {
     let kind = match find(e, 0x83).map(uint) {
         Some(1) => Kind::Video,
         Some(2) => Kind::Sound,
@@ -471,7 +473,7 @@ fn laces(b: &[u8], how: u8, all: u64) -> Option<(Vec<u64>, u64)> {
     match how {
         4 => {
             let each = (all - 1) / count as u64;
-            return ((all - 1) % count as u64 == 0).then(|| (vec![each; count], 1));
+            return (all - 1).is_multiple_of(count as u64).then(|| (vec![each; count], 1));
         }
         2 => {
             for _ in 1..count {
@@ -606,15 +608,11 @@ struct Cluster {
 const HEAVY: u64 = 5 << 20;
 const LONG: i64 = 5000;
 
+/// Writes what stands in front of a packet, and then the packet: of this lane, the one with this number.
+pub(crate) type Copy<'a> = dyn FnMut(&mut dyn Write, &[u8], usize, usize) -> Result<(), Fault> + 'a;
+
 /// Writes everything but the packets themselves; `copy` brings those, by lane and place, in the order of the file.
-pub(crate) fn write(
-    first: &Source,
-    m: &Mkv,
-    describe: &[Vec<u8>],
-    lanes: &[Lane],
-    out: &mut dyn Write,
-    copy: &mut dyn FnMut(&mut dyn Write, &[u8], usize, usize) -> Result<(), Fault>,
-) -> Result<u64, Fault> {
+pub(crate) fn write(first: &Source, m: &Mkv, describe: &[Vec<u8>], lanes: &[Lane], out: &mut dyn Write, copy: &mut Copy) -> Result<u64, Fault> {
     let raw = |seconds: f64| (seconds * 1e9 / m.scale as f64).round() as i64;
     let mut blocks: Vec<(i64, Block)> = vec![];
     for (l, lane) in lanes.iter().enumerate() {
