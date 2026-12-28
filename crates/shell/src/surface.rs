@@ -1004,7 +1004,7 @@ impl Surface {
         let Some(to) = self.button(cx).filter(|_| !cx.motion.reduced) else { return Ok(false) };
         self.page.leave(cx.motion.content_out())?;
         self.glass.move_to(to, cx.motion.retreat())?;
-        self.glass.fade_out(cx.motion.popover().mul_f32(1.5))?;
+        self.glass.fade_out(cx.motion.popover() * 2)?;
         Ok(true)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
