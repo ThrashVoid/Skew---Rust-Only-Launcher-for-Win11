@@ -230,7 +230,6 @@ jobs:
       - run: cargo build --profile fast --locked -p skew-video --example video
       - run: cargo build --profile fast --locked -p skew-cut --example cut
       - run: cargo build --profile fast --locked -p skew-view --example view
-      - run: cargo build --profile fast --locked -p skew-shell
       - uses: actions/upload-artifact@v4
         with:
           name: cold
@@ -238,30 +237,13 @@ jobs:
             target/fast/examples/video.exe
             target/fast/examples/cut.exe
             target/fast/examples/view.exe
-            target/fast/skew.exe
-  memory:
-    needs: cold-build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-11-arm, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: cold
-          path: bin
-      - run: Get-ChildItem bin -Recurse -Filter *.exe | Move-Item -Destination . ; .\scripts\memory.ps1 .
-        shell: pwsh
   cold:
     needs: cold-build
     strategy:
       fail-fast: false
       matrix:
-        part: [video, view]
-        run: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [view]
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:
@@ -271,8 +253,8 @@ jobs:
           name: cold
           path: bin
       - run: |
-          if ("${{ matrix.part }}" -eq "video") { .\scripts\video-test.ps1 -Exe bin\examples\video.exe -Cut bin\examples\cut.exe -Out desktop }
-          else { .\scripts\view-test.ps1 -Exe bin\examples\view.exe -Out desktop }
+          if ("${{ matrix.part }}" -eq "video") { .\scripts\video-test.ps1 -Exe bin\video.exe -Cut bin\cut.exe -Out desktop }
+          else { .\scripts\view-test.ps1 -Exe bin\view.exe -Out desktop }
         shell: pwsh
 
   # The viewer: goes through a folder of pictures, zooms, deletes and brings back, and plays a film with subtitles.

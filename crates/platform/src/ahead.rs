@@ -30,8 +30,7 @@ pub fn read() {
             let mut b = 0u8;
             let _ = ReadProcessMemory(me, at as _, &raw mut b as _, 1, None);
         };
-        let few = std::env::var("SKEW_TOUCH").map_or(2, |v| v.parse().unwrap_or(2));
-        for l in all.iter().take(few) {
+        for l in all.iter().take(2) {
             note(|| "looking at it".into(), || (0..l.NumberOfBytes).step_by(4096).for_each(|n| touch(l.VirtualAddress as usize + n)));
         }
     });
