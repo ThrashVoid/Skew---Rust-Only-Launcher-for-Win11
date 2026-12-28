@@ -1,0 +1,57 @@
+# Skew next to the plain Windows desktop, on fresh computers: scripts/compare-test.ps1.
+name: compare
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [scripts/compare-test.ps1, .github/workflows/compare.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compare-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      matrix:
+        # Windows 11 is only there on ARM, and its own programs are made for ARM. So that neither side is translated,
+        # Skew is built for it as well.
+        target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustup target add ${{ matrix.target }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: compare-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**') }}
+      - run: cargo build --release --locked -p skew-shell --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/skew.exe
+          if-no-files-found: error
+  compare:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        part: [desktop, programs]
+        first: [windows, skew]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.os == 'windows-11-arm' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
+          path: bin
+      - run: .\scripts\compare-test.ps1 -Exe bin\skew.exe -Out compare -Part ${{ matrix.part }} -First ${{ matrix.first }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 compare
+        if: ${{ always() && matrix.first == 'windows' }}
+        shell: pwsh
