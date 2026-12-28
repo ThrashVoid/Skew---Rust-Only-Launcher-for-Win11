@@ -153,7 +153,8 @@ New-Item -ItemType Directory -Force "$dir\Inside" | Out-Null
 Say "The dock"
 Start-Process $Exe
 $null = Wait 30 { (Parts "--watch").Count -gt 0 }; Start-Sleep 6
-$dock = @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'" | Where-Object { $_.CommandLine -notmatch "--\w" })[0].ProcessId
+# With a space, because the folder may have such a name.
+$dock = Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'" | Where-Object { $_.CommandLine -notmatch " --\w" } | Select-Object -First 1 -ExpandProperty ProcessId
 Say "      on it: $(Names $dock)"
 Shot "1-dock"
 $null = Point $dock "Start"
@@ -161,7 +162,7 @@ Check "a click opens Start" (There $dock "Search apps, files and the web")
 Shot "2-start"
 $null = Point $dock "Files"
 Check "a click in Start opens the file manager" (Wait 15 { (Parts "--files").Count -eq 1 })
-$files = (Parts "--files")[0]
+$files = Parts "--files" | Select-Object -First 1
 if ($files) {
   $h = Window $files; Start-Sleep 2
   Say "      scale of the window: $([Hand]::Dpi($h) / 96)"
