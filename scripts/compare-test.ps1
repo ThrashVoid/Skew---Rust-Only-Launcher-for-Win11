@@ -105,7 +105,7 @@ public static class Pc {
 $clock = [Diagnostics.Stopwatch]::StartNew()
 function Say($t) { $t = "{0,4:n0} s  {1}" -f $clock.Elapsed.TotalSeconds, $t; Write-Host $t; Add-Content "$Out\report.txt" $t }
 # One line for whoever puts several computers together.
-function Data($h) { $t = "DATA " + ($h | ConvertTo-Json -Compress); Write-Host $t; Add-Content "$Out\data.txt" $t }
+function Row($h) { $t = "DATA " + ($h | ConvertTo-Json -Compress); Write-Host $t; Add-Content "$Out\data.txt" $t }
 function Shot($name) {
   $b = [Windows.Forms.SystemInformation]::VirtualScreen
   $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -133,12 +133,12 @@ $desktop = "explorer", "StartMenuExperienceHost", "SearchHost", "ShellExperience
 # Megabytes and processor seconds of each group, together.
 function Groups {
   $own = @{}; Get-CimInstance Win32_PerfRawData_PerfProc_Process | ForEach-Object { $own[[int]$_.IDProcess] = $_.WorkingSetPrivate / 1MB }
-  $g = @{}; foreach ($n in "windows", "skew", "dwm", "taskmgr") { $g[$n] = @{ ram = 0.0; private = 0.0; cpu = 0.0; count = 0 } }
+  $g = @{}; foreach ($n in "windows", "skew", "dwm", "taskmgr") { $g[$n] = @{ ram = 0.0; private = 0.0; cpu = 0.0 } }
   foreach ($p in Get-CimInstance Win32_Process) {
     $n = $p.Name -replace "\.exe$"
     $to = if ($n -eq "skew") { "skew" } elseif ($n -eq "dwm") { "dwm" } elseif ($n -eq "Taskmgr") { "taskmgr" } elseif ($desktop -contains $n) { "windows" } else { continue }
     $g[$to].ram += $own[[int]$p.ProcessId]; $g[$to].private += $p.PrivatePageCount / 1MB
-    $g[$to].cpu += ($p.KernelModeTime + $p.UserModeTime) / 1e7; $g[$to].count++
+    $g[$to].cpu += ($p.KernelModeTime + $p.UserModeTime) / 1e7
   }
   $g
 }
@@ -180,7 +180,7 @@ function Look($state, $round, $when) {
   $m = [Pc]::Memory(); $g = Groups; $r = Rest 15
   $d = [ordered]@{ os = $kind; first = $First; what = "desktop"; state = $state; round = $round; when = $when; commit = [int]$m[0]; free = [int]$m[1] }
   foreach ($k in "windows", "skew", "dwm") { $d["${k}_ram"] = [Math]::Round($g[$k].ram, 1); $d["${k}_private"] = [Math]::Round($g[$k].private, 1); $d["${k}_cpu"] = $r[$k] }
-  Data $d
+  Row $d
 }
 $order = if ($First -eq "skew") { "skew", "windows" } else { "windows", "skew" }
 
@@ -197,7 +197,7 @@ if ($Part -eq "desktop") {
           Calm
           [Pc]::Film(); [Pc]::Press($places[$p][0], $places[$p][1]); Start-Sleep -Milliseconds 1700; $c = [Pc]::Cut()
           if ($round -eq 1 -and $i -eq 2) { Shot "$state-$p" }
-          Data ([ordered]@{ os = $kind; first = $First; what = $p; state = $state; round = $round; i = $i; begun = [int]$c[0]; done = [int]$c[1]; share = [Math]::Round($c[2], 3); step = [Math]::Round($c[3], 1) })
+          Row ([ordered]@{ os = $kind; first = $First; what = $p; state = $state; round = $round; i = $i; begun = [int]$c[0]; done = [int]$c[1]; share = [Math]::Round($c[2], 3); step = [Math]::Round($c[3], 1) })
           [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep -Milliseconds 900
           # Windows' search needs a second one when it kept something typed.
           Calm
@@ -229,7 +229,7 @@ if ($Part -eq "programs") {
     Calm; [Pc]::Film(); [Pc]::Now(); $null = & $programs[$p][$state]; Start-Sleep -Milliseconds $wait; [Pc]::Cut()
   }
   function Put($what, $p, $state, $round, $i, $c) {
-    Data ([ordered]@{ os = $kind; first = $First; what = $what; of = $p; state = $state; round = $round; i = $i; begun = [int]$c[0]; done = [int]$c[1]; share = [Math]::Round($c[2], 3); step = [Math]::Round($c[3], 1) })
+    Row ([ordered]@{ os = $kind; first = $First; what = $what; of = $p; state = $state; round = $round; i = $i; begun = [int]$c[0]; done = [int]$c[1]; share = [Math]::Round($c[2], 3); step = [Math]::Round($c[3], 1) })
   }
   # Both on the plain desktop, so that only the program itself differs.
   foreach ($round in 1..$Rounds) {
@@ -252,7 +252,7 @@ if ($Part -eq "programs") {
         }
         Shut $p $state
         if ($whose -eq "windows") { Start-Sleep 3; $h = Groups; $d["ram_closed"] = [Math]::Round($h[$whose].ram, 1); $d["private_closed"] = [Math]::Round($h[$whose].private, 1) }
-        Data $d
+        Row $d
       }
     }
   }
