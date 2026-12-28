@@ -568,7 +568,8 @@ Set-Content "$env:SKEW_HOME\folders.on" ""
 Start-Process "$away\skew.exe"
 $null = Until "hidden" 20
 Check "a copy elsewhere opens folders" ((Verbs $true 10) -and (InSkew))
-Rename-Item "$away\skew.exe" "gone.exe"
+# Windows on ARM may still be translating the new file, and then holds it for a moment.
+foreach ($i in 1..20) { try { Rename-Item "$away\skew.exe" "gone.exe" -ErrorAction Stop; break } catch { if ($i -eq 20) { throw }; Start-Sleep -Milliseconds 500 } }
 Check "its file is moved away while it runs, and folders open in Explorer" ((Verbs $false 15) -and -not (InSkew))
 Rename-Item "$away\gone.exe" "skew.exe"
 Check "      it is back, and so is Skew" ((Verbs $true 15) -and (InSkew))
