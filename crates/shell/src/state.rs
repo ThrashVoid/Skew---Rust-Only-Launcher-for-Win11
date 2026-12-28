@@ -515,6 +515,8 @@ pub struct State {
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    /// Windows keeps a list of them.
+    pub recent_kept: bool,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -630,6 +632,7 @@ impl State {
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],
+            recent_kept: true,
             timer: None,
             tab: Tab::Stash,
             day: Date::of(now),

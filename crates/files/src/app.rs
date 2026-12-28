@@ -9,7 +9,7 @@ use crate::{names, view};
 use skew_core::config::Config;
 use skew_core::i18n::tr;
 use skew_core::{media, profile, Rect};
-use skew_platform::{clipboard, disk, util};
+use skew_platform::{apps, clipboard, disk, util};
 use skew_window::{App, Button, Cx, Drag, Id, Item, Key, Link, Mods, Phase, Ui};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -302,8 +302,11 @@ impl Files {
         // One window shows all of the pictures and videos, however many there are.
         let (media, all): (Vec<Entry>, Vec<Entry>) = all.into_iter().partition(|e| !e.folder && media::kind(&e.name).is_some());
         if !media.is_empty() {
-            let media = media.iter().map(|e| self.path(e)).collect();
-            disk::shell_thread("open", move || view_media(media));
+            let media: Vec<PathBuf> = media.iter().map(|e| self.path(e)).collect();
+            disk::shell_thread("open", move || {
+                media.iter().take(20).for_each(|p| apps::opened(&p.to_string_lossy()));
+                view_media(media);
+            });
         }
         // Whoever presses Enter with everything selected did not mean that.
         for e in all.iter().take(20) {
@@ -312,7 +315,11 @@ impl Files {
                 new_window(&p);
             } else {
                 // Windows may take its time to find out what opens it.
-                disk::shell_thread("open", move || _ = util::open(&p));
+                disk::shell_thread("open", move || {
+                    if util::open(&p) {
+                        apps::opened(&p);
+                    }
+                });
             }
         }
     }

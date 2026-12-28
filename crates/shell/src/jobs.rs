@@ -56,7 +56,8 @@ pub enum Msg {
     /// What is pinned to the Windows taskbar.
     Pins(Vec<skew_core::tasks::Shortcut>),
     Name(String, String),
-    Recent(Vec<(String, String)>),
+    /// The files, and whether Windows notes them at all.
+    Recent(Vec<(String, String)>, bool),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
     Words(crate::state::Song, Vec<lyrics::Line>),
@@ -327,7 +328,7 @@ pub fn describe(link: &Link, exe: String) {
 }
 pub fn recent(link: &Link) {
     let link = link.clone();
-    thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
+    thread("recent", move || link.send(Msg::Recent(os::apps::recent(6), os::apps::keeps_recent())));
 }
 pub fn wallpapers(link: &Link) {
     let link = link.clone();

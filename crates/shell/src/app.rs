@@ -1236,8 +1236,8 @@ impl App {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
             }
-            Msg::Recent(v) => {
-                st.recent = v;
+            Msg::Recent(v, kept) => {
+                (st.recent, st.recent_kept) = (v, kept);
                 self.dirty |= topic::SEARCH;
             }
             Msg::Files(q, v) => {
@@ -2073,6 +2073,7 @@ impl App {
                     jobs::recent(&self.link);
                 }
             }
+            What::Settings(Page::Search) => jobs::recent(&self.link),
             What::Clips => self.open_clips(),
             What::Market => self.open_market(),
             What::Lyrics => self.look_again(),

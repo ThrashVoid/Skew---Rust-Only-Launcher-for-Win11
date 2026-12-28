@@ -238,13 +238,14 @@ jobs:
         if: always()
         shell: pwsh
 
-  # The top of every window with coloured title bars turned on in Windows, at three sizes.
-  top:
+  # The top of every window with coloured title bars turned on in Windows, at three sizes; and every switch in the settings.
+  looks:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
+        test: [top, switches]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -253,7 +254,7 @@ jobs:
         with:
           name: skew-x64
           path: bin
-      - run: .\scripts\top-test.ps1 -Exe bin\skew.exe -Out desktop
+      - run: .\scripts\${{ matrix.test }}-test.ps1 -Exe bin\skew.exe -Out desktop
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()

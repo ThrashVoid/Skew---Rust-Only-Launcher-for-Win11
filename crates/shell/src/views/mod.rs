@@ -116,6 +116,7 @@ pub fn topics(w: &What) -> u32 {
                 | UPDATE
                 | match w {
                     What::Settings(Page::Laptop) => POWER,
+                    What::Settings(Page::Search) => SEARCH,
                     What::Settings(Page::VoidPad) => PAD,
                     _ => 0,
                 }

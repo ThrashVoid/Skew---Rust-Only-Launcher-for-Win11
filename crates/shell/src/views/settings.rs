@@ -347,6 +347,9 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Start"));
             l.toggle(tr("Compact Start"), tr("A narrow list, with the pinned apps as icons above it"), cfg.search.compact, |c| c.search.compact ^= true);
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
+            if cfg.search.recent && !st.recent_kept {
+                l.button(tr("Windows keeps no list of recent files"), "", tr("Open settings"), Act::Url("ms-settings:personalization-start".into()));
+            }
             l.toggle(tr("Apps below the pins"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.toggle(tr("Show all apps"), tr("Also uninstallers, help files, tools of Windows and what you have hidden"), cfg.search.everything, |c| c.search.everything ^= true);
             l.section(tr("Good to know"));

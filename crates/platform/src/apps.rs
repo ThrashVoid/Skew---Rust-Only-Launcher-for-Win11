@@ -462,6 +462,14 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
     }
 }
 
+/// Whether Windows notes at all which files are opened: Settings, Personalization, Start.
+pub fn keeps_recent() -> bool {
+    crate::util::reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs") != Some(0)
+}
+/// Tell Windows that a file was opened, as Explorer does. Windows forgets it at once if it is not to keep such a list.
+pub fn opened(path: &str) {
+    unsafe { SHAddToRecentDocs(SHARD_PATHW.0 as u32, Some(HSTRING::from(path).as_ptr() as _)) }
+}
 /// Recently used documents, newest first: name and full path.
 pub fn recent(max: usize) -> Vec<(String, String)> {
     let Some(dir) = std::env::var_os("APPDATA") else { return vec![] };
@@ -475,7 +483,8 @@ pub fn recent(max: usize) -> Vec<(String, String)> {
         .collect();
     v.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut out: Vec<(String, String)> = vec![];
-    for (_, p) in v.into_iter().take(max * 4) {
+    // Folders are in the same list, and whoever walks through many of them has files only far below.
+    for (_, p) in v.into_iter().take(150) {
         if let Some(t) = link_target(&p.to_string_lossy()) {
             let path = Path::new(&t);
             // Do not wake a sleeping network share just to list it.

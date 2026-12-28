@@ -5,6 +5,7 @@ use skew_core::config::Edge;
 use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
 use skew_platform::apps::App;
+use std::collections::HashSet;
 
 const PAD: f32 = 18.0;
 const COLS: usize = 5;
@@ -45,26 +46,29 @@ pub fn pinned(st: &State) -> Vec<String> {
     let pins = st.cfg.bar.start_pins.as_deref().unwrap_or(st.pins());
     pins.iter().filter(|p| st.startable(p) && !st.cfg.search.hidden.contains(p)).cloned().collect()
 }
-/// What is listed below the pins, each with its title: the apps, the games, and, if they are wanted, the rest.
+/// What is listed below the pins, each with its title: the apps and the games. Hidden apps and extras stand among them
+/// if they are wanted, because at the end of a long list nobody would find them.
 fn listed(st: &State) -> Vec<(&'static str, Vec<&App>)> {
     let s = &st.cfg.search;
-    if !s.all_apps {
+    // Whoever asks for all apps wants to see them, also without the usual list.
+    if !s.all_apps && !s.everything {
         return vec![];
     }
-    let (mut apps, mut games, mut rest) = (vec![], vec![], vec![]);
+    let (mut apps, mut games) = (vec![], vec![]);
+    let names: HashSet<&str> = st.apps.iter().filter(|a| !a.extra).map(|a| a.name.as_str()).collect();
     for a in &st.apps {
-        if a.extra || s.hidden.contains(&a.id) {
-            rest.push(a);
-        } else if a.id.starts_with("steam:") {
+        // The same name twice says nothing, as in the search.
+        let more = s.hidden.contains(&a.id) || a.extra && !names.contains(a.name.as_str());
+        if (a.extra || more) && !(s.everything && more) {
+            continue;
+        }
+        if a.id.starts_with("steam:") {
             games.push(a);
         } else {
             apps.push(a);
         }
     }
-    if !s.everything {
-        rest.clear();
-    }
-    [(tr("All apps"), apps), (tr("Games"), games), (tr("Hidden and extras"), rest)].into_iter().filter(|s| !s.1.is_empty()).collect()
+    [(tr("All apps"), apps), (tr("Games"), games)].into_iter().filter(|s| !s.1.is_empty()).collect()
 }
 /// What Skew itself brings along, in rows of its own: nobody should have to know what to search for.
 /// Settings and the store have their places at the bottom already.
@@ -261,7 +265,9 @@ pub fn body(ui: &mut Ui) {
     }
     // The list takes a moment after the start.
     for (title, apps) in listed(st) {
-        ui.text(title, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        let head = a.cut_top(34.0).inset(6.0, 0.0);
+        ui.text(title, head, 13.0, 600, c.dim);
+        ui.right(&apps.len().to_string(), head, 12.0, 400, c.faint);
         for row in apps.chunks(cols) {
             for (one, r) in row.iter().zip(a.cut_top(high).columns(cols, 0.0)) {
                 app(ui, r, &one.id, compact);
@@ -350,5 +356,27 @@ fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
         ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
         ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_apps_are_all_apps() {
+        let mut st = State::new(Default::default(), skew_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let app = |id: &str, name: &str, extra| App { id: id.into(), name: name.into(), extra, ..Default::default() };
+        st.apps = vec![app("a", "Alpha", false), app("b", "Alpha", true), app("c", "Beta Help", true), app("d", "Gamma", false), app("steam:1", "Quest", false)];
+        st.cfg.search.hidden = vec!["d".into()];
+        let ids = |st: &State| listed(st).iter().flat_map(|s| s.1.iter().map(|a| a.id.clone())).collect::<Vec<_>>();
+        assert_eq!(ids(&st), ["a", "steam:1"]);
+        st.cfg.search.everything = true;
+        assert_eq!(ids(&st), ["a", "c", "d", "steam:1"]);
+        // Also when the list is off otherwise, or the switch would seem to do nothing.
+        st.cfg.search.all_apps = false;
+        assert_eq!(ids(&st), ["a", "c", "d", "steam:1"]);
+        st.cfg.search.everything = false;
+        assert!(ids(&st).is_empty());
     }
 }

@@ -7,7 +7,7 @@ on:
         description: A release, such as v0.1.0
         required: true
       test:
-        description: What is tried, mouse or top
+        description: What is tried, mouse, top or switches, or tour for pictures of everything
         default: mouse
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        scale: ${{ fromJSON(inputs.test == 'top' && '[100]' || '[100, 150]') }}
+        scale: ${{ fromJSON(inputs.test == 'mouse' && '[100, 150]' || '[100]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -31,11 +31,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         shell: pwsh
-      - if: inputs.test != 'top'
+      - if: inputs.test == 'mouse'
         run: .\scripts\mouse-test.ps1 -Exe bin\skew.exe -Out desktop -Scale ${{ matrix.scale }}
         shell: pwsh
-      - if: inputs.test == 'top'
-        run: .\scripts\top-test.ps1 -Exe bin\skew.exe -Out desktop
+      - if: inputs.test != 'mouse'
+        run: .\scripts\${{ inputs.test == 'tour' && 'tour' || format('{0}-test', inputs.test) }}.ps1 -Exe bin\skew.exe -Out desktop
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()

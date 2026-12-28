@@ -33,6 +33,7 @@ public static class Hand {
   public static void Click(int x, int y) { Go(x, y); Do(2); Do(4); }
   public static void Right(int x, int y) { Go(x, y); Do(8); Do(16); }
   public static void Twice(int x, int y) { Go(x, y); Do(2); Do(4); Do(2); Do(4); }
+  public static void Wheel(int x, int y, int notches) { Go(x, y); mouse_event(0x800, 0, 0, notches * 120, UIntPtr.Zero); }
   public static void Point(int x, int y) { Go(x, y); }
   public static void Away() { Real(); SetCursorPos(400, 5); }
   public static void Drag(int x, int y, int tx, int ty) {
