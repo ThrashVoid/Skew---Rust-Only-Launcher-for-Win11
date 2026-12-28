@@ -1,7 +1,7 @@
 # What Windows is like once Explorer has ended and Skew is alone: how much memory that saves, and what no longer works.
 # It closes the desktop of Windows, so it is meant for a build machine.
 #   pwsh scripts/alone-probe.ps1 -Exe target\release\skew.exe -Out alone
-param([Parameter(Mandatory)][string]$Exe, [string]$Out = "alone", [int]$Rounds = 2)
+param([Parameter(Mandatory)][string]$Exe, [string]$Out = "alone", [int]$Rounds = 1)
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
@@ -92,36 +92,57 @@ foreach ($i in 1..4) {
 }
 if (-not (Bar)) { Say "no taskbar here"; exit 3 }
 
-foreach ($round in 1..$Rounds) {
-  Calm; Start-Sleep 20; Calm; Say "windows"; Look "windows" $round
-  Start-Process $Exe; $null = Until { -not (Bar) } 20; Start-Sleep 20; Calm; Say "skew"; Look "skew" $round
-  Enter-Alone; Start-Sleep 15; Say "alone"; Look "alone" $round; Shot "alone-$round"; Windows "leaving"
-  $rest = "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost", "ShellHost", "Widgets", "WidgetService", "WidgetBoard", "TextInputHost", "CrossDeviceResume", "SearchApp"
-  Get-Process $rest -ErrorAction SilentlyContinue | ForEach-Object { Say "ending $($_.ProcessName)"; Stop-Process $_ -Force -ErrorAction SilentlyContinue }
-  Start-Sleep 20; Say "alone, and the rest ended"; Look "bare" $round
-  if ($round -eq $Rounds) {
-    $tries = [ordered]@{
-      settings = { Start-Process "ms-settings:display" }; calculator = { Start-Process "calculator:" }; notepad = { Start-Process notepad }
-      run = { Start-Process rundll32 "shell32.dll,#61" }; snip = { [Pc]::Press(0x5B, 0x10, 0x53) }; emoji = { [Pc]::Press(0x5B, 0xBE) }
-      openfile = { Start-Process pwsh '-sta -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; (New-Object Windows.Forms.OpenFileDialog).ShowDialog()"' -WindowStyle Hidden }
-      toast = { powershell -NoProfile -Command '[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]; $x=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1); $x.GetElementsByTagName("text")[0].AppendChild($x.CreateTextNode("Hello from a test"))>$null; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe").Show([Windows.UI.Notifications.ToastNotification]::new($x))' }
-      start = { [Pc]::Press(0x5B) }; alttab = { [Pc]::Press(0x12, 0x09) }
-      folder = { Start-Process explorer.exe "C:\Windows" }
-    }
-    foreach ($n in $tries.Keys) {
-      try { & $tries[$n] } catch { Say "$n failed: $_" }
-      Start-Sleep 6; Shot "try-$n"; Windows $n
-      Say "explorers $((Explorers).Count), taskbar $(Bar)"
-      if ($n -ne "start") { [Windows.Forms.SendKeys]::SendWait("{ESC}") }
-      Get-Process SystemSettings, CalculatorApp, Calculator, notepad, SnippingTool, ScreenClippingHost, rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-      Start-Sleep 1
-    }
-    Say "after everything"; Look "tried" $round
+
+# Windows' own programs that need more than a window: what became of each, by its window.
+function Try-Apps($state) {
+  $tries = [ordered]@{
+    settings = "ms-settings:display"; calculator = "calculator:"; photos = "ms-photos:"; store = "ms-windows-store:"; clock = "ms-clock:"; snip = "ms-screenclip:"
   }
-  $t = [Diagnostics.Stopwatch]::StartNew()
-  Explorers | Stop-Process -Force; Start-Sleep 1; if (-not (Explorers)) { Start-Process explorer.exe }
-  $null = Until { (Explorers).Count -and (Get-Process StartMenuExperienceHost -ErrorAction SilentlyContinue) } 30
-  Say "explorer is back after $($t.ElapsedMilliseconds) ms"; Start-Sleep 5
-  $null = (Start-Process $Exe "--quit" -PassThru).WaitForExit(20000)
-  Say "taskbar back: $(Until { Bar } 30)"; Shot "back-$round"
+  foreach ($n in $tries.Keys) {
+    $t = [Diagnostics.Stopwatch]::StartNew(); $how = "started"
+    $j = Start-Process cmd "/c start $($tries[$n])" -WindowStyle Hidden -PassThru; if (-not $j.WaitForExit(20000)) { $how = "no answer"; $j.Kill() }
+    Start-Sleep 7; Shot "$state-$n"; Say "$state $n $how after $($t.ElapsedMilliseconds) ms"
+    [Pc]::List() | Where-Object { $_ -notmatch "SkewShell|hosted-compute-agent|SystemProperties|PseudoConsole" } | ForEach-Object { $p = $_ -split "\|", 2; Write-Host "      $((Get-Process -Id $p[0] -ErrorAction SilentlyContinue).ProcessName) | $($p[1])" }
+    [Windows.Forms.SendKeys]::SendWait("{ESC}")
+    Get-Process SystemSettings, CalculatorApp, Calculator, Photos, WinStore.App, Time, SnippingTool, ScreenClippingHost, cmd -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep 1
+  }
+  [Pc]::Press(0x5B, 0xBE); Start-Sleep 5; Shot "$state-emoji"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
 }
+function End-These($names) {
+  Get-Process $names -ErrorAction SilentlyContinue | ForEach-Object { Say "ending $($_.ProcessName)"; Stop-Process $_ -Force -ErrorAction SilentlyContinue }
+}
+function Skew-Up { Start-Process $Exe; Start-Sleep 12 }
+function Skew-Down { $null = (Start-Process $Exe "--quit" -PassThru).WaitForExit(20000) }
+$widgets = "Widgets", "WidgetService", "WidgetBoard"
+$start = "StartMenuExperienceHost", "SearchHost"
+# Would a program that starts with Windows be started a second time?
+Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" SkewProbe "cmd /c echo run>>$Out\run.txt"
+
+# Widgets count for nobody: they can be turned off in the settings of Windows as well.
+Calm; Start-Sleep 20; Calm; End-These $widgets; Start-Sleep 15
+Look "windows" 1
+Skew-Up; Start-Sleep 20; Look "skew" 1
+Say "A. Explorer stays, its Start and search are ended"
+End-These $start; Start-Sleep 40; Look "lean" 1
+Try-Apps "lean"
+Say "B. Explorer left, ShellAppRuntime beside a Skew that was there before"
+Enter-Alone; End-These ($start + $widgets)
+$sar = "$env:SystemRoot\System32\ShellAppRuntime.exe"; Say "ShellAppRuntime is there: $(Test-Path $sar)"
+Start-Sleep 10; Look "bare" 1
+if (Test-Path $sar) {
+  $p = Start-Process $sar -PassThru; Say "shell window within 10 s: $(Until { [Pc]::GetShellWindow() -ne [IntPtr]::Zero } 10)"
+  Start-Sleep 20; Say "still runs: $(-not $p.HasExited)"; Look "runtime" 1; Windows "runtime"
+  Try-Apps "after"
+  Say "C. the same, with a Skew started after it"
+  Skew-Down; Start-Sleep 3; Say "explorers after quit: $((Explorers).Count)"; Skew-Up; Try-Apps "before"
+  Say "D. without its Start and search"
+  End-These $start; Start-Sleep 30; Look "runtime, no start" 1; Try-Apps "nostart"
+  Start-Process explorer.exe "C:\Windows"; Start-Sleep 8; Shot "folder"; Windows "folder"; Say "explorers $((Explorers).Count), taskbar $(Bar)"
+  Say "programs that start with Windows were started again: $(Test-Path "$Out\run.txt")"
+}
+Say "E. back"
+Get-Process ShellAppRuntime -ErrorAction SilentlyContinue | Stop-Process -Force; Explorers | Stop-Process -Force; Start-Sleep 2
+if (-not (Explorers)) { Start-Process explorer.exe }; Start-Sleep 10
+Skew-Down; Say "taskbar back: $(Until { Bar } 30)"; Try-Apps "back"
+Say "programs that start with Windows were started again: $(Test-Path "$Out\run.txt")"
