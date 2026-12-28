@@ -509,7 +509,9 @@ pub fn start(post: Post<Key>) {
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
         // What was pressed before is not our business.
-        (8..255).for_each(|k| drop(GetAsyncKeyState(k)));
+        for k in 8..255 {
+            GetAsyncKeyState(k);
+        }
         let (mut m, mut calls) = (MSG::default(), CALLS.load(Relaxed));
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             if m.message == WM_APP {
