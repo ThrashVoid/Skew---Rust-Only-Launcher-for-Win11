@@ -382,7 +382,8 @@ impl Tasks {
             }
             let on = m.by == by;
             let col = if on { c.accent } else { c.dim };
-            let mut a = cell.inset(6.0, 6.0);
+            // The first one begins where everything else in the window does.
+            let mut a = cell.inset(0.0, 6.0);
             let mut head = a.cut_top(18.0);
             ui.p.icon(glyph, head.cut_left(16.0), 13.0, col);
             head.cut_left(7.0);

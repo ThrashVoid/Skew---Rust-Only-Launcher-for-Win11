@@ -338,6 +338,14 @@ impl<'a> Painter<'a> {
         let ((x, y), (right, bottom)) = (self.snap(a.x, a.y), self.snap(a.right(), a.bottom()));
         rect(x, y, right - x, bottom - y)
     }
+    /// The nearest place of `a` where its edges lie between points of the screen. At 125 or 150 percent they would often lie
+    /// in the middle of one, and look soft. Something thin keeps its thickness, and something square stays square.
+    pub fn crisp(&self, a: Rect) -> Rect {
+        let ((x, y), (right, bottom)) = (self.snap(a.x, a.y), self.snap(a.right(), a.bottom()));
+        let square = (a.w - a.h).abs() < 0.01;
+        let size = |long: f32, edges: f32| if square || long * self.scale < 3.0 { (long * self.scale).round().max(1.0) / self.scale } else { edges };
+        rect(x, y, size(a.w, right - x), size(a.h, bottom - y))
+    }
     /// A box with round corners, or without its corners.
     fn boxed(&self, a: Rect, radius: f32, b: &ID2D1Brush) {
         if self.blocky.is_some() {
@@ -345,6 +353,7 @@ impl<'a> Painter<'a> {
             let (strips, n) = if radius >= 2.0 { notched(a, self.cell()) } else { ([a; 3], 1) };
             strips[..n].iter().for_each(|s| unsafe { self.dc.FillRectangle(&r(*s), b) });
         } else {
+            let a = self.crisp(a);
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: radius, radiusY: radius }, b) }
         }
     }
@@ -430,7 +439,8 @@ impl<'a> Painter<'a> {
             }
             return;
         }
-        let a = a.inset(width / 2.0, width / 2.0);
+        let width = (width * self.scale).round().max(1.0) / self.scale;
+        let a = self.crisp(a).inset(width / 2.0, width / 2.0);
         let q = (radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
@@ -741,7 +751,7 @@ impl<'a> Painter<'a> {
         }
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).min(a.h / b.h as f32);
-        let to = r(a.center(b.w as f32 * k, b.h as f32 * k));
+        let to = r(self.crisp(a.center(b.w as f32 * k, b.h as f32 * k)));
         unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
     }
     /// Draw inside `r` as if it were a painter of its own.

@@ -429,8 +429,10 @@ fn look(dark: Option<bool>) -> Look {
     Look { c, motion, glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass, size: cfg.general.size.factor(), font: cfg.look.font }
 }
 
+/// In points of the screen, whole ones, as the painter draws it.
 fn px(r: Rect, k: f32) -> Rect {
-    r.scale(k)
+    let (x, y) = ((r.x * k).round(), (r.y * k).round());
+    rect(x, y, (r.right() * k).round() - x, (r.bottom() * k).round() - y)
 }
 
 impl<A: App> Host<A> {

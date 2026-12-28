@@ -203,7 +203,8 @@ impl Studio {
         ui.right(value, row.cut_right(52.0), 12.0, 500, ui.c.dim);
         ui.text(name, row, 12.5, 500, ui.c.text);
         let whole = a.cut_top(22.0);
-        let rail = rect(whole.x + 8.0, whole.y, whole.w - 16.0, whole.h);
+        // Its ends lie under those of the name and the number.
+        let rail = rect(whole.x + 3.0, whole.y, whole.w - 6.0, whole.h);
         self.rails.borrow_mut().insert(r, rail);
         let (v, bar) = (self.amount(r).clamp(0.0, 1.0), rail.center(rail.w + 6.0, 6.0));
         ui.p.fill(bar, 3.0, ui.c.track);
@@ -213,13 +214,13 @@ impl Studio {
         if to - from > 0.005 {
             ui.p.fill(rect(rail.x + from * rail.w - 1.0, bar.y, (to - from) * rail.w + 2.0, bar.h), 3.0, ui.c.accent);
         }
-        ui.p.circle(rail.x + v * rail.w, rail.cy(), 7.5, if ui.c.dark { ui.c.text } else { ui.c.accent });
+        ui.p.circle((rail.x + v * rail.w).clamp(whole.x + 7.5, whole.right() - 7.5), rail.cy(), 7.5, if ui.c.dark { ui.c.text } else { ui.c.accent });
         ui.spot(whole, name, None, Act::Slide(r));
         a.cut_top(4.0);
     }
     fn switch(&self, ui: &mut Ui<Act>, mut row: Rect, name: &str, on: bool, act: Act) {
         ui.spot(row, name, None, act);
-        let b = row.cut_right(40.0).center(40.0, 20.0);
+        let b = ui.p.crisp(row.cut_right(40.0).center(40.0, 20.0));
         ui.p.fill(b, 10.0, if on { ui.c.accent } else { ui.c.track });
         ui.p.circle(if on { b.right() - 10.0 } else { b.x + 10.0 }, b.cy(), 6.5, if on { ui.c.on_accent } else { ui.c.dim });
         ui.text(name, row, 13.0, 500, ui.c.text);

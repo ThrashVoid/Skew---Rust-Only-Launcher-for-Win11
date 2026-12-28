@@ -233,7 +233,7 @@ fn entries(f: &Files, mut a: Rect, ui: &mut Ui<Act>) {
         let h = a.cut_top(HEAD).inset(PAD, 0.0);
         let cells = cells(rect(h.x, h.y, h.w, h.h));
         for (by, label, r, right) in [
-            (By::Name, tr("Name"), Some(rect(cells.name.x - 26.0, h.y, cells.name.w + 26.0, h.h)), false),
+            (By::Name, tr("Name"), Some(rect(cells.name.x - 32.0, h.y, cells.name.w + 32.0, h.h)), false),
             (By::Modified, tr("Changed"), cells.when, false),
             (By::Kind, tr("Kind"), cells.kind, false),
             (By::Size, tr("Size"), cells.size, true),

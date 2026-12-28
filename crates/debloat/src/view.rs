@@ -123,7 +123,7 @@ fn when(w: When) -> &'static str {
 /// `planned`: it is not there yet.
 fn switch(ui: &Ui<Act>, r: Rect, on: bool, planned: bool) {
     let c = ui.c;
-    let t = rect(r.right() - 42.0, r.cy() - 12.0, 42.0, 24.0);
+    let t = ui.p.crisp(rect(r.right() - 42.0, r.cy() - 12.0, 42.0, 24.0));
     let knob = rect(if on { t.right() - 20.5 } else { t.x + 3.5 }, t.y + 3.5, 17.0, 17.0);
     if planned {
         ui.p.stroke(t, 12.0, 1.6, c.accent);
