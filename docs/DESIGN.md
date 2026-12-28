@@ -382,6 +382,8 @@ unpacked, so none gets worse, and it is as fast as copying. It knows nothing of 
 - Sound comes in packets of some 20 ms, which never fit exactly. Every piece takes up the sound where the clock of the new file is, so what is off never adds up.
 - What a phone hid when somebody shortened a video stays hidden at the beginning of the new file.
 - The name of the new file is taken before anything is written, and only an unused one can be. The file is written under another name first.
+- A saved file gets its name as soon as all of it is written, and only then Skew waits until Windows has it on the disk. That can take most of a second
+  when the disk is busy, so nobody waits for it; if it fails, the editor says so. If the power goes in that moment, the new file may be damaged. The original is never touched.
 
 `cargo test -p skew-cut -- --include-ignored` cuts a dozen kinds of video and has FFmpeg compare every picture with the source. Skew itself has no FFmpeg.
 

@@ -108,6 +108,8 @@ enum Msg {
     Folder(PathBuf),
     Saving(f64),
     Saved(std::result::Result<Vec<PathBuf>, Fault>),
+    /// What was said to be saved did not get to the disk.
+    Lost(Fault),
 }
 
 /// Small pictures that are wanted now: of this source, these key pictures, this high.
@@ -570,6 +572,7 @@ impl Editor {
     fn save(&mut self, folder: Option<PathBuf>) {
         let Some(l) = self.link.clone().filter(|_| self.saving.is_none() && !self.m.clips().is_empty()) else { return };
         let (sources, runs, joined) = (self.m.sources.clone(), self.m.runs(), self.m.joined);
+        note("asked to save");
         let missing = self.m.missing();
         self.m.tidy();
         let fresh = if self.m.exact { self.m.fresh.clone() } else { HashMap::new() };
@@ -579,7 +582,9 @@ impl Editor {
         let stop = Arc::new(AtomicBool::new(false));
         self.saving = Some((0.0, stop.clone()));
         self.note = Note::None;
+        let begun = Instant::now();
         l.work(move |l| {
+            note(&format!("at work after {:.0?}", begun.elapsed()));
             let all: Vec<&Source> = sources.iter().map(|s| &**s).collect();
             let runs: Vec<Cut> = (runs.iter())
                 .map(|c| {
@@ -594,8 +599,9 @@ impl Editor {
                     Cut { source: c.source, piece: c.piece, exact }
                 })
                 .collect();
+            let packed = begun.elapsed();
             let files: Vec<_> = if joined { vec![&runs[..]] } else { runs.chunks(1).collect() };
-            let mut done = vec![];
+            let (mut done, mut rest) = (vec![], vec![]);
             let mut told = Instant::now();
             for (i, f) in files.iter().enumerate() {
                 let from = &sources[f[0].source].path;
@@ -614,7 +620,11 @@ impl Editor {
                     r = export(&all, &plain, &to, &mut tell);
                 }
                 match r {
-                    Ok(r) => done.push(r.path),
+                    Ok(r) => {
+                        note(&format!("packed after {packed:.0?} {}, saved: {:.0?}", if missing.is_empty() { "(nothing to do)" } else { "" }, r.steps));
+                        rest.push(r.rest);
+                        done.push(r.path)
+                    }
                     Err(e) => {
                         l.send(Msg::Saved(Err(e)));
                         return;
@@ -622,6 +632,12 @@ impl Editor {
                 }
             }
             l.send(Msg::Saved(Ok(done)));
+            // A disk that is busy with something else takes its time for this, and nobody has to wait for it.
+            let begun = Instant::now();
+            if let Some(e) = rest.into_iter().find_map(|r| r.wait().err()) {
+                l.send(Msg::Lost(e));
+            }
+            note(&format!("on the disk after {:.0?}", begun.elapsed()));
         });
     }
 
@@ -835,6 +851,14 @@ impl Editor {
             let w = ui.p.measure(tr("Open a video"), 13.0, 600) + 64.0;
             ui.button(b.cut_top(38.0).center(w, 38.0), Some(g::OPEN), tr("Open a video"), Kind::Main, Act::Open);
         }
+    }
+}
+
+/// For the tests: a line in the file that `SKEW_SAVES` names, with the time of day in milliseconds.
+fn note(t: &str) {
+    if let Some(mut f) = std::env::var_os("SKEW_SAVES").and_then(|p| std::fs::File::options().create(true).append(true).open(p).ok()) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() % 86_400_000);
+        let _ = std::io::Write::write_all(&mut f, format!("{now} {t}\n").as_bytes());
     }
 }
 
@@ -1226,6 +1250,10 @@ impl App for Editor {
                 if let Some(s) = &mut self.saving {
                     s.0 = share;
                 }
+            }
+            Msg::Lost(e) => {
+                self.note = Note::Bad(tr(e.text()).into());
+                cx.say(tr(e.text()));
             }
             Msg::Saved(r) => {
                 self.saving = None;

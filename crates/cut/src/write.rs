@@ -5,18 +5,40 @@ use crate::{exact, mkv, Cut, Exact, Fault, Piece};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Pictures and sound take turns after this many seconds, so that a player never has to look far.
 const TURN: f64 = 0.5;
 /// What is copied at once.
 const LUMP: u64 = 4 << 20;
 
-#[derive(Clone, Debug, PartialEq)]
+/// What was done until then, and when, counted from the beginning.
+pub type Steps = Vec<(&'static str, Duration)>;
+
+/// The new file has its name and can be used, but Windows may still have parts of it in memory only. Waiting for them takes
+/// as long as whatever else is being written to that disk.
+#[derive(Debug)]
+pub struct Rest(File);
+impl Rest {
+    /// Until all of it is on the disk. An error means that the file cannot be relied on.
+    pub fn wait(self) -> Result<(), Fault> {
+        self.0.sync_all().map_err(Fault::write)
+    }
+}
+impl PartialEq for Rest {
+    fn eq(&self, _: &Rest) -> bool {
+        true
+    }
+}
+
+#[derive(Debug, PartialEq)]
 pub struct Report {
     pub path: PathBuf,
     pub bytes: u64,
     /// In seconds.
     pub length: f64,
+    pub steps: Steps,
+    pub rest: Rest,
 }
 
 /// A name next to the source that nothing has yet: `Holiday - cut.mp4`, `Holiday - cut 2.mp4`.
@@ -30,6 +52,8 @@ pub fn free_name(source: &Path, folder: &Path, word: &str) -> PathBuf {
 /// Write these pieces, one after the other, into a new file. `to` must not exist yet. `tell` hears how far it is, from
 /// 0 to 1, and ends it with `false`. If anything goes wrong, nothing is left behind.
 pub fn export(sources: &[&Source], pieces: &[Cut], to: &Path, tell: &mut dyn FnMut(f64) -> bool) -> Result<Report, Fault> {
+    let begun = Instant::now();
+    let mut steps: Steps = vec![];
     // Of some sources only the key pictures are known so far.
     let mut near = vec![];
     for (i, s) in sources.iter().enumerate() {
@@ -39,6 +63,7 @@ pub fn export(sources: &[&Source], pieces: &[Cut], to: &Path, tell: &mut dyn FnM
     let sources: Vec<&Source> = near.iter().zip(sources).map(|(n, s)| n.as_ref().unwrap_or(s)).collect();
     let sources = &sources[..];
     let lanes = plan(sources, pieces)?;
+    steps.push(("planned", begun.elapsed()));
     let mut files = vec![];
     for s in sources {
         let f = File::open(&s.path).map_err(Fault::read)?;
@@ -49,31 +74,32 @@ pub fn export(sources: &[&Source], pieces: &[Cut], to: &Path, tell: &mut dyn FnM
     }
     let fresh: Vec<&Exact> = pieces.iter().filter_map(|p| p.exact.as_deref()).collect();
     files.extend(fresh.iter().map(|e| Origin::Memory(&e.bytes)));
-    // The name is taken first, with an empty file: that fails if there is one already, whoever made it.
-    OpenOptions::new().write(true).create_new(true).open(to).map_err(Fault::write)?;
-    let part = to.with_file_name(format!("{}.part", to.file_name().unwrap_or_default().to_string_lossy()));
     let first = sources[pieces[0].source];
     let lead = exact::describe(&first.lead, &fresh).ok_or(Fault::Different)?;
+    steps.push(("opened", begun.elapsed()));
+    // The name is taken first, with an empty file: that fails if there is one already, whoever made it.
+    OpenOptions::new().write(true).create_new(true).open(to).map_err(Fault::write)?;
+    steps.push(("named", begun.elapsed()));
+    let part = to.with_file_name(format!("{}.part", to.file_name().unwrap_or_default().to_string_lossy()));
     let r = (|| {
         let mut out = OpenOptions::new().write(true).create_new(true).open(&part).map_err(Fault::write)?;
         let r = match &first.mkv {
             Some(m) => stream(first, m, lead, &lanes, &mut files, &mut out, tell),
             None => fill(first, &lead, &lanes, &mut files, &mut out, tell),
         };
-        let r = r.and_then(|bytes| {
-            // Only a file that is whole gets the name.
-            out.sync_all().map_err(Fault::write)?;
-            Ok(bytes)
-        });
-        drop(out);
-        let r = r.and_then(|bytes| fs::rename(&part, to).map_err(Fault::write).map(|_| bytes));
+        steps.push(("copied", begun.elapsed()));
+        // Only a file that was written to its end gets the name.
+        let r = r.and_then(|bytes| fs::rename(&part, to).map_err(Fault::write).map(|_| (bytes, Rest(out))));
         if r.is_err() {
             let _ = fs::remove_file(&part);
         }
         r
     })();
     match r {
-        Ok(bytes) => Ok(Report { path: to.into(), bytes, length: first.lead.seconds(lanes[0].shown) }),
+        Ok((bytes, rest)) => {
+            steps.push(("done", begun.elapsed()));
+            Ok(Report { path: to.into(), bytes, length: first.lead.seconds(lanes[0].shown), steps, rest })
+        }
         Err(e) => {
             let _ = fs::remove_file(to);
             Err(e)
