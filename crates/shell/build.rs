@@ -7,10 +7,10 @@ fn main() {
         .set_manifest_file("res/skew.manifest")
         .set("ProductName", "Skew")
         .set("FileDescription", "Skew")
-        .set("CompanyName", "Skew contributors")
+        .set("CompanyName", "ThrashVoid")
         .set("OriginalFilename", "skew.exe")
         .set("InternalName", "skew")
-        .set("LegalCopyright", "Skew contributors, Smooth contributors. GPL-3.0");
+        .set("LegalCopyright", "ThrashVoid and contributors. GPL-3.0");
     if let Err(e) = r.compile() {
         // The program works without it, for those who build without the resource compiler.
         println!("cargo:warning=no icon: {e}");

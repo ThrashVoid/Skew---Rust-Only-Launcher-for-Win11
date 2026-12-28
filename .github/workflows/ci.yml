@@ -30,6 +30,7 @@ jobs:
             target
           key: check-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --all --check
+      - run: python scripts/licenses.py --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
       # How long Windows takes to pack what an exact cut needs.

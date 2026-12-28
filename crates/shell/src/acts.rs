@@ -404,6 +404,16 @@ impl App {
                     util::open(&u);
                 });
             }
+            Act::Licenses => {
+                self.expect();
+                self.close(false);
+                util::thread("open", || {
+                    // Written anew each time, so that it is there after an update too, which brings only the program.
+                    let path = std::env::temp_dir().join("Skew licenses.txt");
+                    let _ = std::fs::write(&path, include_str!("../res/licenses.txt"));
+                    util::open(&path.to_string_lossy());
+                });
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);

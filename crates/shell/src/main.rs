@@ -124,6 +124,10 @@ fn main() {
 }
 
 fn run(trial: bool, measure: Option<measure::Measure>) {
+    if let Some(pid) = update::older_runs().filter(|_| !trial) {
+        win::call(win::Call::Quit);
+        guard::ended(pid, Duration::from_secs(10));
+    }
     let since = Instant::now();
     while !guard::alone() {
         // The other copy may be about to end. Then this one takes its place.

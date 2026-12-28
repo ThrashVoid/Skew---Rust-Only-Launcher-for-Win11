@@ -81,7 +81,14 @@ Say "Clicking through it, while Skew runs from another folder"
 New-Item -ItemType Directory -Force "$data\profiles\main" | Out-Null
 Set-Content "$data\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
 Set-Content "$data\folders.on" ""
+# Opening a newer one has to bring that one, not the settings of the old.
+$before = Join-Path ([IO.Path]::GetTempPath()) "skew before"; $null = New-Item -ItemType Directory -Force $before; $before = "$((Get-Item $before).FullName)\skew.exe"
+Invoke-WebRequest "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/releases/download/v0.1.1/skew.exe" -OutFile $before
+Start-Process $before
+Check "an older one runs" (Until { -not [Hand]::Taskbar() } 30)
+Start-Sleep 5
 Start-Process $Exe
+Check "the newer one takes its place" (Until { (Copies $before).Count -eq 0 -and (Copies $Exe).Count -gt 0 } 40)
 Check "it runs" (Until { -not [Hand]::Taskbar() } 30)
 Start-Process $Exe "--files"; Start-Sleep 3
 Set-ItemProperty $run Skew "`"$Exe`""

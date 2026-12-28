@@ -34,7 +34,7 @@ VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "CompanyName" "Skew contributors"
+VIAddVersionKey "CompanyName" "ThrashVoid"
 VIAddVersionKey "LegalCopyright" "GNU GPL, version 3"
 
 !define MUI_ICON "${ICO}"
@@ -106,7 +106,7 @@ Section "Install" Main
 
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Skew contributors"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "ThrashVoid"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\skew.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\${REMOVER}"'
