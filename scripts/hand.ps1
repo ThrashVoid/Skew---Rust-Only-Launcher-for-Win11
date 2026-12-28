@@ -69,16 +69,6 @@ public static class Hand {
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box b);
   // Where the inside of a window begins on the screen, and its size.
   public static int[] Inside(IntPtr h) { Real(); var p = new Spot(); ClientToScreen(h, ref p); Box b; GetClientRect(h, out b); return new[] { p.X, p.Y, b.R, b.B }; }
-  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  // Clicks the button of a title bar that Windows knows by this number: 8 minimizes, 9 maximizes, 20 closes.
-  public static bool Caption(IntPtr h, int button) {
-    var b = Inside(h); double k = Dpi(h) / 96.0; int y = b[1] + (int)(16 * k), first = 0, last = 0;
-    for (int x = b[0] + b[2] - 3; x > b[0]; x -= 3) {
-      if ((int)SendMessage(h, 0x84, IntPtr.Zero, (IntPtr)((y << 16) | (x & 0xffff))) == button) { if (last == 0) last = x; first = x; } else if (last != 0) break;
-    }
-    if (last == 0) return false;
-    Click((first + last) / 2, y); return true;
-  }
   public static string Title(IntPtr h) { var t = new StringBuilder(260); GetWindowText(h, t, 260); return t.ToString(); }
   public static int[] Place(IntPtr h) { Real(); Box b; GetWindowRect(h, out b); return new[] { b.L, b.T, b.R - b.L, b.B - b.T }; }
   public static uint Dpi(IntPtr h) { Real(); return GetDpiForWindow(h); }
@@ -162,6 +152,8 @@ function Explorer($seconds = 20) {
 }
 # Its things have no names for others, so they are found by their place, in points from the corner of the window.
 function At($h, $x, $y, $how = "Click") { $b = [Hand]::Inside($h); $k = [Hand]::Dpi($h) / 96; [Hand]::$how([int]($b[0] + $x * $k), [int]($b[1] + $y * $k)); Start-Sleep -Milliseconds 700 }
+# 0 closes, 1 maximizes, 2 minimizes: the buttons of its title bar from the right, 34 points wide each.
+function Caption($h, $button) { $b = [Hand]::Inside($h); At $h ($b[2] * 96 / [Hand]::Dpi($h) - 17 - 34 * $button) 20 }
 # The questions of a new machine cover everything.
 foreach ($i in 1..3) { Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 4 }
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 10 }

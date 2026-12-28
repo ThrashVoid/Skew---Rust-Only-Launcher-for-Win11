@@ -241,8 +241,13 @@ $null = Shot "9-video-result"
 Check "it can be opened again" (-not $q.HasExited)
 $q.Kill()
 Check "the first one still runs" (-not $p.HasExited)
-$p.CloseMainWindow() | Out-Null
-Check "it closes" ($p.WaitForExit(5000))
+$p.Refresh(); $asked = $p.CloseMainWindow()
+$shut = $p.WaitForExit(5000)
+if (-not $shut) {
+  $p.Refresh(); $null = Shot "9-video-stays"
+  Say "      asked: $asked, it answers: $($p.Responding), its window: '$($p.MainWindowTitle)', threads: $(($p.Threads | ForEach-Object { "$($_.ThreadState)/$(if ($_.ThreadState -eq 'Wait') { $_.WaitReason })" } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '), gone later: $($p.WaitForExit(15000))"
+}
+Check "it closes" $shut
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 
 Say "$($failed.Count) failed"

@@ -60,7 +60,7 @@ $h = Explorer 1
 if ($h -ne [IntPtr]::Zero) {
   Start-Sleep 2
   Say "      scale of the window: $([Hand]::Dpi($h) / 96)"
-  $null = [Hand]::Caption($h, 8)
+  Caption $h 2
   Check "Minimize" (Wait 3 { [Hand]::IsIconic($h) })
   [Hand]::Away(); Start-Sleep 1
   Say "      on the dock: $(Names $dock)"
@@ -71,7 +71,7 @@ if ($h -ne [IntPtr]::Zero) {
   Check "a click on the dock brings it back" (Wait 3 { -not [Hand]::IsIconic($h) })
   if ([Hand]::IsIconic($h)) { [void][Hand]::ShowWindow($h, 9) }
   Start-Sleep 1
-  $null = [Hand]::Caption($h, 20)
+  Caption $h 0
   Check "Close" (Wait 8 { (Explorer 0) -eq [IntPtr]::Zero })
 }
 $null = Point $dock "Start" "Right"
@@ -96,8 +96,8 @@ $h = Explorer; Start-Sleep 3
 Check "a folder opens in it" ([Hand]::Title($h) -like "skew mouse*")
 Shot "5-files"
 $was = [Hand]::Place($h)
-$null = [Hand]::Caption($h, 9); $big = Wait 4 { [Hand]::IsZoomed($h) }; Start-Sleep 1; Shot "6-files-big"
-$null = [Hand]::Caption($h, 9); $small = Wait 4 { -not [Hand]::IsZoomed($h) }; Start-Sleep 1
+Caption $h 1; $big = Wait 4 { [Hand]::IsZoomed($h) }; Start-Sleep 1; Shot "6-files-big"
+Caption $h 1; $small = Wait 4 { -not [Hand]::IsZoomed($h) }; Start-Sleep 1
 Check "Maximize $big, and back $small" ($big -and $small)
 # Under the header of the list: Inside, one.txt, two.txt.
 At $h 294 182 "Twice"
@@ -121,7 +121,7 @@ Check "pulled into a folder" (Wait 6 { Test-Path "$dir\Inside\two.txt" })
 At $h 74 213
 Check "a place at the side" (Wait 5 { [Hand]::Title($h) -like "Downloads*" })
 Shot "10-files-side"
-$null = [Hand]::Caption($h, 20)
+Caption $h 0
 Check "Close" (Wait 8 { (Explorer 0) -eq [IntPtr]::Zero })
 
 Say "The top of every window"

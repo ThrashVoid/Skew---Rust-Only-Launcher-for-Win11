@@ -75,7 +75,7 @@ foreach ($scale in 100, 125, 150) {
     Shot "$scale$part"
     Check "${part} at $scale %: the top is one colour" ($far -le 14)
     # A program of its own, with tabs in its top and no names for others.
-    if ($part -eq "--files") { $null = [Hand]::Caption($h, 20); $null = Wait 8 { (Explorer 0) -eq [IntPtr]::Zero }; continue }
+    if ($part -eq "--files") { Caption $h 0; $null = Wait 8 { (Explorer 0) -eq [IntPtr]::Zero }; continue }
     $line = $s[1] + $TOP / 2 * $k; $off = @(); $seen = 0
     foreach ($e in Things $id) {
       try { $r = $e.Current.BoundingRectangle; $name = $e.Current.Name } catch { continue }

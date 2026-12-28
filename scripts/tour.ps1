@@ -45,7 +45,7 @@ function App($name, $words, $then) {
   if (-not $p.HasExited) { $p.Kill() }
 }
 Start-Process $Exe "--files", "`"$dir`""; $h = Explorer; Start-Sleep 3; [Hand]::Away(); Look "files"
-At $h 294 242; [Hand]::Away(); Look "files-chosen"; $null = [Hand]::Caption($h, 20); Start-Sleep 1
+At $h 294 242; [Hand]::Away(); Look "files-chosen"; Caption $h 0; Start-Sleep 1
 App "tasks" @("--tasks") @("Background")
 App "view" @("--view", "`"$dir\blue.png`"") @()
 App "video" @("--video") @()
