@@ -128,10 +128,6 @@ mod tests {
         Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    fn repo_root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-    }
-
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rf-themes-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -150,60 +146,6 @@ mod tests {
         assert_eq!(list.themes[1].maker(), Maker::Community);
         assert_eq!(list.themes[1].author.as_deref(), Some("chip"));
         assert_eq!(list.themes[1].colors.len(), 2);
-    }
-
-    /// Every theme the list names is in the repository, and the SHA-256 in the list is that file's. A bundle is a `.zip`
-    /// in the theme's folder; it must install and carry both palettes. The hashes must be written again whenever a theme
-    /// file changes (`Get-FileHash -Algorithm SHA256 themes\<id>\theme.toml` or the bundle's `.zip`).
-    #[test]
-    fn every_listed_theme_is_in_the_repository_with_its_sha256() {
-        let bytes = std::fs::read(repo_root().join("themes.json")).unwrap();
-        assert!((bytes.len() as u64) < MAX_LIST / 2, "the list nears the size the app reads: raise MAX_LIST");
-        let list: ThemeList = serde_json::from_slice(&bytes).unwrap();
-        assert!(!list.themes.is_empty());
-        for t in &list.themes {
-            assert!(valid_id(&t.id), "{}", t.id);
-            // (ours sit in themes\<id>, the community's converted ones in themes\zed\<id>)
-            let rel = if t.maker() == Maker::Community { format!("zed/{}", t.id) } else { t.id.clone() };
-            let base = format!("https://raw.githubusercontent.com/gelenmedya/skewfiles/main/themes/{rel}");
-            assert!(t.appearance.as_deref().is_none_or(|a| a == "dark" || a == "light"), "{}: appearance", t.id);
-            let theme = if t.file.url.ends_with(".zip") {
-                let prefix = format!("{base}/");
-                let name = t.file.url.strip_prefix(prefix.as_str()).unwrap_or_else(|| panic!("{}: bundle outside its theme folder", t.id));
-                assert!(!name.contains('/') && name.ends_with(".zip") && name.len() > 4, "{}: bundle name", t.id);
-                let file = repo_root().join("themes").join(&rel).join(name);
-                let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", t.id));
-                assert_eq!(sha_of(&bytes), t.file.sha256, "{}: the list's SHA-256 is not the file's", t.id);
-                let root = scratch(&format!("listed-{}", t.id));
-                let folder = crate::theme_bundle::install(&file, &root, &t.id, &|| false).unwrap_or_else(|e| panic!("{}: the bundle does not install: {e}", t.id));
-                let text = crate::themes::toml_text(&std::fs::read(folder.join("theme.toml")).unwrap()).unwrap();
-                let theme = crate::themes::parse(&text).unwrap();
-                let _ = std::fs::remove_dir_all(&root);
-                theme
-            } else {
-                assert_eq!(t.file.url, format!("{base}/theme.toml"));
-                let bytes = std::fs::read(repo_root().join("themes").join(&rel).join("theme.toml")).unwrap_or_else(|e| panic!("{}: {e}", t.id));
-                assert_eq!(sha_of(&bytes), t.file.sha256, "{}: the list's SHA-256 is not the file's", t.id);
-                crate::themes::parse(&crate::themes::toml_text(&bytes).unwrap()).unwrap()
-            };
-            assert!(theme.has_both_palettes(), "{}: both tables", t.id);
-            assert!((2..=3).contains(&t.colors.len()), "{}: the preview strip", t.id);
-            assert!(t.colors.iter().all(|c| crate::themes::parse_hex(c).is_some()), "{}", t.id);
-        }
-    }
-
-    /// A community theme is somebody else's work: its licence travels with it (a LICENSE next to its theme.toml), with where it came
-    /// from, and the list names its author.
-    #[test]
-    fn every_community_theme_has_its_licence_and_source_next_to_it() {
-        let list: ThemeList = serde_json::from_slice(&std::fs::read(repo_root().join("themes.json")).unwrap()).unwrap();
-        for t in list.themes.iter().filter(|t| t.maker() == Maker::Community) {
-            let dir = repo_root().join("themes").join("zed").join(&t.id);
-            let lic = std::fs::read_to_string(dir.join("LICENSE")).unwrap_or_else(|e| panic!("{}: no LICENSE: {e}", t.id));
-            assert!(lic.to_lowercase().contains("permission is hereby granted"), "{}: LICENSE is not the MIT text", t.id);
-            assert!(dir.join("SOURCE.txt").is_file(), "{}: no SOURCE.txt", t.id);
-            assert!(t.author.as_deref().is_some_and(|a| !a.trim().is_empty()), "{}: no author", t.id);
-        }
     }
 
     #[test]

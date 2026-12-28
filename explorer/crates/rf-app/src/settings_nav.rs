@@ -720,6 +720,8 @@ mod tests {
         ("addons/addons", "addons/store", Sub::Addons, false),
         ("addons/ferry", "addons/ferry", Sub::Ferry, false),
         ("addons/organizer", "addons/organizer", Sub::Organizer, false),
+        // (Skew has no add-ons: the page stands among the files' pages)
+        ("files/organizer", "addons/organizer", Sub::Organizer, false),
         ("advanced", "system/language", Sub::GeneralLanguage, true),
         ("advanced/performance", "system/performance", Sub::Performance, false),
         ("advanced/admin", "system/permissions", Sub::Admin, false),
@@ -746,15 +748,16 @@ mod tests {
             assert!(OLD_ARGS.iter().any(|l| l.0 == arg_of_cat(*cat)), "{} is not in the table", arg_of_cat(*cat));
         }
         // (and each is a page of the new layout, opened by its address)
-        for sub in NEW_SUBS {
+        for sub in NEW_SUBS.into_iter().filter(|s| on_this_system(*s)) {
             let page = New::ALL.iter().copied().find(|p| drawn_on(*p) == sub).unwrap_or_else(|| panic!("{sub:?} draws no page"));
             assert_eq!(place_from_arg(page.address()).place, Some(Place::sub(sub)), "{}", page.address());
         }
         for (old, new, now, whole) in OLD_ARGS.iter().copied() {
-            // (the Dock's pages on Linux: left out of the list, opened as their category by `open_place`)
-            if on_this_system(now) {
-                assert_eq!(place_from_arg(old), Target { place: Some(Place::sub(now)), id: None }, "--settings={old}");
+            // (a page that Skew leaves out: opened as its category by `open_place`)
+            if !on_this_system(now) {
+                continue;
             }
+            assert_eq!(place_from_arg(old), Target { place: Some(Place::sub(now)), id: None }, "--settings={old}");
             // (spelt with capitals and spaces, as a person types it into a shortcut)
             assert_eq!(place_from_arg(&format!(" {} ", old.to_uppercase())).place, place_from_arg(old).place, "{old} in capitals");
             let addr = new.split('#').next().unwrap();

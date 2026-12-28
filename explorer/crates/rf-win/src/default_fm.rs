@@ -537,7 +537,11 @@ mod tests {
         // the open verb lost while the explore verb is ours: written again whole (issue 97)
         let _ = base.remove_tree(r"Folder\shell\open\command");
         assert!(!is_enabled(&root));
-        assert!(heal(&std::env::current_exe().unwrap().display().to_string(), &root));
+        // (a file of the program's own name: what is ours is known by it)
+        let ours_now = std::env::temp_dir().join(format!("skewfiles-again-{}.exe", std::process::id()));
+        std::fs::write(&ours_now, "").unwrap();
+        assert!(heal(&ours_now.display().to_string(), &root));
+        let _ = std::fs::remove_file(&ours_now);
         assert!(is_enabled(&root));
         disable(&root).unwrap();
         assert!(!is_enabled(&root));

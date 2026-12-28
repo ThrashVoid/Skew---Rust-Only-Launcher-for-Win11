@@ -436,8 +436,8 @@ mod tests {
 
     #[test]
     fn build_search_expr_scopes_parent_words_to_path_and_last_word_to_name() {
-        assert_eq!(build_search_expr("ai Skew Files", false), ("path:ai Skew Files".into(), MATCHDIACRITICS));
-        assert_eq!(build_search_expr("ai Skew Files", true), ("folder: path:ai Skew Files".into(), MATCHDIACRITICS));
+        assert_eq!(build_search_expr("ai skewfiles", false), ("path:ai skewfiles".into(), MATCHDIACRITICS));
+        assert_eq!(build_search_expr("ai skewfiles", true), ("folder: path:ai skewfiles".into(), MATCHDIACRITICS));
         assert_eq!(build_search_expr("skewfiles", false), ("skewfiles".into(), MATCHDIACRITICS));
         assert_eq!(build_search_expr(r"ai\skewfiles", false), (r"ai\skewfiles".into(), MATCHDIACRITICS | MATCHPATH));
     }

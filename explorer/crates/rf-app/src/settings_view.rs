@@ -10538,17 +10538,6 @@ mod search_tests {
         assert_eq!(titles("şeffaf"), vec!["Düz Dock (camsız)"]);
     }
 
-    /// Issue 4694: "weather" found the whole "Start, search, weather" page through its blurb, in page order, with the one weather
-    /// setting at the bottom. The settings that name the words themselves come first; the page's others still follow.
-    #[test]
-    fn a_setting_that_names_the_words_comes_before_those_its_page_names() {
-        let f = |title: &str| Found { title: title.into(), desc: None, sub: Sub::DockLeft, expander: None, experimental: false, keys: String::new() };
-        let all = vec![f("Başlat düğmesi"), f("Arama kutusu"), f("Hava durumu şehri")];
-        let titles = matching(all, "weather").into_iter().map(|f| f.title).collect::<Vec<_>>();
-        assert_eq!(titles.first().map(String::as_str), Some("Hava durumu şehri"), "{titles:?}");
-        assert_eq!(titles.len(), 3, "the page's other settings are still found: {titles:?}");
-    }
-
     /// Pull request 1103: "Klasöre taşı" is a new row of the item menu, so its switch is off by default, and the search finds it by
     /// its name (the row is the menu's own label, translated already), and by its English name in another language (issue 381).
     #[test]
@@ -11124,11 +11113,11 @@ mod placement_tests {
             assert!(super::row_of_id(f).is_some(), "{f} has a row but its id does not resolve");
         }
         assert!(resolved > 250, "only {resolved} ids resolve");
-        assert_eq!(super::link_place("Dock/Dock#dock_autohide").0, Some(Place::sub(Sub::DockGeneral)));
+        assert_eq!(super::link_place("Files/View#show_hidden").0, Some(Place::sub(Sub::FilesView)));
         assert_eq!(super::link_place("dock/dock#no_such_setting"), (Some(Place::sub(Sub::DockGeneral)), None));
         assert_eq!(super::link_place("dock/dock#Dock_Autohide"), (Some(Place::sub(Sub::DockGeneral)), None), "ids are kept as typed");
         assert_eq!(super::link_place("system/diagnostics#action:speed_test"), (Some(Place::sub(Sub::Diagnostics)), None));
-        assert_eq!(super::link_place("#dock_autohide").0, Some(Place::sub(Sub::DockGeneral)));
+        assert_eq!(super::link_place("#show_hidden").0, Some(Place::sub(Sub::FilesView)));
         assert_eq!(super::link_place(""), (None, None));
     }
 

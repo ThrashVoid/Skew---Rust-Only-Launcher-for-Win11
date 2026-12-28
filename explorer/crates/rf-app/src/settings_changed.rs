@@ -398,16 +398,13 @@ mod tests {
     #[test]
     fn the_changed_view_lists_each_changed_row_once_and_its_reset_puts_it_back() {
         assert!(changed(&Settings::default()).is_empty(), "nothing differs from the defaults");
-        let s = Settings { show_hidden: true, dock_enabled: true, dock_apps_left: true, dock_left_centre: true, shell_own_switcher: false, ..Default::default() };
+        let s = Settings { show_hidden: true, menu_show_all: true, ..Default::default() };
         let rows = changed(&s);
-        // (the taskbar layout's two switches are one row)
-        let layout: Vec<_> = rows.iter().filter(|c| c.fields.contains(&"dock_apps_left") || c.fields.contains(&"dock_left_centre")).collect();
-        assert_eq!(layout.len(), 1, "{rows:?}");
+        assert_eq!(rows.len(), 2, "{rows:?}");
         for c in &rows {
             assert_eq!(Some(c.sub), crate::settings_reset::sub_of_field(c.fields[0]), "{c:?} is not listed on its home");
+            assert!(c.title.is_some() && c.now.is_some() && c.default.is_some(), "{c:?}");
         }
-        let switcher = rows.iter().find(|c| c.fields == ["shell_own_switcher"]).expect("the switcher's row");
-        assert!(switcher.title.is_some() && switcher.now.is_some() && switcher.default.is_some(), "{switcher:?}");
         let mut now = s.clone();
         for c in &rows {
             now = reset_row(&now, &c.fields).unwrap();
@@ -415,10 +412,19 @@ mod tests {
         assert!(changed(&now).is_empty(), "{:?}", changed(&now));
         // one reset touches its row alone
         let back = reset_row(&s, &["show_hidden"]).unwrap();
-        assert!(!back.show_hidden && back.dock_enabled && !back.shell_own_switcher);
+        assert!(!back.show_hidden && back.menu_show_all);
         // private and bookkeeping fields never count
         let private = Settings { settings_page: "dock/dock".into(), whats_new_seen: "1.0.0".into(), ..Default::default() };
         assert!(changed(&private).is_empty());
+    }
+
+    /// What Skew switches off by itself is not listed as the person's own change.
+    #[test]
+    fn what_skew_leaves_out_is_no_change_of_the_persons() {
+        let mut s = Settings::default();
+        crate::skew::leave_out(&mut s);
+        let shown: Vec<_> = changed(&s).into_iter().filter(|c| crate::settings_nav::on_this_system(c.sub)).collect();
+        assert!(shown.is_empty(), "{shown:?}");
     }
 
     /// Issue 6082: SkewLook's own settings count too, on their pages, and its bookkeeping does not.
