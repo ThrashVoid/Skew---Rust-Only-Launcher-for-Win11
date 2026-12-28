@@ -47,21 +47,22 @@ pub struct Told {
     pub what: String,
     pub pace: String,
     pub frames: u64,
-    /// By how many milliseconds the latest frame of the last seconds came too late.
-    pub late: f32,
+    /// The longest time between two frames in the last seconds, in milliseconds.
+    pub gap: f32,
     /// Everything that costs memory is gone.
     pub asleep: bool,
     pub error: String,
 }
 
-/// The worst delay of the last five to ten seconds.
+/// The longest wait of the last five to ten seconds. How late a frame is would say nothing where the computer is too
+/// slow for the film, as then each of them is.
 #[derive(Default)]
-struct Late {
+struct Gaps {
     since: Option<Instant>,
     now: f32,
     before: f32,
 }
-impl Late {
+impl Gaps {
     fn note(&mut self, at: Instant, by: Duration) {
         if self.since.is_none_or(|s| at - s > Duration::from_secs(5)) {
             (self.since, self.before, self.now) = (Some(at), self.now, 0.0);
@@ -138,7 +139,7 @@ struct Screen {
     /// The next one is coming: since when, its first picture, and what moves in it.
     coming: Option<(Instant, Option<Pixels>, Option<Live>)>,
     frames: u64,
-    late: Late,
+    gaps: Gaps,
     error: String,
     /// Something of ours lies here.
     covered: bool,
@@ -221,7 +222,7 @@ impl Live {
     /// Go on from here, however long it stood.
     fn resume(&mut self) {
         self.from.1 = Instant::now();
-        self.due = self.from.1;
+        (self.due, self.last) = (self.from.1, None);
     }
     /// Show what is ready and get the next frame.
     fn step(&mut self, spec: &Spec, less: bool) -> Result<bool> {
@@ -325,7 +326,7 @@ impl Painter {
             what: format!("{:?}", s.spec.source),
             pace: format!("{:?}", s.pace),
             frames: s.frames,
-            late: s.late.most(),
+            gap: s.gaps.most(),
             asleep: s.live.is_none() && s.coming.is_none(),
             error: s.error.clone(),
         });
@@ -361,7 +362,7 @@ impl Painter {
                     let position = same.map_or(0.0, |b| b.live.as_ref().map_or(b.position, |l| l.position()));
                     let was = spec.clone();
                     let pace = before.as_ref().map_or(Pace::Go, |b| b.pace);
-                    let mut s = Screen { spec, live: None, pace, still: None, position, coming: None, frames: 0, late: Late::default(), error: String::new(), covered: false };
+                    let mut s = Screen { spec, live: None, pace, still: None, position, coming: None, frames: 0, gaps: Gaps::default(), error: String::new(), covered: false };
                     self.come(&mut s, &was);
                     s
                 }
@@ -519,7 +520,7 @@ impl Painter {
                 }
             } else if let Some(l) = &mut s.live {
                 if now >= l.due {
-                    s.late.note(now, now - l.due);
+                    s.gaps.note(now, l.last.map_or(Duration::ZERO, |t| now - t));
                     match l.step(&s.spec, s.pace == Pace::Less) {
                         Ok(shown) => s.frames += shown as u64,
                         Err(e) => {

@@ -159,11 +159,11 @@ $q = Start-Process $Exe "--desktop" -PassThru
 Check "a second one ends at once" ($q.WaitForExit(5000) -and -not $p.HasExited)
 # The first question to the network makes Windows load a lot, which must not be seen in what moves. The first number
 # is for a widget that asks nobody.
-$late = foreach ($k in "quote", "rates") {
+$gaps = foreach ($k in "quote", "rates") {
   Settings "scene:ridges" ($few + "[[widgets]]`nkind = '$k'`nx = 1.0`ny = 1.0`nplate = true`n"); Change; Start-Sleep 4
-  if ((Ask).text -match "late ([\d.]+)") { $Matches[1] }; Start-Sleep 7
+  if ((Ask).text -match "gap ([\d.]+)") { $Matches[1] }; Start-Sleep 7
 }
-Say "      a frame comes at most $($late[0]) ms late, and $($late[1]) ms with the first question to the network"
+Say "      at most $($gaps[0]) ms between two frames, and $($gaps[1]) ms with the first question to the network"
 Settings "scene:ridges" $many; Change; Start-Sleep 2
 
 Say "When a window covers it"
