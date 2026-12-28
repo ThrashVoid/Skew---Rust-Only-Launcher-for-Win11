@@ -598,11 +598,10 @@ impl Viewer {
 
     fn start_film(&mut self, path: &Path) {
         let id = self.next_id();
-        let player = self.link.clone().and_then(|l| {
+        let player = self.link.clone().map(|l| {
             Player::film(move |n| {
                 l.send(Msg::Player(id, n));
             })
-            .ok()
         });
         let blind = player.is_none();
         let mut f = Film {
@@ -762,9 +761,9 @@ impl Viewer {
         self.set_slides(false, cx);
         l.work(move |l| {
             let mut r = Err(ErrorKind::Other.into());
-            for _ in 0..8 {
+            for _ in 0..40 {
                 r = disk::recycle(std::slice::from_ref(&path)).pop().unwrap_or_else(|| Err(ErrorKind::Other.into()));
-                // ERROR_SHARING_VIOLATION: a film is let go of a moment later.
+                // ERROR_SHARING_VIOLATION: a film is let go of a moment later, on a slow computer much later.
                 if !r.as_ref().is_err_and(|e: &std::io::Error| e.raw_os_error() == Some(32)) {
                     break;
                 }

@@ -376,7 +376,8 @@ unpacked, so none gets worse, and it is as fast as copying. It knows nothing of 
 `cargo test -p skew-cut -- --include-ignored` cuts a dozen kinds of video and has FFmpeg compare every picture with the source. Skew itself has no FFmpeg.
 
 `crates/play` shows videos with what Windows has. The pictures go from the graphics card to the compositor without passing through the program, and
-the line over the strip is moved by the compositor. The editor and the viewer share it. `crates/video` is the editor, a process of its own.
+the line over the strip is moved by the compositor. The editor and the viewer share it. Whatever may have to wait for
+Windows happens on a thread of the player, so the window answers while the first video is loading. `crates/video` is the editor, a process of its own.
 
 ## Looking at pictures and videos
 
