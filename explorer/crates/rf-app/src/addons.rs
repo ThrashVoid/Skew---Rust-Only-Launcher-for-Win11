@@ -727,9 +727,9 @@ fn proxy_url(server: &str) -> Option<String> {
     None
 }
 
-/// Reads the list (blocking: call it off the UI thread).
+/// Reads the list (blocking: call it off the UI thread). Skew offers none: only a list named for a test is read.
 pub fn fetch_manifest() -> Result<Manifest, String> {
-    let from = std::env::var("SKEWFILES_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
+    let from = std::env::var("SKEWFILES_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).ok_or("no add-ons")?;
     serde_json::from_slice(&read_source(&from)?).map_err(|e| e.to_string())
 }
 

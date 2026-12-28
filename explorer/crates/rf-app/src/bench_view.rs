@@ -188,7 +188,6 @@ fn start(cx: &mut App) {
                 let r = crate::bench::run(&plan, &report, &cancel).map_err(|e| format!("{e:#}"));
                 shared.lock().done = Some(r);
                 // the coffee strip quotes the newest results
-                crate::donate::refresh();
             })
             .ok();
     }

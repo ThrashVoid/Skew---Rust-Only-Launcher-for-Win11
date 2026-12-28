@@ -51,7 +51,6 @@ mod brand;
 mod ui_font;
 mod settings_bundle;
 mod settings_transfer;
-mod donate;
 mod ferry;
 mod addon_look;
 mod addons;
@@ -903,8 +902,6 @@ fn open_main_window_handle(
         cx.new(|cx| Workspace::new(start, ipc, window, cx))
     }) {
         Ok((handle, ws)) => {
-            // (the first main window after an update opens the "What's new" tab; a window of a picker or a side process never comes here)
-            whats_new::offer(cx);
             app_icon::on_window_opened(cx);
             Some((handle, ws))
         }
@@ -2270,7 +2267,6 @@ pub fn main() {
             }
             None => {
                 installer::count_start(cx);
-                donate::refresh();
                 start_mark("opening the window");
                 let start = if win_e {
                     workspace::win_e_folder(workspace::WIN_E_ARG, cx.global::<settings::Settings>()).or(start)
