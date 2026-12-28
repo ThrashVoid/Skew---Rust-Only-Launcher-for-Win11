@@ -1,0 +1,59 @@
+# The file explorer: a workspace of its own in explorer/, built with Microsoft's tools and tried on a real desktop.
+name: explorer
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["explorer/**", "scripts/explorer-test.ps1", "scripts/quiet.ps1", "scripts/show-pictures.ps1", ".github/workflows/explorer.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: explorer-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: explorer
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            explorer/target
+          key: explorer-${{ hashFiles('explorer/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: explorer-${{ hashFiles('explorer/Cargo.lock') }}-
+      - run: cargo build --profile fast --locked -p rf-app
+      - run: Get-ChildItem target\fast -File | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: explorer
+          path: explorer/target/fast/*.exe
+          if-no-files-found: error
+
+  desktop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: explorer
+          path: bin
+      - run: .\scripts\explorer-test.ps1 -Bin bin -Out desktop
+        shell: pwsh
+      - if: always()
+        run: .\scripts\show-pictures.ps1 desktop
+        shell: pwsh

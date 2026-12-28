@@ -1,0 +1,129 @@
+# Tries the file explorer (explorer/) on a real desktop: that it opens, shows what is there and closes, and what it costs.
+#   pwsh scripts/explorer-test.ps1 -Bin explorer\target\fast -Out shots
+param([Parameter(Mandatory)][string]$Bin, [string]$Out = "explorer-test")
+$ErrorActionPreference = "Stop"
+& "$PSScriptRoot\quiet.ps1"
+$Exe = (Get-ChildItem $Bin -Filter *.exe | Sort-Object Length -Descending | Select-Object -First 1).FullName
+$name = [IO.Path]::GetFileNameWithoutExtension($Exe)
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Desk {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // The titles of the windows of one process, or of every folder window of Explorer.
+  static List<IntPtr> All(uint of) {
+    var v = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      var s = new StringBuilder(64); GetClassName(h, s, 64); uint pid; GetWindowThreadProcessId(h, out pid);
+      if (IsWindowVisible(h) && (of == 0 ? s.ToString() == "CabinetWClass" : pid == of)) v.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return v;
+  }
+  public static string[] Titles(uint of) {
+    var v = new List<string>();
+    foreach (var h in All(of)) { var t = new StringBuilder(260); GetWindowText(h, t, 260); if (t.Length > 0) v.Add(t.ToString()); }
+    return v.ToArray();
+  }
+  // Windows without a title, and what they are.
+  public static string[] Nameless(uint of) {
+    var v = new List<string>();
+    foreach (var h in All(of)) {
+      var t = new StringBuilder(260); GetWindowText(h, t, 260); if (t.Length > 0) continue;
+      GetClassName(h, t, 260); Box b; GetWindowRect(h, out b); v.Add(t + " " + (b.R - b.L) + "x" + (b.B - b.T) + " at " + b.L + "," + b.T);
+    }
+    return v.ToArray();
+  }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  public static string InFront() {
+    var h = GetForegroundWindow(); var c = new StringBuilder(128); var t = new StringBuilder(128);
+    GetClassName(h, c, 128); GetWindowText(h, t, 128);
+    return c + " \"" + t + "\"";
+  }
+  public static void Close(uint of) { foreach (var h in All(of)) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+  public static void Front(uint of) { foreach (var h in All(of)) { keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); SetForegroundWindow(h); } }
+  public static void WinE() {
+    keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x45, 0, 0, IntPtr.Zero); keybd_event(0x45, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero);
+  }
+}
+"@
+$failed = @()
+function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
+function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name } }
+function Shot($name) {
+  $b = [Windows.Forms.SystemInformation]::VirtualScreen
+  $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+  $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+  $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
+}
+function Wait($seconds, [scriptblock]$for) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $for) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 10 }
+  $null
+}
+function Ours { @(Get-Process $name -ErrorAction SilentlyContinue) }
+function OurTitles { @(Ours | ForEach-Object { [Desk]::Titles($_.Id) }) }
+
+# The questions of a new machine cover everything.
+foreach ($i in 1..3) {
+  Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 4
+}
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 10 }
+# On a new machine Start or the search opens by itself and keeps the keyboard, and Windows 11 on ARM offers
+# to install Linux in a window that takes any key for a yes.
+function Calm {
+  Get-Process wsl -ErrorAction SilentlyContinue | ForEach-Object { Say "      closing wsl"; Stop-Process $_ -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+  foreach ($i in 1..5) {
+    if ([Desk]::InFront() -notmatch '"(Search|Start)"') { return }
+    Say "      closing $([Desk]::InFront())"
+    [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2
+  }
+}
+
+$dir = Join-Path ([IO.Path]::GetTempPath()) "skew explorer test"
+$env:RUSTYFILES_CONFIG_DIR = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-data"
+New-Item -ItemType Directory -Force $env:RUSTYFILES_CONFIG_DIR, "$dir\many", "$dir\work\Inside" | Out-Null
+foreach ($i in 1..3000) { [IO.File]::WriteAllText("$dir\many\Note $i.txt", "x" * ($i % 500)) }
+[IO.File]::WriteAllText("$dir\work\one.txt", "first"); [IO.File]::WriteAllText("$dir\work\two.txt", "second")
+
+Say "What it costs"
+Say ("      {0} is {1:n1} MB" -f $name, ((Get-Item $Exe).Length / 1MB))
+$times = foreach ($i in 1..4) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  $p = Start-Process $Exe "`"$dir\many`"" -PassThru
+  $null = Wait 30 { (OurTitles).Count -gt 0 }
+  $t.ElapsedMilliseconds
+  if ($i -lt 4) { Start-Sleep 2; Ours | ForEach-Object { [Desk]::Close($_.Id) }; $null = Wait 10 { (Ours).Count -eq 0 } }
+}
+Say "      window after $($times -join ', ') ms"
+Check "a window opens" ((OurTitles).Count -gt 0)
+Start-Sleep 5; Calm; Ours | ForEach-Object { [Desk]::Front($_.Id) }; Start-Sleep 2
+Shot "1-first"
+foreach ($o in Ours) {
+  $a = $o.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $o.Refresh()
+  Say ("      process {0}: {1} MB of its own, idle {2:n2} %, {3} threads" -f $o.Id, [int]($o.PrivateMemorySize64 / 1MB), (($o.TotalProcessorTime.TotalMilliseconds - $a) / 100), $o.Threads.Count)
+}
+[Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Start-Process $Exe "`"$dir\work`""; Start-Sleep 4
+Shot "2-second-folder"
+Say "      titles: $((OurTitles) -join ' | ')"
+Ours | ForEach-Object { [Desk]::Close($_.Id) }
+$gone = Wait 15 { (OurTitles).Count -eq 0 }
+Check "the window closes" ($null -ne $gone)
+Start-Sleep 3
+Say "      processes left: $((Ours).Count)"
+Say "      what it wrote: $((Get-ChildItem $env:RUSTYFILES_CONFIG_DIR -Recurse -File | ForEach-Object { $_.Name }) -join ', ')"
+if ($failed) { throw "failed: $($failed -join ', ')" }
