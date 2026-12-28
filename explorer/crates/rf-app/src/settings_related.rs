@@ -155,7 +155,8 @@ mod tests {
     #[test]
     fn every_related_setting_exists_where_it_points() {
         for info in &SUBS {
-            for &(to, title) in related(info.sub) {
+            // (a page that Skew leaves out draws nothing, so nothing links to it)
+            for &(to, title) in related(info.sub).iter().filter(|r| crate::settings_nav::on_this_system(r.0)) {
                 assert_ne!(to, info.sub, "{:?} links to itself", info.sub);
                 // (guard 10 of the design: a link goes to a page of the list; one this system leaves out, an add-on that is not
                 // installed or the Dock on Linux, is not drawn: `settings_view::related_rows`)

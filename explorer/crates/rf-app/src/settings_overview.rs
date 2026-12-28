@@ -515,7 +515,8 @@ mod tests {
             let place = place_of(t.id).unwrap_or_else(|| panic!("{} is no setting", t.id));
             assert_ne!(place.role, Role::Bookkeeping, "{}", t.id);
             assert_eq!(Some(sub), crate::settings_reset::sub_of_field(t.id), "{}: the tile goes to another page than its home", t.id);
-            assert!(t.title.is_some() || crate::settings_view::row_of_id(t.id).is_some_and(|r| r.1.is_some()), "{}: no title", t.id);
+            // (a page that Skew leaves out draws no rows)
+            assert!(!crate::settings_nav::on_this_system(sub) || t.title.is_some() || crate::settings_view::row_of_id(t.id).is_some_and(|r| r.1.is_some()), "{}: no title", t.id);
         }
         assert_eq!(MOST_ASKED.len(), 12);
         for (id, ..) in FEATURES.iter().filter(|f| !f.0.starts_with("org:")) {

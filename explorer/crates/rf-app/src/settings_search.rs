@@ -999,6 +999,65 @@ mod tests {
     /// The source of the pages that draw the rows of [`DRAWN_WITH_CX`].
     const PAGES_SOURCE: &[&str] = &[include_str!("settings_view.rs")];
 
+    /// The settings of the dock, the desktop and the shell that Skew leaves out: the tables still know their words.
+    const LEFT_OUT: &[&str] = &[
+        "Alt+Tab Skew Files'ın pencere değiştiricisini açsın",
+        "Cam, arkasındakine uysun",
+        "Daralsın da",
+        "Değiştiricinin arkasında cam",
+        "Dock boyutu",
+        "Dock için ekranda yer ayır",
+        "Dock performans kipi",
+        "Dock saydamlığı",
+        "Dock tarzı",
+        "Dock çalışırken Windows görev çubuğunu gizle",
+        "Dock'ta Görev Yöneticisi",
+        "Dock'ta arama",
+        "Dock'u her ekranda göster",
+        "Dock'u otomatik gizle",
+        "Dock'un yeri",
+        "Düz Dock (camsız)",
+        "Görev Yöneticisi olarak açılacak program",
+        "Görev çubuğu düzeni",
+        "Hareketli duvar kâğıtlarıyla çalış (Wallpaper Engine, Lively)",
+        "HyperIsland'da Caps Lock ve Num Lock",
+        "HyperIsland: ses, medya ve aygıtlar için açılan ada (deneysel)",
+        "Kartı fare seçsin",
+        "Klavye dili değişince göster",
+        "Küçültülen pencereler Dock'a doğru uçsun",
+        "Masaüstünü göster şeridi",
+        "Orta ada yan adalar kadar alçak olsun",
+        "Pencere büyükken çubuk düz olsun",
+        "Pencere büyütülünce Dock küçülsün",
+        "Programların tepsi simgeleri Dock'ta",
+        "Saatin altında tarih",
+        "Saatte saniyeleri göster",
+        "Ses simgesine sağ tık menüyü açsın",
+        "Ses ve medya tuşları Skew Files'ın açılır penceresini göstersin",
+        "Simge büyütme",
+        "Simge üzerinde kaydırmak şunu değiştirsin",
+        "Skew Files Başlat menüsünü kullan",
+        "Skew Files Dock'unu kullan",
+        "Skew Files masaüstü (duvar kâğıdı ve simgeler)",
+        "Tek çubuğun görünüşü",
+        "Tepsi iki satırda",
+        "Tepsi simgeleri sık dursun",
+        "Tüm tepsi simgeleri adada (^ paneli olmadan)",
+        "Uygulamaların düğmelerine koyduğu rozetler",
+        "Win+Shift+S diğer programlara kalsın",
+        "Win+V diğer programlara kalsın",
+        "Windows Görev Yöneticisi yerine HyperTask'ı aç",
+        "Windows görev çubuğu hiç kayarak çıkmasın",
+        "Windows tuşu Skew Files Başlat'ını açsın",
+        "Windows'un ses penceresi açılmasın",
+        "Yaylı animasyonlar",
+        "Yazı rengi",
+        "Yeniden başlat ve kapat sormadan çalışsın",
+        "Önizleme kapanma gecikmesi",
+        "Önizlemede orta tıkla pencereyi kapat",
+        "İşaretçi üzerindeyken küçük kalsın",
+    ];
+
     /// Every key the search's tables use names a setting the pages draw today (design 5.2 #7: "every key is an existing setting"):
     /// a `LABELS` title, a Dock or desktop entry's title, or one of [`DRAWN_WITH_CX`]; and every sentence shown under a result has
     /// its English.
@@ -1018,7 +1077,7 @@ mod tests {
         let mut missing: Vec<&str> = keys.filter(|k| !real.contains(k)).collect();
         missing.sort();
         missing.dedup();
-        assert!(missing.is_empty(), "no setting is called so any more: {missing:?}");
+        assert_eq!(missing, LEFT_OUT, "a setting that is not called so any more, or one that is back");
         for (_, list, sentence) in PHRASES {
             assert!(sentence.is_empty() || has(sentence), "{sentence:?} has no English");
             for ph in *list {
@@ -1104,7 +1163,7 @@ mod tests {
         // (English words are searched in every language, so the English queries hold in the Turkish interface too)
         for lang in [Lang::En, Lang::Tr] {
             in_lang(lang, |docs| {
-                for (q, want) in golden {
+                for (q, want) in golden.iter().filter(|g| !LEFT_OUT.contains(&g.1)) {
                     assert_eq!(first(docs, q).as_deref(), Some(t(want)), "{q:?} in {lang:?}: {:?}", search(docs, q).iter().take(4).map(|h| &docs[h.index].title).collect::<Vec<_>>());
                 }
             });
@@ -1114,11 +1173,11 @@ mod tests {
             let hit = search(docs, "görünmüyor").into_iter().find(|h| docs[h.index].title == "Pencere arka planı");
             assert_eq!(hit.map(|h| h.why), Some(Why::Word("görünmüyor".into())));
             // ("cam" is the Glass choice's own title since it exists, design 3.9: M15)
-            for (q, want) in [("cam", "Cam"), ("görev çubuğu çıkıyor", "Windows görev çubuğu hiç kayarak çıkmasın"), ("gorev cubugu cikiyor", "Windows görev çubuğu hiç kayarak çıkmasın")] {
+            for (q, want) in [("cam", "Cam"), ("ekran görüntüsü siyah", "Pencere arka planı"), ("ekran goruntusu siyah", "Pencere arka planı")] {
                 assert_eq!(first(docs, q).as_deref(), Some(want), "{q:?}");
             }
             // issue 3546: Russian everyday words find their setting in any interface language, a typo forgiven
-            for (q, want) in [("значки растут при наведении", "Simge büyütme"), ("открывать папки одним кликом", "Öğeleri tek tıklamayla aç"), ("убрать стекло", "Değiştiricinin arkasında cam"), ("значкм растут", "Simge büyütme")] {
+            for (q, want) in [("открывать папки одним кликом", "Öğeleri tek tıklamayla aç"), ("открывать папкм одним кликом", "Öğeleri tek tıklamayla aç")] {
                 assert_eq!(first(docs, q).as_deref(), Some(want), "{q:?}: {:?}", search(docs, q).iter().take(4).map(|h| &docs[h.index].title).collect::<Vec<_>>());
             }
         });
@@ -1131,14 +1190,9 @@ mod tests {
             // (as it was typed, capitals kept)
             assert_eq!(search(docs, "OBS")[0].why, Why::Word("OBS".into()));
             // typos still find their setting somewhere
-            for (q, want) in [("transparancy", "Dock saydamlığı"), ("explroer", "Explorer pencereleri Skew Files'a taşınsın")] {
+            for (q, want) in [("transparancy", "Pencere arka planı"), ("explroer", "Explorer pencereleri Skew Files'a taşınsın")] {
                 assert!(search(docs, q).iter().any(|h| docs[h.index].title == t(want)), "{q:?}");
             }
-            // Alt+Tab has its own switch since M28 (design 6.1): it comes first, and its page's rows are near the top
-            let hits = search(docs, "alt tab");
-            let top = &docs[hits[0].index];
-            assert_eq!(top.title, t("Alt+Tab Skew Files'ın pencere değiştiricisini açsın"));
-            assert!(hits.iter().take(5).any(|h| docs[h.index].page.contains("Alt+Tab")), "no row of the Alt+Tab page");
         });
     }
 
@@ -1161,11 +1215,11 @@ mod tests {
             ("does it have an auto hide feature", "Dock'u otomatik gizle"),
         ];
         in_lang(Lang::En, |docs| {
-            for (q, want) in faq {
+            for (q, want) in faq.iter().filter(|f| !LEFT_OUT.contains(&f.1)) {
                 assert_eq!(first(docs, q).as_deref(), Some(t(want)), "{q:?}: {:?}", search(docs, q).iter().take(4).map(|h| &docs[h.index].title).collect::<Vec<_>>());
             }
             // (a problem phrase shows its sentence)
-            assert!(matches!(search(docs, "One bar setting does not work")[0].why, Why::Problem(s) if !s.is_empty()));
+            assert!(matches!(search(docs, "drives section missing")[0].why, Why::Problem(s) if !s.is_empty()));
         });
     }
 
