@@ -175,6 +175,8 @@ foreach ($round in 1..5) {
   }
 }
 Say "in front: $([Desk]::Front())"
+# A new Explorer may open the Start of Windows by itself, and Skew steps aside for that.
+[Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Say "taskbar before: $(Taskbar)"
 Shot "0-before"
 if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing can be tested."; exit 3 }
