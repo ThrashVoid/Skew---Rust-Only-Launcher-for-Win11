@@ -99,6 +99,7 @@ mod stack {
         let mut r = vec![];
         unsafe {
             let (process, me) = (GetCurrentProcessId(), GetCurrentThreadId());
+            let waits = waits(process);
             let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) else { return r };
             let mut e = THREADENTRY32 { dwSize: size_of::<THREADENTRY32>() as u32, ..Default::default() };
             let mut more = Thread32First(list, &mut e).is_ok();
@@ -110,7 +111,11 @@ mod stack {
                         let [a, z, k, u] = &mut times;
                         let _ = GetThreadTimes(t, a, z, k, u);
                         let ms = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
-                        r.push((format!("{} {name}, after {} ms of work,", e.th32ThreadID, ms(times[2]) + ms(times[3])), of(t)));
+                        let wait = waits.iter().find(|w| w.0 == e.th32ThreadID).map_or(String::new(), |w| format!(" {}", w.1));
+                        let (s, held) = of(t);
+                        let there = s.first().is_some_and(|at| in_memory(*at));
+                        let page = if there { "" } else { " (a page that is not in memory)" };
+                        r.push((format!("{} {name}, after {} ms of work,{wait}{page}{}", e.th32ThreadID, ms(times[2]) + ms(times[3]), files(&held)), s));
                         let _ = CloseHandle(t);
                     }
                 }
@@ -120,15 +125,61 @@ mod stack {
         }
         r
     }
+    /// What every thread of ours is doing for Windows: its state (2 runs, 5 waits, 1 and 7 want the processor) and, if it
+    /// waits, the number of the reason (KWAIT_REASON; 2 and 9 are a page from the disk).
+    fn waits(process: u32) -> Vec<(u32, String)> {
+        use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
+        use windows::Win32::System::WindowsProgramming::{SYSTEM_PROCESS_INFORMATION, SYSTEM_THREAD_INFORMATION};
+        let mut all = vec![0u64; 512 * 1024];
+        let mut r = vec![];
+        unsafe {
+            if NtQuerySystemInformation(SystemProcessInformation, all.as_mut_ptr() as _, size_of_val(&all[..]) as u32, &mut 0).is_err() {
+                return r;
+            }
+            let mut p = all.as_ptr() as *const SYSTEM_PROCESS_INFORMATION;
+            while (*p).UniqueProcessId.0 as usize != process as usize {
+                if (*p).NextEntryOffset == 0 {
+                    return r;
+                }
+                p = p.byte_add((*p).NextEntryOffset as usize);
+            }
+            for t in std::slice::from_raw_parts(p.add(1) as *const SYSTEM_THREAD_INFORMATION, (*p).NumberOfThreads as usize) {
+                r.push((t.ClientId.UniqueThread.0 as usize as u32, format!("state {} reason {}", t.ThreadState, t.WaitReason)));
+            }
+        }
+        r
+    }
+    fn in_memory(at: u64) -> bool {
+        use windows::Win32::System::ProcessStatus::{QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
+        let mut i = PSAPI_WORKING_SET_EX_INFORMATION { VirtualAddress: at as _, ..Default::default() };
+        unsafe { QueryWorkingSetEx(GetCurrentProcess(), &raw mut i as _, size_of_val(&i) as u32).is_ok() && i.VirtualAttributes.Flags & 1 == 1 }
+    }
+    /// The files that a thread is reading as if they were memory, by what it holds in its registers.
+    fn files(held: &[u64]) -> String {
+        use windows::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_MAPPED};
+        use windows::Win32::System::ProcessStatus::GetMappedFileNameW;
+        let mut r = String::new();
+        for at in held {
+            let mut i = MEMORY_BASIC_INFORMATION::default();
+            if unsafe { VirtualQuery(Some(*at as _), &mut i, size_of_val(&i)) } == 0 || i.Type != MEM_MAPPED {
+                continue;
+            }
+            let mut name = [0u16; 260];
+            let n = unsafe { GetMappedFileNameW(GetCurrentProcess(), *at as _, &mut name) } as usize;
+            let there = if in_memory(*at) { "" } else { ", not in memory" };
+            r += &format!(" [{} at {:x}{there}]", String::from_utf16_lossy(&name[..n]), at - i.AllocationBase as u64);
+        }
+        r
+    }
     /// Where a thread is, and everything on its stack that may be a place it returns to. Nothing in here may wait for
     /// anything while the thread stands still, because the thread could be what it waits for.
-    fn of(thread: HANDLE) -> Vec<u64> {
+    fn of(thread: HANDLE) -> (Vec<u64>, Vec<u64>) {
         let mut all = vec![0u8; 16 * 1024];
-        let mut c = Aligned(CONTEXT { ContextFlags: CONTEXT_CONTROL_AMD64, ..Default::default() });
+        let mut c = Aligned(CONTEXT { ContextFlags: CONTEXT_CONTROL_AMD64 | CONTEXT_INTEGER_AMD64 | CONTEXT_FLOATING_POINT_AMD64, ..Default::default() });
         let mut n = 0;
         unsafe {
             if SuspendThread(thread) == u32::MAX {
-                return vec![];
+                return (vec![], vec![]);
             }
             if GetThreadContext(thread, &mut c.0).is_ok() {
                 // Page by page, since the stack may end before.
@@ -144,7 +195,13 @@ mod stack {
             }
             ResumeThread(thread);
         }
-        std::iter::once(c.0.Rip).chain(all[..n].as_chunks().0.iter().map(|b| u64::from_le_bytes(*b))).collect()
+        // Code for ARM has more registers, and the rest of them is found here. The first is the place it returns to.
+        let more = unsafe { c.0.Anonymous.FltSave.FloatRegisters.map(|r| r.Low) };
+        let c = &c.0;
+        let mut held = vec![c.Rax, c.Rcx, c.Rdx, c.Rbx, c.Rbp, c.Rsi, c.Rdi, c.R8, c.R9, c.R10, c.R11, c.R12, c.R13, c.R14, c.R15];
+        held.extend(more);
+        let stack = all[..n].as_chunks().0.iter().map(|b| u64::from_le_bytes(*b));
+        ([c.Rip, more[0]].into_iter().chain(stack).collect(), held)
     }
     /// Is there a call just before it? Windows on ARM has code of its own kind in its libraries, also for our programs.
     fn after_call(at: u64) -> bool {

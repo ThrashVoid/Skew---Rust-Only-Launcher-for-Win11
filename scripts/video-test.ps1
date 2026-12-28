@@ -5,6 +5,7 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Cut, [s
 $limits = @{ open = 1200; memory = 160; idle = 0.5; answer = 200; save = 400; pack = 1500 }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
+. "$PSScriptRoot\threads.ps1"
 $Exe = (Resolve-Path $Exe).Path; $Cut = (Resolve-Path $Cut).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -69,8 +70,10 @@ function Until($what, $seconds) {
   $null
 }
 function Load($p, $seconds) {
-  $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
-  ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
+  $p.Refresh(); $was = [Threads]::Used($p.Id); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
+  $l = ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
+  $script:busy = [Threads]::Since($p.Id, $was)
+  $l
 }
 # Windows 11 on ARM offers to install Linux in the middle of it, in a window that takes any key for a yes.
 function Ours {
@@ -131,7 +134,7 @@ Check "it has the keyboard" ([Win]::Front() -eq $p.Id)
 $first = Shot "9-video"
 # Windows counts in steps of 15.6 ms: in 8 seconds three of them were already 0.59 %. In 30 seconds the limit is ten.
 $l = Load $p 30
-Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow)
+Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); $busy | ForEach-Object { Say "      at work: $_" }
 $p.Refresh(); $mb = $p.PrivateMemorySize64 / 1MB
 Check ("it takes {0:n1} MB, at most {1}" -f $mb, ($limits.memory * $slow)) ($mb -le $limits.memory * $slow)
 
