@@ -15,7 +15,7 @@ use skew_core::config::Island;
 use skew_core::Rect;
 use skew_platform::util::{hwnd, id as handle};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -66,6 +66,8 @@ impl Snap {
 
 thread_local! {
     static SNAPS: RefCell<HashMap<isize, Rc<Snap>>> = RefCell::default();
+    /// The windows a screen reader or the like has asked about.
+    static ASKED: RefCell<HashSet<isize>> = RefCell::default();
     /// What was chosen in a list last time, so that a change is said once.
     static CHOSEN: RefCell<String> = RefCell::default();
 }
@@ -184,7 +186,9 @@ pub fn focused(a: &App) {
 }
 /// The window is about to go.
 pub fn forget(win: isize) {
-    if SNAPS.with_borrow_mut(|s| s.remove(&win)).is_some() {
+    SNAPS.with_borrow_mut(|s| s.remove(&win));
+    // Only what somebody asked about: this can take Windows half a second, as moving the dock to another edge showed.
+    if ASKED.with_borrow_mut(|s| s.remove(&win)) {
         unsafe {
             UiaReturnRawElementProvider(hwnd(win), WPARAM(0), LPARAM(0), None);
         }
@@ -196,6 +200,7 @@ pub fn answer(h: HWND, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
     if l.0 as i32 != UiaRootObjectId || !SNAPS.with_borrow(|s| s.contains_key(&win)) {
         return None;
     }
+    ASKED.with_borrow_mut(|s| s.insert(win));
     let root: IRawElementProviderSimple = Root { win }.into();
     Some(unsafe { UiaReturnRawElementProvider(h, w, l, &root) })
 }

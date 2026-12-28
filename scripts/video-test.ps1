@@ -68,8 +68,6 @@ function Until($what, $seconds) {
   while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 5 }
   $null
 }
-# The name is taken first, with nothing in it, and the video follows when it is whole.
-function Written($f) { (Test-Path $f) -and (Get-Item $f).Length -gt 0 }
 function Load($p, $seconds) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
   ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
@@ -83,6 +81,15 @@ function Ours {
   }
 }
 function Keys($k, $wait = 500) { Ours; [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+# Where the time goes when something is saved, in milliseconds of the day.
+$env:SKEW_SAVES = "$Out\saves.txt"
+function Now { [int64][DateTime]::UtcNow.TimeOfDay.TotalMilliseconds }
+function Steps($from) {
+  Start-Sleep -Milliseconds 300
+  Say "        $from the key is sent; in front now: $([Win]::Title())"
+  Get-Content $env:SKEW_SAVES -ErrorAction SilentlyContinue | ForEach-Object { Say "        $_" }
+  Remove-Item $env:SKEW_SAVES -ErrorAction SilentlyContinue
+}
 # How many points differ between two pictures, in a hundred, looking at every fourth one.
 function Differ($a, $b) {
   $n = 0; $all = 0
@@ -147,10 +154,10 @@ Keys "s"
 Keys "s"
 $null = Shot "9-video-pieces"
 Keys "{UP}"; Keys "{DEL}"
-Keys "^s" 200
+$from = Now; Keys "^s" 200
 $new = "$work\valley ü - cut.mp4"
-$ms = Until { Written $new } 20
-Check "saved after $ms ms" ($null -ne $ms)
+$ms = Until { (Test-Path $new) -and (Get-Item $new).Length -gt 0 } 20
+Check "saved after $ms ms" ($null -ne $ms); Steps $from
 Start-Sleep 1
 $null = Shot "9-video-saved"
 Check "the original is as it was" ((Get-FileHash $film).Hash -eq $sum)
@@ -178,12 +185,12 @@ function Save-Next($n, $before) {
   $f = "$work\valley ü - cut $n.mp4"
   Ours
   if ($before) { [Windows.Forms.SendKeys]::SendWait($before) }
-  $t = [Diagnostics.Stopwatch]::StartNew()
+  $from = Now; $t = [Diagnostics.Stopwatch]::StartNew()
   [Windows.Forms.SendKeys]::SendWait("^s")
-  $there = Until { Written $f } 20
+  $there = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   if ($null -eq $there) { $null = Shot "9-video-stuck"; Write-Host "      nothing came, and in front is: $([Win]::Title())" }
-  $ms; Start-Sleep 1
+  Steps $from; $ms; Start-Sleep 1
 }
 $ms = Save-Next 3
 Check "saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
@@ -215,10 +222,10 @@ foreach ($e in "mp4", "mkv") {
   # The end goes away, and what is left is saved.
   $was = $p; $p = $q
   Keys "{HOME}"; 1..4 | ForEach-Object { Keys "^{RIGHT}" 150 }; Keys "o" 1500
-  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $null = Until { Written "$long\long - cut.$e" } 20
+  $from = Now; $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $f = "$long\long - cut.$e"; $null = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   Check "a part of the $e saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
-  $p = $was
+  Steps $from; $p = $was
   Say "      $((& $Cut "$long\long - cut.$e")[0])"
   $q.Kill(); $q.WaitForExit()
 }

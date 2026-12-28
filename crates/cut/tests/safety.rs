@@ -196,3 +196,12 @@ fn matroska_stays_matroska() {
     assert_eq!(c.keys(), [0.0, 0.75, 1.5]);
     assert!(s.fits(&c) && !s.fits(&Source::open(&d.at("a.mp4")).unwrap()));
 }
+
+#[test]
+fn what_does_not_go_together_leaves_nothing_behind() {
+    let d = Folder::new("apart");
+    fs::write(d.at("b.mkv"), MATROSKA).unwrap();
+    let (a, b) = (Source::open(&d.at("a.mp4")).unwrap(), Source::open(&d.at("b.mkv")).unwrap());
+    assert_eq!(export(&[&a, &b], &[(0, ALL).into(), (1, ALL).into()], &d.at("out.mp4"), &mut |_| true), Err(Fault::Different));
+    assert_eq!(d.names(), ["a.mp4", "b.mkv"]);
+}

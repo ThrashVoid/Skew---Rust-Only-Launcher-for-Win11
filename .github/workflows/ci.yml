@@ -145,9 +145,9 @@ jobs:
         part: [basics, blocks, shortcuts, lyrics, kill, laptop, install]
         round: [1]
         include:
-          - { os: windows-11-arm, part: basics, round: 2 }
-          - { os: windows-11-arm, part: basics, round: 3 }
-          - { os: windows-11-arm, part: basics, round: 4 }
+          - { os: windows-11-arm, part: blocks, round: 2 }
+          - { os: windows-11-arm, part: blocks, round: 3 }
+          - { os: windows-11-arm, part: blocks, round: 4 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
