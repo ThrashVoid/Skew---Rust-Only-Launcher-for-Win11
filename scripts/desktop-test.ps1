@@ -541,8 +541,8 @@ function InSkew {
   foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
   Get-Process skewfiles -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  # A window that is just closing is still in the list, as nothing.
-  (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { $_.Quit() }
+  # A window that is just closing is still in the list, as nothing, or goes before it is asked.
+  (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { try { $_.Quit() } catch { Say "      a window was gone already" } }
   $ours
 }
 Set-Content "$env:SKEW_HOME\folders.on" ""
