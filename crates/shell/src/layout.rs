@@ -77,15 +77,6 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     placed.into_iter().map(place).collect()
 }
 
-/// The one piece of glass all islands at rest lie on. Its round ends reach past the first and the last of them.
-pub fn dock(st: &State, ctx: Ctx, places: &[(Island, Rect)]) -> Option<Rect> {
-    let mut row = places.iter().filter(|(i, r)| !cornered(ctx, *i, *r)).map(|p| p.1);
-    let first = row.next()?;
-    let (x, end) = row.fold((first.x, first.right()), |a, r| (a.0.min(r.x), a.1.max(r.right())));
-    let y = if st.cfg.bar.edge == Edge::Bottom { ctx.h - MARGIN - bar::H } else { MARGIN };
-    Some(rect(x - OVER, y, end - x + 2.0 * OVER, bar::H))
-}
-const OVER: f32 = 6.0;
 /// Whether this is the button for the desktop, in a corner of its own.
 pub fn cornered(ctx: Ctx, i: Island, r: Rect) -> bool {
     i == Island::ShowDesktop && r.right() > ctx.w - MARGIN - 1.0

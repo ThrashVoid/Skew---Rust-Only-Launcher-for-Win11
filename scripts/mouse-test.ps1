@@ -36,6 +36,7 @@ public static class Hand {
   public static void Click(int x, int y) { Go(x, y); Do(2); Do(4); }
   public static void Right(int x, int y) { Go(x, y); Do(8); Do(16); }
   public static void Twice(int x, int y) { Go(x, y); Do(2); Do(4); Do(2); Do(4); }
+  public static void Point(int x, int y) { Go(x, y); }
   public static void Away() { Real(); SetCursorPos(400, 5); }
   public static void Drag(int x, int y, int tx, int ty) {
     Go(x, y); Do(2);
@@ -144,7 +145,7 @@ if ($Scale -ne 100) {
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-mouse-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
-Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
+Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ndark_icons = $(if ($Scale -eq 100) { "false" } else { "true" })"
 $dir = Join-Path ([IO.Path]::GetTempPath()) "skew mouse"
 Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$dir\Inside" | Out-Null
@@ -157,6 +158,23 @@ $null = Wait 30 { (Parts "--watch").Count -gt 0 }; Start-Sleep 6
 $dock = Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'" | Where-Object { $_.CommandLine -notmatch " --\w" } | Select-Object -First 1 -ExpandProperty ProcessId
 Say "      on it: $(Names $dock)"
 Shot "1-dock"
+# How much of the mark on Start looks different a moment later.
+function Turning($at) {
+  $n = [int](16 * $Scale / 100); $two = foreach ($i in 1, 2) {
+    $b = New-Object Drawing.Bitmap (2 * $n), (2 * $n); $g = [Drawing.Graphics]::FromImage($b)
+    $g.CopyFromScreen($at[0] - $n, $at[1] - $n, 0, 0, $b.Size); $g.Dispose(); $b; Start-Sleep -Milliseconds 110
+  }
+  $k = 0
+  for ($y = 0; $y -lt 2 * $n; $y += 2) { for ($x = 0; $x -lt 2 * $n; $x += 2) { if ([Math]::Abs($two[0].GetPixel($x, $y).G - $two[1].GetPixel($x, $y).G) -gt 40) { $k++ } } }
+  $two | ForEach-Object { $_.Dispose() }; $k / ($n * $n)
+}
+$at = Where-Is $dock "Start"
+if ($at) {
+  [Hand]::Point($at[0], $at[1]); Start-Sleep -Milliseconds 600
+  $on = Turning $at; [Hand]::Away(); Start-Sleep 2; $off = Turning $at
+  Say ("      the mark: {0:p0} moves under the pointer, {1:p0} without it" -f $on, $off)
+  Check "the mark swirls under the pointer, and rests without it" ($on -gt 0.03 -and $off -lt 0.01)
+}
 $null = Point $dock "Start"
 Check "a click opens Start" (There $dock "Search apps, files and the web")
 Shot "2-start"

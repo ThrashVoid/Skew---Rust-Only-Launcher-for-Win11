@@ -427,19 +427,13 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        Drawn::Mark => mark(p, c, r.center(r.h * 0.84, r.h * 0.84)),
+        Drawn::Mark => mark(p, c, r.center(r.h * 0.94, r.h * 0.94)),
     }
 }
 
-/// How far the mark leans, as a share of its height. Nothing else does.
-const LEAN: f32 = 0.34;
-
-/// The mark of Skew: two leaning blocks that have slid past each other.
+/// The mark of Skew: three blades around the middle.
 pub fn mark(p: &Painter, c: &Palette, r: Rect) {
-    let (w, h, gap) = (r.w * 0.8, r.h * 0.44, r.h * 0.12);
-    let radius = r.h * 0.14;
-    p.slant(rect(r.right() - w, r.y, w, h), LEAN, radius, c.accent);
-    p.slant(rect(r.x, r.y + h + gap, w, h), LEAN, radius, c.accent.mix(c.text, 0.6));
+    p.swirl(r, c.accent, c.text);
 }
 
 /// `1,5 GB` style, short.

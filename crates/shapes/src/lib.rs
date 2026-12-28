@@ -2,5 +2,6 @@
 pub mod color;
 pub mod geom;
 pub mod pixel;
+pub mod swirl;
 
 pub use geom::{rect, Rect};

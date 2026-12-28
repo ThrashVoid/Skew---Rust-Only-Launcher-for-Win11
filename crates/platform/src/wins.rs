@@ -170,7 +170,7 @@ pub fn icon(h: isize) -> Option<Pixels> {
     // These belong to the window and are not ours to destroy.
     let read = |i: usize| (i != 0).then(|| image::from_hicon(HICON(i as _))).flatten();
     let own = [ICON_BIG, ICON_SMALL2, ICON_SMALL].into_iter().find_map(|k| read(asked(k)));
-    own.or_else(|| [GCLP_HICON, GCLP_HICONSM].into_iter().find_map(|i| read(of_class(i)))).map(image::trim)
+    own.or_else(|| [GCLP_HICON, GCLP_HICONSM].into_iter().find_map(|i| read(of_class(i)))).map(image::trim).map(image::dressed)
 }
 
 pub fn foreground() -> isize {

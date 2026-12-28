@@ -664,6 +664,7 @@ impl Host {
         let data = util::data_dir();
         let cfg = Desktop::load(&Desktop::path(&data));
         let shell = Config::load(&profile::settings(&data));
+        skew_platform::image::MONO.store(shell.look.dark_icons, std::sync::atomic::Ordering::Relaxed);
         // Those that stay as they are should not blink.
         let lies = |c: &Desktop| c.widgets.iter().map(|w| (w.kind, w.screen.clone(), [w.x, w.y, w.scale].map(f32::to_bits))).collect::<Vec<_>>();
         let same = lies(&cfg) == lies(&self.cfg) && shell == self.shell && !self.items.is_empty();

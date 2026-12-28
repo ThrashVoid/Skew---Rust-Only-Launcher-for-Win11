@@ -72,7 +72,7 @@ needs many scripts is loaded beside the painting (`painter::foresee`).
 
 ## Glass
 
-All islands stand on one plate (`overlay::Dock`), round at both ends, and have no glass of their own. A panel is a glass by itself.
+Every island is a glass of its own, as in Smooth, with a gap to the next. A panel is a glass by itself.
 
 A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
 set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
@@ -104,8 +104,8 @@ oscillation.
 
 Three things move on layers of their own, so that they never have to know about each other:
 
-- An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back. The dock and its islands go together, as one plate
-  that keeps its size; only the icons rise in a wave from the pointer. The pill alone, with news while the dock is away, comes out from below itself.
+- An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back, in a wave that starts at the
+  pointer: the island under it sets off at once, the others follow and spread out from there. The pill alone, with news while the dock is away, comes out from below itself.
 - An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
   and hops.
 - The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.

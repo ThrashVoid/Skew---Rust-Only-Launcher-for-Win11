@@ -157,7 +157,6 @@ pub struct Glass {
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
-    bare: Cell<bool>,
     lifted: Cell<f32>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
@@ -233,7 +232,6 @@ impl Glass {
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
-            bare: Cell::new(false),
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
@@ -411,20 +409,6 @@ impl Glass {
         self.visible.set(false);
         self.fade_until.set(None);
         self.root.SetIsVisible(false)
-    }
-    /// Only its content, because it lies on glass that is there already.
-    pub fn bare(&self, on: bool, time: Duration) -> Result<()> {
-        if self.bare.replace(on) == on {
-            return Ok(());
-        }
-        let to = if on { 0.0 } else { 1.0 };
-        fade(&self.backdrop, None, to, time, Duration::ZERO)?;
-        fade(&self.tint, None, to, time, Duration::ZERO)?;
-        fade(&self.rim, None, to, time, Duration::ZERO)?;
-        fade(&self.shadow, None, to, time, Duration::ZERO)
-    }
-    pub fn is_bare(&self) -> bool {
-        self.bare.get()
     }
     /// Give way a little under the finger.
     pub fn press(&self, down: bool, on: Option<Spring>) -> Result<()> {

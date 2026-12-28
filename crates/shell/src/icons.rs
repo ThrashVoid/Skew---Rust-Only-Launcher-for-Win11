@@ -34,7 +34,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
         return image::load(p, crate::jobs::BIG).ok().or_else(|| apps::preview(p, 256));
     }
     if let Some(p) = key.strip_prefix(STORE) {
-        return PICTURES.iter().find(|x| x.0 == p).and_then(|x| image::decode(x.1, 0).ok());
+        let shot = p.rsplit_once('-').is_some_and(|e| e.1.parse::<u8>().is_ok());
+        let p = PICTURES.iter().find(|x| x.0 == p).and_then(|x| image::decode(x.1, 0).ok());
+        return if shot { p } else { p.map(image::dressed) };
     }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();
@@ -51,7 +53,7 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     let ext = std::path::Path::new(key).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     // An icon chosen by the user.
     if key.contains(":\\") && ["png", "jpg", "jpeg", "ico", "webp", "bmp"].contains(&ext.as_str()) {
-        return image::load(key, 96).ok();
+        return image::load(key, 96).ok().map(image::dressed);
     }
     // Without an icon in the program Windows would only give a blank one.
     let own = window.filter(|_| ext == "exe" && !apps::has_icon(key)).and_then(wins::icon);

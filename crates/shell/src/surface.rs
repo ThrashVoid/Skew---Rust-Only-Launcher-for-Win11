@@ -19,6 +19,9 @@ use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+/// One turn of the mark under the pointer.
+const TURN: Duration = Duration::from_millis(900);
+const HALF: f32 = 180.0;
 /// As many as a touchpad tells about.
 const FINGERS: usize = 5;
 
@@ -257,6 +260,9 @@ pub struct Page {
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
     turned: bool,
+    /// Full turns the mark has made, and since when it is making more.
+    turns: f32,
+    spins: Option<Instant>,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
     fingers: Option<Fingers>,
@@ -295,6 +301,8 @@ impl Page {
             sprites: HashMap::new(),
             gone: vec![],
             turned: false,
+            turns: 0.0,
+            spins: None,
             held: None,
             fingers: None,
             out: Out::default(),
@@ -584,20 +592,44 @@ impl Page {
         for l in self.sprites.values().filter(|l| l.sprite.magnify) {
             let Some((_, p)) = &l.pic else { continue };
             let far = (l.sprite.r.cx() - x).abs();
-            let after = after + cx.motion.wave(far);
+            let after = after + cx.motion.wave(far * 2.2);
             let on = cx.motion.emerge((1.0 - far / 400.0).max(0.0));
             go(&p.visual, h!("Offset.Y"), on.map(|_| down), 0.0, on, after)?;
             scale(&p.visual, on.map(|_| 0.3), 1.0, on, after)?;
         }
         Ok(())
     }
-    /// The mark lies on its side while Start is open.
+    /// Whether the pointer is on the mark, which swirls as long as it is there. Windows turns it, so it costs the dock nothing.
+    fn swirl(&mut self, cx: &Cx, on: bool) -> Result<()> {
+        if on == self.spins.is_some() || on && cx.motion.reduced {
+            return Ok(());
+        }
+        let Some((_, l)) = self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark).and_then(|l| l.pic.as_ref()) else {
+            self.spins = None;
+            return Ok(());
+        };
+        let rest = if self.turned { HALF } else { 0.0 };
+        if on {
+            play::spin(&l.visual.cast()?, self.turns + rest, TURN)?;
+            self.spins = Some(Instant::now());
+            return Ok(());
+        }
+        // It runs out in the direction it had, and never less than a third of the way around.
+        let gone = self.spins.take().map_or(0.0, |t| t.elapsed().as_secs_f32() / TURN.as_secs_f32() * 360.0);
+        self.turns = ((self.turns + gone + 120.0) / 360.0).ceil() * 360.0;
+        go(&l.visual, h!("RotationAngleInDegrees"), None, self.turns + rest, cx.motion.panel(), Duration::ZERO)
+    }
+    /// The mark lies on its head while Start is open.
     pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
         if std::mem::replace(&mut self.turned, on) == on {
             return Ok(());
         }
+        // While it swirls it comes to rest there later.
+        if self.spins.is_some() {
+            return Ok(());
+        }
         match self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark).and_then(|l| l.pic.as_ref()) {
-            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 90.0 } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
+            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, self.turns + if on { HALF } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
             None => Ok(()),
         }
     }
@@ -746,6 +778,9 @@ impl Page {
     }
 
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
+        let pic = p.and_then(|p| self.spot(p)).and_then(|s| s.pic.as_ref()).and_then(|k| self.sprites.get(k));
+        let on = pic.is_some_and(|l| l.sprite.draw == Drawn::Mark);
+        self.swirl(cx, on)?;
         let k = cx.scale;
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.r, s.glow?))));
         let (time, spring) = (cx.motion.content_in().mul_f32(0.6), cx.motion.feedback());

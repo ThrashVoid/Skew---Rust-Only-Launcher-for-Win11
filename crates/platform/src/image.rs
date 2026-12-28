@@ -19,6 +19,23 @@ impl std::fmt::Debug for Pixels {
     }
 }
 
+/// Whether the icons of apps are shown in black and white on dark. Every process of ours takes it from the settings.
+pub static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The icon of an app the way it is shown.
+pub fn dressed(p: Pixels) -> Pixels {
+    if !MONO.load(std::sync::atomic::Ordering::Relaxed) {
+        return p;
+    }
+    Pixels { bgra: skew_core::mono::plate(&p.bgra, p.w as usize, p.h as usize), ..p }
+}
+/// The same for the small signs beside the clock.
+pub fn dressed_sign(p: &Pixels) -> Vec<u8> {
+    if !MONO.load(std::sync::atomic::Ordering::Relaxed) {
+        return p.bgra.clone();
+    }
+    skew_core::mono::sign(&p.bgra, p.w as usize, p.h as usize)
+}
+
 impl Pixels {
     pub fn rgba(&self) -> Vec<u8> {
         self.bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()

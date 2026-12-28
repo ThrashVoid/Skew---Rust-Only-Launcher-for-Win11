@@ -18,6 +18,7 @@ pub mod looks;
 pub mod lyrics;
 pub mod market;
 pub mod media;
+pub mod mono;
 pub mod procs;
 pub mod profile;
 pub mod quickadd;

@@ -396,6 +396,7 @@ struct Look {
 fn look(dark: Option<bool>) -> Look {
     let mut cfg = Config::load(&profile::settings(&util::data_dir()));
     let sys = util::system_look();
+    skew_platform::image::MONO.store(cfg.look.dark_icons, Relaxed);
     // For pictures, whatever is chosen on this computer.
     if dark.is_some() && std::env::var_os("SKEW_SKIN").is_some_and(|s| s == "pixel") {
         cfg.look.skin = Skin::Pixel;

@@ -265,6 +265,7 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             accent(l);
+            l.toggle(tr("Dark icons"), tr("Every app icon in black and white"), cfg.look.dark_icons, |c| c.look.dark_icons ^= true);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));

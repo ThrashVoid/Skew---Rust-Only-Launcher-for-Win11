@@ -4,7 +4,7 @@ use crate::gfx::Gfx;
 use crate::pixel;
 use skew_shapes::color::{Color, Palette};
 use skew_shapes::pixel::{notched, ring, Skin, CELL};
-use skew_shapes::{rect, Rect};
+use skew_shapes::{rect, swirl, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -452,6 +452,34 @@ impl<'a> Painter<'a> {
             build(&s);
             s.Close().ok()?;
             Some(g)
+        }
+    }
+    /// The mark of Skew, as large as `a`: the first blade in one colour, the others in another.
+    pub fn swirl(&self, a: Rect, first: Color, others: Color) {
+        let (x, y, k) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0);
+        for n in 0..swirl::BLADES {
+            let Some(b) = self.brush(if n == 0 { first } else { others }) else { return };
+            let shape = swirl::blade(n);
+            if self.blocky.is_some() {
+                let (q, u) = (self.snapped(a), 1.0 / self.scale.max(0.1) * (self.scale * a.h / 16.0).round().max(1.0));
+                let cells = (q.w / u).ceil() as i32;
+                for i in 0..cells * cells {
+                    let c = rect(q.x + (i % cells) as f32 * u, q.y + (i / cells) as f32 * u, u, u);
+                    if swirl::within(&shape, (c.cx() - x) / k, (c.cy() - y) / k) {
+                        unsafe { self.dc.FillRectangle(&r(c), &b) }
+                    }
+                }
+                continue;
+            }
+            let g = self.path(|s| unsafe {
+                let at = |p: &(f32, f32)| v2(x + p.0 * k, y + p.1 * k);
+                s.BeginFigure(at(&shape[0]), D2D1_FIGURE_BEGIN_FILLED);
+                shape[1..].iter().for_each(|p| s.AddLine(at(p)));
+                s.EndFigure(D2D1_FIGURE_END_CLOSED);
+            });
+            if let (true, Some(g)) = (self.sees(a), g) {
+                unsafe { self.dc.FillGeometry(&g, &b, None) }
+            }
         }
     }
     /// An arc from twelve o'clock, clockwise; `from` and `to` in 0..=1.

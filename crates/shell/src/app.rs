@@ -1355,6 +1355,13 @@ impl App {
 
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
+        let dark = self.st.cfg.look.dark_icons;
+        if skew_platform::image::MONO.swap(dark, Relaxed) != dark {
+            // All of them are asked for again when they are drawn.
+            self.st.icons.borrow_mut().clear();
+            self.tray_pictures();
+            self.dirty |= topic::ICONS | topic::TRAY;
+        }
         let (cfg, sys) = (&self.st.cfg, self.st.look);
         skew_core::i18n::set_language(skew_core::i18n::resolve(&cfg.general.language, sys.language));
         skew_core::i18n::set_typed(&util::typed_languages());
@@ -2305,17 +2312,19 @@ impl App {
         }
     }
 
+    fn tray_pictures(&mut self) {
+        let mut icons = self.st.icons.borrow_mut();
+        icons.retain(|k, _| !k.starts_with("tray:"));
+        for (i, t) in self.st.tray.iter().enumerate() {
+            let b = t.image.as_ref().map(|p| Bitmap::new(p.w, p.h, skew_platform::image::dressed_sign(p)));
+            icons.insert(format!("tray:{i}"), b);
+        }
+    }
     fn tray(&mut self, e: tray::Event) {
         match e {
             tray::Event::Icons(v) => {
-                let mut icons = self.st.icons.borrow_mut();
-                icons.retain(|k, _| !k.starts_with("tray:"));
-                for (i, t) in v.iter().enumerate() {
-                    let b = t.image.as_ref().map(|p| Bitmap::new(p.w, p.h, p.bgra.clone()));
-                    icons.insert(format!("tray:{i}"), b);
-                }
-                drop(icons);
                 self.st.tray = v;
+                self.tray_pictures();
                 self.dirty |= topic::TRAY;
             }
             tray::Event::Balloon { hwnd, title, body } => {

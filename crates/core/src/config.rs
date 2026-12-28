@@ -216,6 +216,11 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
+    /// The icons of apps in black and white on dark.
+    pub dark_icons: bool,
+    /// 0 before the movement of Smooth was the usual one again.
+    #[serde(default)]
+    pub movement: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -491,9 +496,11 @@ impl Default for Look {
             accent: Look::OWN.into(),
             font: String::new(),
             style: MotionStyle::Springy,
-            speed: MotionSpeed::Snappy,
+            speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
+            dark_icons: false,
+            movement: 1,
         }
     }
 }
@@ -628,6 +635,10 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        // 0.1.0 wrote its hurried speed into the settings of everybody, chosen or not.
+        if std::mem::replace(&mut self.look.movement, 1) == 0 && self.look.speed == MotionSpeed::Snappy {
+            self.look.speed = MotionSpeed::Normal;
+        }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.55 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 28.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -719,6 +730,13 @@ mod tests {
     fn a_picture_stays_in_its_folder() {
         let of = |p: &str| Config::parse(&format!("[general]\npicture = '{p}'\n")).general.picture;
         assert_eq!((of("picture-12.png").as_str(), of("..\\picture-12.png").as_str(), of("C:\\a.png").as_str()), ("picture-12.png", "", ""));
+    }
+    #[test]
+    fn the_hurried_speed_goes_once() {
+        let speed = |t: &str| Config::parse(t).look.speed;
+        assert_eq!(speed("[look]\nspeed = \"snappy\""), MotionSpeed::Normal);
+        assert_eq!(speed("[look]\nspeed = \"relaxed\""), MotionSpeed::Relaxed);
+        assert_eq!(speed("[look]\nspeed = \"snappy\"\nmovement = 1"), MotionSpeed::Snappy);
     }
     #[test]
     fn few_islands_or_many() {
