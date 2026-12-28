@@ -1,5 +1,5 @@
 //! The parts of Windows a window is drawn with, read from the disk before they are needed.
-use skew_platform::slow::note;
+use crate::slow::note;
 use windows::core::{w, PCWSTR};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{PrefetchVirtualMemory, WIN32_MEMORY_RANGE_ENTRY};
@@ -12,7 +12,7 @@ const ALL: [PCWSTR; 9] = [w!("d2d1"), w!("dcomp"), w!("d3d11"), w!("d3d10warp"),
 /// one page can take seconds, in the middle of drawing. This asks for all of them at once; they lie in memory that anybody
 /// can have back, and nothing waits for them.
 pub fn read() {
-    skew_platform::util::thread("ahead", || unsafe {
+    crate::util::thread("ahead", || unsafe {
         let me = GetCurrentProcess();
         let mut all = vec![];
         for n in ALL {

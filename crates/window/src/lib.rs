@@ -3,7 +3,6 @@
 //! A part implements [`App`] and calls [`run`]. It draws everything anew when something has changed, and never on a
 //! timer. Movement (what lies under the pointer, scrolling) belongs to the compositor and costs the program nothing.
 //! Slow work goes to a thread, which answers through a [`Link`]. See `examples/gallery.rs`.
-mod ahead;
 mod host;
 mod ui;
 mod uia;

@@ -6,7 +6,7 @@ use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
 use skew_cut::{export, free_name, Cut, Exact, Fault, Source};
 use skew_platform::image::{save_png, Pixels};
-use skew_platform::slow::note;
+use skew_platform::slow;
 use skew_platform::util;
 use skew_play::{pictures, recode, News, Player};
 use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
@@ -145,7 +145,7 @@ impl Wishes {
                 let times: Vec<f64> = w.keys.iter().map(|k| k.1).collect();
                 let fresh = || self.list.lock().unwrap().0 == n;
                 let mut there = true;
-                let _ = note(
+                let _ = slow::note(
                     || "small pictures".into(),
                     || {
                         pictures(&w.path, &times, w.height, |i, p| {
