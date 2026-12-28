@@ -25,7 +25,7 @@ impl Drop for Handle {
 
 /// What Windows loads for the first request of a process. While it does, everybody else in the process who needs
 /// something of Windows for the first time waits, windows too: up to 400 ms on a computer that has just started.
-const PARTS: [PCWSTR; 16] = [
+const PARTS: [PCWSTR; 19] = [
     w!("winhttp.dll"),
     w!("webio.dll"),
     w!("mswsock.dll"),
@@ -42,6 +42,9 @@ const PARTS: [PCWSTR; 16] = [
     w!("cryptsp.dll"),
     w!("rsaenh.dll"),
     w!("dpapi.dll"),
+    w!("dhcpcsvc.dll"),
+    w!("dhcpcsvc6.dll"),
+    w!("sspicli.dll"),
 ];
 /// Load all that in a quiet moment. Nothing is sent anywhere.
 pub fn ready() {
