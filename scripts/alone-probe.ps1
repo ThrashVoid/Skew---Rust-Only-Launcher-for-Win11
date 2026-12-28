@@ -116,33 +116,54 @@ function Skew-Up { Start-Process $Exe; Start-Sleep 12 }
 function Skew-Down { $null = (Start-Process $Exe "--quit" -PassThru).WaitForExit(20000) }
 $widgets = "Widgets", "WidgetService", "WidgetBoard"
 $start = "StartMenuExperienceHost", "SearchHost"
-# Would a program that starts with Windows be started a second time?
-Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" SkewProbe "cmd /c echo run>>$Out\run.txt"
 
-# Widgets count for nobody: they can be turned off in the settings of Windows as well.
-Calm; Start-Sleep 20; Calm; End-These $widgets; Start-Sleep 15
-Look "windows" 1
-Skew-Up; Start-Sleep 20; Look "skew" 1
-Say "A. Explorer stays, its Start and search are ended"
-End-These $start; Start-Sleep 40; Look "lean" 1
-Try-Apps "lean"
-Say "B. Explorer left, ShellAppRuntime beside a Skew that was there before"
-Enter-Alone; End-These ($start + $widgets)
-$sar = "$env:SystemRoot\System32\ShellAppRuntime.exe"; Say "ShellAppRuntime is there: $(Test-Path $sar)"
-Start-Sleep 10; Look "bare" 1
-if (Test-Path $sar) {
-  $p = Start-Process $sar -PassThru; Say "shell window within 10 s: $(Until { [Pc]::GetShellWindow() -ne [IntPtr]::Zero } 10)"
-  Start-Sleep 20; Say "still runs: $(-not $p.HasExited)"; Look "runtime" 1; Windows "runtime"
-  Try-Apps "after"
-  Say "C. the same, with a Skew started after it"
-  Skew-Down; Start-Sleep 3; Say "explorers after quit: $((Explorers).Count)"; Skew-Up; Try-Apps "before"
-  Say "D. without its Start and search"
-  End-These $start; Start-Sleep 30; Look "runtime, no start" 1; Try-Apps "nostart"
-  Start-Process explorer.exe "C:\Windows"; Start-Sleep 8; Shot "folder"; Windows "folder"; Say "explorers $((Explorers).Count), taskbar $(Bar)"
-  Say "programs that start with Windows were started again: $(Test-Path "$Out\run.txt")"
+# The apps of Windows only work while its ShellAppRuntime runs, which loads Start, search and widgets again. So: only while it is needed?
+$oobe = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE"
+Get-ItemProperty $oobe -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host
+Set-ItemProperty $oobe PrivacyConsentStatus 1 -ErrorAction SilentlyContinue; Set-ItemProperty $oobe LaunchUserOOBE 0 -ErrorAction SilentlyContinue
+$sar = "$env:SystemRoot\System32\ShellAppRuntime.exe"
+$all = $start + $widgets + "ShellExperienceHost", "CrossDeviceResume"
+function Go($uri) { Start-Process cmd "/c start $uri" -WindowStyle Hidden }
+function Framed($title) { @([Pc]::List() | Where-Object { $_ -match "\|ApplicationFrameWindow\|$title\|$" }).Count -gt 0 }
+function Shut-Apps { Get-Process SystemSettings, CalculatorApp, SnippingTool, ScreenClippingHost, cmd -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+function Runtime-Down { Get-Process ShellAppRuntime -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; End-These $all }
+function Events($since) {
+  foreach ($log in "Microsoft-Windows-TWinUI/Operational", "Microsoft-Windows-AppModel-Runtime/Admin", "Microsoft-Windows-Immersive-Shell/Operational", "Microsoft-Windows-Shell-Core/Operational", "Microsoft-Windows-Apps/Operational", "Microsoft-Windows-BackgroundTaskInfrastructure/Operational") {
+    $v = @(Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -ErrorAction SilentlyContinue | Sort-Object TimeCreated)
+    Say "$log $($v.Count)"
+    $v | Select-Object -First 12 | ForEach-Object { $m = "$($_.Message)" -replace "\s+", " "; Write-Host "      +$([int]($_.TimeCreated - $since).TotalMilliseconds) ms $($_.Id) $($m.Substring(0, [Math]::Min(230, $m.Length)))" }
+  }
 }
-Say "E. back"
-Get-Process ShellAppRuntime -ErrorAction SilentlyContinue | Stop-Process -Force; Explorers | Stop-Process -Force; Start-Sleep 2
-if (-not (Explorers)) { Start-Process explorer.exe }; Start-Sleep 10
-Skew-Down; Say "taskbar back: $(Until { Bar } 30)"; Try-Apps "back"
-Say "programs that start with Windows were started again: $(Test-Path "$Out\run.txt")"
+Get-Command -Name Get-WinEvent | Out-Null
+Say "logs: $((Get-WinEvent -ListLog *TWinUI*, *Immersive*, *AppModel*, *Shell-Core* -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName)=$($_.IsEnabled)" }) -join '; ')"
+Calm; Start-Sleep 20; Calm; Look "windows" 1
+Skew-Up; Start-Sleep 20; Calm; Look "skew" 1
+Say "F. Explorer stays, what nobody uses is asked to give its memory back"
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Trim { [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr p); }'
+$views = (Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'").ProcessId
+Get-Process ($all + "explorer") -ErrorAction SilentlyContinue | ForEach-Object { $null = [Trim]::EmptyWorkingSet($_.Handle) }
+foreach ($i in $views) { try { $null = [Trim]::EmptyWorkingSet((Get-Process -Id $i).Handle) } catch {} }
+Start-Sleep 60; Look "trimmed" 1
+Say "G. alone"
+Enter-Alone; End-These $all; Start-Sleep 25; Look "bare" 1
+$at = Get-Date; Go "ms-settings:display"; Start-Sleep 5
+$t = [Diagnostics.Stopwatch]::StartNew(); $null = Start-Process $sar -PassThru
+Say "asked before the runtime was there, then helped after 5 s: $(Until { Framed 'Settings' } 45) after $($t.ElapsedMilliseconds) ms"; Start-Sleep 3; Shot "helped"; Windows "helped"; Events $at
+Start-Sleep 15; Look "runtime" 1
+Say "H. down again"
+Shut-Apps; Runtime-Down; Start-Sleep 30; Look "bare again" 1; Say "runtime came back by itself: $([bool](Get-Process ShellAppRuntime -ErrorAction SilentlyContinue)), explorers $((Explorers).Count)"
+foreach ($i in 1..3) {
+  $t = [Diagnostics.Stopwatch]::StartNew(); $null = Start-Process $sar -PassThru; $ok = Until { [Pc]::GetShellWindow() -ne [IntPtr]::Zero } 15; $a = $t.ElapsedMilliseconds
+  Go "calculator:"; $c = Until { Framed 'Calculator' } 30; Say "runtime $ok after $a ms, calculator $c after $($t.ElapsedMilliseconds) ms"; Start-Sleep 3; Shot "calculator-$i"
+  Shut-Apps; Runtime-Down; Start-Sleep 5
+}
+Say "I. without the runtime: keys"
+$at = Get-Date; [Pc]::Press(0x5B, 0x10, 0x53); Start-Sleep 6; Shot "bare-snip"; Windows "snip"; Events $at; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Shut-Apps
+Start-Process notepad; Start-Sleep 5; [Pc]::Press(0x5B, 0xBE); Start-Sleep 5; Shot "bare-emoji"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
+$at = Get-Date; Go "calculator:"; Start-Sleep 60; Say "not helped"; Events $at; Shot "nothelped"
+Say "J. with it: keys"
+$null = Start-Process $sar -PassThru; Start-Sleep 5; [Pc]::Press(0x5B, 0xBE); Start-Sleep 5; Shot "runtime-emoji"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
+[Pc]::Press(0x5B, 0x10, 0x53); Start-Sleep 6; Shot "runtime-snip"; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Shut-Apps
+Say "K. back"
+Runtime-Down; Explorers | Stop-Process -Force; Start-Sleep 1; if (-not (Explorers)) { Start-Process explorer.exe }
+Start-Sleep 8; Skew-Down; Say "taskbar back: $(Until { Bar } 30)"; Go "calculator:"; Say "calculator: $(Until { Framed 'Calculator' } 30)"; Shot "back"
