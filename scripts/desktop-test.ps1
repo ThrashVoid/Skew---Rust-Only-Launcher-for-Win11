@@ -517,7 +517,8 @@ function InSkew {
   foreach ($i in 1..40) { if (Copies | Where-Object { $_.CommandLine -match "--files" }) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
   Copies | Where-Object { $_.CommandLine -match "--files" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }
+  # A window that is just closing is still in the list, as nothing.
+  (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { $_.Quit() }
   $ours
 }
 Set-Content "$env:SKEW_HOME\folders.on" ""
@@ -559,7 +560,10 @@ Set-Item "$classes\Directory\shell\skewfiles\command" "`"$Exe`" --files `"%1`""
 Set-Item "$classes\Directory\shell" "skewfiles"
 Check "entries that nobody remembers" ((Verb) -eq "skewfiles")
 Start-Process $Exe
-Check "are gone after the next start" ((Verbs $false 20) -and -not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (InSkew))
+$null = Verbs $false 20
+# Which way folders open is the first entry to go, the rest follows.
+foreach ($i in 1..20) { if (-not (Test-Path "$classes\Directory\shell\skewfiles")) { break }; Start-Sleep -Milliseconds 100 }
+Check "are gone after the next start" (((Verb) -ne "skewfiles") -and -not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (InSkew))
 Run "--quit"
 Clean
 
