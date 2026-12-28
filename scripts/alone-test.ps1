@@ -226,7 +226,7 @@ if ($Part -eq "leave") {
   Start-Process $Exe; $e = $null; $t.Restart()
   while (-not $e -and $t.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 300; $e = Shown "Run without Explorer" }
   Shot "switch"; Check "the switch is in the settings" ($null -ne $e)
-  if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+  if ($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
   Check "      turning it off brings Explorer" (Until { (Explorers).Count -eq 1 -and -not (Test-Path $note) } 20); Start-Sleep 8
   Check "      which stays, behind our dock" ((Explorers).Count -eq 1 -and (Of "ground").Count -eq 0 -and (Main) -and -not (Bar)); Shot "switched-off"
   Ask "--quit"; Plain "quit after that"
