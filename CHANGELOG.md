@@ -12,7 +12,7 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 - "Show recent files" and "Show all apps" work: folders no longer push the files out of the list, all apps are shown without "Apps below the pins" too, and Settings says when Windows keeps no such list.
 - Edges, lines and switches lie on whole pixels at every size of the screen, and round corners are smoothed by the compositor.
 - A click counts when the page under it changes between pressing and letting go, as long as the same thing is there.
-- A click also counts when another program comes to the front between pressing and letting go.
+- Screen readers hear at once where things are after the mouse wheel has turned a page.
 - The setup and the uninstaller end a copy of Skew that starts while they work, as Windows does with it a few minutes after signing in. Before, the setup gave up, and the uninstaller left the program behind.
 
 ## 0.1.1
