@@ -29,7 +29,13 @@ Drawn by the program itself, with made-up data.
 The order may change, and some of these are made side by side. Windows 11 on x64 comes first. Windows 10 and Linux come later, which is why everything that can be decided without Windows is kept
 apart from it.
 
-## Trying it
+## Installing
+
+Take `Skew-Setup.exe` from the [newest release](https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/releases/latest): choose a folder, and it adds shortcuts and an
+uninstaller. Skew updates itself from Settings, About. Coming from 0.1.2 or older, open the new setup once. To remove Skew, use Installed apps in Windows or
+`Uninstall Skew.exe` in its folder.
+
+That folder is `%LOCALAPPDATA%\Programs\Skew` if you have not chosen another. The program in it can do more when it is told to:
 
 ```
 skew.exe --measure    tries it for half a minute and writes down how fast it is on your computer
@@ -38,9 +44,6 @@ skew.exe --try        beside the Windows taskbar, no keys taken, nothing hidden
 skew.exe              in place of the taskbar
 skew.exe --restore    brings the Windows taskbar back, whatever happened
 ```
-
-To keep it, use `Skew-Setup.exe`: choose a folder, and it adds shortcuts and an uninstaller. To remove it, use Installed apps in Windows or
-`Uninstall Skew.exe` in its folder.
 
 Settings live in `%LOCALAPPDATA%\Skew`.
 

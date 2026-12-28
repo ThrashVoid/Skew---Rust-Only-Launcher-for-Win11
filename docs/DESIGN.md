@@ -321,20 +321,25 @@ process means nothing. An app counts as gone when its entry is, and only then do
 `shell/update.rs` does it, `core/release.rs` reads what GitHub says. Skew looks for a new version 40 seconds after it starts and every six hours, and tells about each
 version once. It never installs anything by itself.
 
-A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `skew.exe` in this repository with a
+A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `Skew-Setup.exe` in this repository with a
 SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not
 against somebody who can publish releases here; that would take a signature.
 
 A running program cannot be overwritten, but it can be renamed. So:
 
-1. The download goes next to the program as `skew.new.exe`, and has to answer `--version` with `Skew x.y.z`, the version it was announced as.
+1. The setup goes into a folder `skew.update` next to the program and is run with `/S /UNPACK="folder"`, which only puts the two programs in it there.
+   The new `skew.exe` has to answer `--version` with `Skew x.y.z`, the version it was announced as.
    A file for another processor, or one that a virus scanner took away, fails here, while nothing has changed yet.
-2. The program is renamed to `skew.old.exe`, the new one to `skew.exe`.
+2. The program is renamed to `skew.old.exe`, and the new one takes its place.
 3. `skew.old.exe --handover` waits for the running copy to end, starts the new one and watches it for 20 seconds. If it ends badly or has no
    windows by then, the names are changed back, the old version starts, and says what happened.
-4. The new copy deletes `skew.old.exe` once that is over.
+4. The new copy waits until that is over. Then it puts the `skewfiles.exe` that came with it in place, if its checksum is the one built in, and deletes
+   `skew.old.exe` and `skew.update`.
 
-So two things have to stay as they are, because older versions rely on them: the name of the file in a release, and the answer to `--version`.
+So three things have to stay as they are, because older versions rely on them: the name of the file in a release, `/UNPACK`, and the answer to `--version`.
+
+`scripts/update-test.ps1` tries all of it before anything is published, on a computer that plays GitHub to itself. 0.1.1 and 0.1.2 looked for a file
+`skew.exe` instead and need the setup once.
 
 GitHub answers “not found” for a repository that is not public. In that case Skew asks `gh`, GitHub's own command line tool, if it is installed;
 it signs in by itself, and Skew never sees a token.

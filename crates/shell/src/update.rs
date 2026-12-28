@@ -1,16 +1,18 @@
-//! Updating. The new version is fetched, checked and tried before anything is replaced. The old file
+//! Updating. The setup of the new version is fetched, checked and unpacked, and the program in it is tried before anything is replaced. The old file
 //! stays next to it, and that old program watches over the first seconds of the new one: if it does not
 //! start, everything goes back to how it was.
 use crate::jobs::{Link, Msg};
-use crate::{guard, win};
+use crate::{explorer, guard, win};
 use skew_core::i18n::tr;
-use skew_core::release::{self, Memory, Release, Version, LARGEST, REPO};
+use skew_core::release::{self, Memory, Release, Version, REPO};
 use skew_core::store;
-use skew_platform::util::{sha256, thread};
+use skew_platform::util::thread;
 use skew_platform::web;
+use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS};
 
@@ -36,15 +38,27 @@ fn new(exe: &Path) -> PathBuf {
 fn old(exe: &Path) -> PathBuf {
     exe.with_extension("old.exe")
 }
-/// Once nobody needs them any more.
-pub fn clean() {
-    clean_beside(&exe());
+/// Where a setup is unpacked: on the same disk, so that what is in it only has to be renamed.
+fn room(exe: &Path) -> PathBuf {
+    exe.with_file_name("skew.update")
+}
+/// Some time after the start, when it is clear that this version stays: the file explorer that came with it
+/// takes its place, and what is left of the update goes.
+pub fn settle() {
+    thread("update", || {
+        let _one = ROOM.lock().unwrap_or_else(|e| e.into_inner());
+        let exe = exe();
+        if explorer::take(&room(&exe), &exe) {
+            crate::install::refresh();
+        }
+        clean_beside(&exe);
+    });
 }
 pub fn clean_beside(exe: &Path) {
-    let [files_new, files_old] = crate::explorer::rest(&crate::explorer::beside(exe));
-    for f in [new(exe), old(exe), files_new, files_old] {
+    for f in [new(exe), old(exe), explorer::before(&explorer::beside(exe))] {
         let _ = std::fs::remove_file(f);
     }
+    let _ = std::fs::remove_dir_all(room(exe));
 }
 
 /// GitHub shows a private repository only to those who have signed in, and `gh` has, if it is there.
@@ -69,54 +83,86 @@ pub fn look(link: &Link) {
     });
 }
 
-/// Fetch it and put it in place. When that has worked, this program only has to end.
+/// Only one at a time writes to the folder a setup is unpacked to, or deletes it.
+static ROOM: Mutex<()> = Mutex::new(());
+
+/// Fetch the setup, unpack it and put the program in it in place. When that has worked, this program only has to end.
 pub fn fetch(link: &Link, r: Release, trial: bool) {
     let link = link.clone();
     thread("update", move || {
-        let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
+        let _one = ROOM.lock().unwrap_or_else(|e| e.into_inner());
+        let (exe, room) = (exe(), room(&exe()));
+        let done = bring(&link, &r, &room).and_then(|_| replace(&exe, &room.join("skew.exe"), &r, trial));
+        if done.is_err() {
+            let _ = std::fs::remove_dir_all(&room);
+        }
         link.send(Msg::Updated(done));
     });
 }
-fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
+fn cannot_write(e: impl std::fmt::Display) -> String {
+    format!("{} {e}", tr("Skew cannot change its own file:"))
+}
+/// Afterwards `room` holds both programs of that version.
+fn bring(link: &Link, r: &Release, room: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(room);
+    // A folder that belongs to administrators, for example.
+    std::fs::create_dir_all(room).map_err(cannot_write)?;
+    let setup = room.join("Skew-Setup.exe");
     let mut told = 0;
-    let part = |n: usize| {
-        let p = (n as u64 * 100 / r.size.max(1)).min(100);
+    let mut part = |n: u64| {
+        let p = (n * 100 / r.size.max(1)).min(100);
         if p >= told + 2 {
             told = p;
             link.send(Msg::Fetched(p as f32 / 100.0));
         }
     };
-    let b = match web::fetch(&r.url, LARGEST as usize, part) {
+    let mut file = std::fs::File::create(&setup).map_err(cannot_write)?;
+    let mut n = 0;
+    let there = web::stream(&r.url, |b| {
+        n += b.len() as u64;
+        file.write_all(b)?;
+        part(n);
+        Ok(n <= r.size)
+    });
+    match there {
         Err(e) if web::missing(&e) => {
             let path = r.api.strip_prefix("https://api.github.com/").unwrap_or(&r.api);
-            gh(&["-H", "Accept: application/octet-stream", path]).ok_or(e.message())?
+            let b = gh(&["-H", "Accept: application/octet-stream", path]).ok_or(e.message())?;
+            file.write_all(&b).map_err(cannot_write)?;
         }
-        b => b.map_err(|e| e.message())?,
-    };
-    if b.len() as u64 != r.size || sha256(&b) != r.sum {
+        r => r.map_err(|e| e.message())?,
+    }
+    drop(file);
+    if explorer::sum(&setup).as_deref() != Some(&r.sum) {
         return Err(tr("What arrived is not what was published").into());
     }
-    Ok(b)
+    unpack(&setup, room);
+    let _ = std::fs::remove_file(setup);
+    Ok(())
+}
+/// The setup only puts its files there and does nothing else. What came of it shows in the files.
+fn unpack(setup: &Path, room: &Path) {
+    let mut c = Command::new(setup);
+    c.raw_arg(format!("/S /UNPACK=\"{}\"", room.display()));
+    if let Ok(mut p) = c.spawn() {
+        // Whoever looks for viruses reads all of it first.
+        if wait(&mut p, Duration::from_secs(180)).is_none() {
+            let _ = p.kill();
+        }
+    }
 }
 
-fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), String> {
+fn replace(exe: &Path, next: &Path, r: &Release, trial: bool) -> Result<(), String> {
     let (new, old) = (new(exe), old(exe));
-    let write = || {
-        use std::io::Write;
-        let mut f = std::fs::File::create(&new)?;
-        f.write_all(bytes)?;
-        f.sync_all()
-    };
-    // A folder that belongs to administrators, for example.
-    write().map_err(|e| format!("{} {e}", tr("Skew cannot change its own file:")))?;
-    if says(&new).as_deref() != Some(&format!("{} {}", skew_core::APP, r.version)) {
-        let _ = std::fs::remove_file(&new);
+    if says(next).as_deref() != Some(&format!("{} {}", skew_core::APP, r.version)) {
         return Err(tr("The new version does not start on this computer").into());
     }
+    // On the disk for good, before the one that works is taken away.
+    let _ = std::fs::File::options().write(true).open(next).and_then(|f| f.sync_all());
     make_room(&old, Duration::from_secs(30));
     // Windows lets a program that is running be renamed, but not overwritten.
-    let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
-    swapped.map_err(|e| format!("{} {e}", tr("Skew cannot change its own file:")))?;
+    let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(next, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
+    swapped.map_err(cannot_write)?;
     let mut c = Command::new(&old);
     c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
     c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
@@ -229,11 +275,15 @@ mod tests {
     #[test]
     fn a_wrong_file_changes_nothing() {
         let dir = std::env::temp_dir().join(format!("skew-update-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(room(&dir.join("skew.exe"))).unwrap();
         let exe = dir.join("skew.exe");
         std::fs::write(&exe, "the old one").unwrap();
         let r = Release { version: release::Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
-        assert!(replace(&exe, b"not a program", &r, false).is_err());
+        let next = room(&exe).join("skew.exe");
+        assert!(replace(&exe, &next, &r, false).is_err(), "nothing was in the setup");
+        std::fs::write(&next, "not a program").unwrap();
+        assert!(replace(&exe, &next, &r, false).is_err());
+        clean_beside(&exe);
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();

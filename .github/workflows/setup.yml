@@ -52,3 +52,24 @@ jobs:
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()
         shell: pwsh
+  update:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: both
+          path: bin
+      - run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          .\scripts\update-test.ps1 -Setup bin\Skew-Setup.exe -Files bin\skewfiles.exe -Version $version -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh

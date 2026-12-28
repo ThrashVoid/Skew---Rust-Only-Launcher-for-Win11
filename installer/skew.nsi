@@ -3,6 +3,7 @@
 ; adds shortcuts, an uninstaller and an entry in Installed apps, and opens Skew.
 ; Everything that concerns Windows itself, such as giving the taskbar back, is done by skew.exe.
 ;   makensis -DEXE=/full/path/skew.exe -DFILES=/full/path/skewfiles.exe -DVERSION=0.1.2 -DOUTFILE=/full/path/Skew-Setup.exe installer/skew.nsi
+; Only its two programs, without installing anything, which is how Skew updates itself: Skew-Setup.exe /S /UNPACK="folder"
 ; Without questions: Skew-Setup.exe /S [/D=folder], "Uninstall Skew.exe" /S [/PURGE]. /PURGE deletes the settings too.
 Unicode true
 !ifndef EXE | FILES | VERSION | OUTFILE
@@ -127,6 +128,7 @@ Section "Install" Main
     Delete "$Before\skewfiles.exe"
     Delete "$Before\skewfiles.old.exe"
     Delete "$Before\${REMOVER}"
+    RMDir /r "$Before\skew.update"
     RMDir "$Before"
   ${EndIf}
   ${IfNot} ${Silent}
@@ -135,9 +137,30 @@ Section "Install" Main
   ${EndIf}
 SectionEnd
 
-; What is only unpacked to end the one that runs takes no room.
 Function .onInit
+  ; What is only unpacked to end the one that runs takes no room.
   SectionSetSize ${Room} 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UNPACK=" $1
+  ${IfNot} ${Errors}
+    SetSilent silent
+    SetOverwrite try
+    SetOutPath "$1"
+    ClearErrors
+    File "/oname=skew.exe" "${EXE}"
+    File "/oname=skewfiles.exe" "${FILES}"
+    SetOverwrite on
+    ${If} ${Errors}
+      SetErrorLevel 2
+    ${Else}
+      SetErrorLevel 0
+    ${EndIf}
+    ; Not the folder it stands in, which could not be deleted then.
+    SetOutPath "$TEMP"
+    Quit
+  ${EndIf}
+  ClearErrors
 FunctionEnd
 
 Section "Uninstall"
@@ -183,6 +206,7 @@ Section "Uninstall"
   Delete /REBOOTOK "$INSTDIR\skew.exe"
   Delete /REBOOTOK "$INSTDIR\skewfiles.exe"
   Delete /REBOOTOK "$INSTDIR\skewfiles.old.exe"
+  RMDir /r "$INSTDIR\skew.update"
   Delete "$INSTDIR\${REMOVER}"
   ; Only if nothing else is in it.
   RMDir "$INSTDIR"

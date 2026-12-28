@@ -35,8 +35,6 @@ jobs:
       - run: cargo test --workspace --locked
       # How long Windows takes to pack what an exact cut needs.
       - run: cargo test --locked -p skew-play --lib -- --nocapture
-      # Fetches something small from GitHub.
-      - run: cargo test --locked -p skew-shell only_the_file -- --ignored
       - run: cargo test --locked -p skew-platform the_first_request -- --ignored --nocapture
       - run: cargo test --locked -p skew-platform a_hook_that_was_taken_away -- --ignored --nocapture
 
@@ -97,7 +95,7 @@ jobs:
           name: skewfiles-x64
           path: files
       - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
-      # An update inside Skew fetches the explorer with exactly this checksum.
+      # After an update Skew puts only the explorer with exactly this checksum in place.
       - run: |
           $env:SKEW_FILES_SUM = (Get-FileHash files\skewfiles.exe).Hash.ToLower()
           cargo build --release --locked -p skew-shell
@@ -272,6 +270,30 @@ jobs:
       - run: New-Item -ItemType Directory alone; Copy-Item bin\skew.exe alone
         shell: pwsh
       - run: .\scripts\setup-test.ps1 -Setup bin\Skew-Setup.exe -Exe alone\skew.exe -Files bin\skewfiles.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # An installed Skew updates itself with this setup, from a GitHub that the test plays.
+  update:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files-x64,-setup}"
+          merge-multiple: true
+          path: bin
+      - run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          .\scripts\update-test.ps1 -Setup bin\Skew-Setup.exe -Files bin\skewfiles.exe -Version $version -Out desktop
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()
