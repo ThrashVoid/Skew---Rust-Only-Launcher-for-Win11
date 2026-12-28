@@ -37,12 +37,17 @@ Say "      in the task manager: $(Names $mine.Id)"
 # A program that asks for a lot and uses little, and one that uses it.
 $eater = Start-Process pwsh "-NoProfile", "-Command", "`$b = New-Object byte[] 1500MB; for (`$i = 0; `$i -lt `$b.Length; `$i += 4096) { `$b[`$i] = 1 }; Start-Sleep 600" -PassThru -WindowStyle Hidden
 foreach ($round in 1..4) {
-  Start-Sleep 5
-  $windows = @(Texts $tm | Where-Object { $_ -match "^(\d+\.\d+)/(\d+\.\d+) GB" })[0]
-  $seen = if ($windows -match "^(\d+\.\d+)/") { Number $Matches[1] }
-  $os = Get-CimInstance Win32_PerfRawData_PerfOS_Memory; $whole = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-  $counted = ($whole - $os.AvailableBytes) / 1GB
-  $d = InUse (Texts $dock) "^Memory|%, "; $t = InUse (Texts $mine.Id) "^Memory, "
+  # While something big starts or ends, Windows' own two numbers differ too, and nothing can be compared.
+  foreach ($try in 1..6) {
+    Start-Sleep 5
+    $windows = @(Texts $tm | Where-Object { $_ -match "^(\d+\.\d+)/(\d+\.\d+) GB" })[0]
+    $seen = if ($windows -match "^(\d+\.\d+)/") { Number $Matches[1] }
+    $os = Get-CimInstance Win32_PerfRawData_PerfOS_Memory; $whole = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+    $counted = ($whole - $os.AvailableBytes) / 1GB
+    $d = InUse (Texts $dock) "^Memory|%, "; $t = InUse (Texts $mine.Id) "^Memory, "
+    if (-not $seen -or [math]::Abs($counted - $seen) -le 0.21) { break }
+    Say "      memory is moving: Windows shows $windows and counts $([math]::Round($counted, 2))"
+  }
   Say ("      Windows: {0}, counted {1:0.00}; the dock: {2}; the task manager: {3}" -f $windows, $counted, $d, $t)
   if (-not $seen) { $seen = $counted }
   # Both write one digit after the point and look at moments of their own.

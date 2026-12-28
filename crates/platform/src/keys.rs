@@ -509,11 +509,14 @@ pub fn start(post: Post<Key>) {
             GetAsyncKeyState(k);
         }
         let (mut m, mut calls) = (MSG::default(), CALLS.load(Relaxed));
+        // Whoever stays in one window would otherwise be without shortcuts until they leave it.
+        let timer = SetTimer(None, 0, 3000, None);
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            if m.message == WM_APP {
+            if matches!(m.message, WM_APP | WM_TIMER) {
                 look(&mut calls);
             }
         }
+        let _ = KillTimer(None, timer);
         look(&mut calls);
         let _ = UnhookWindowsHookEx(HHOOK(HOOK.swap(0, Relaxed) as _));
         THREAD.store(0, Relaxed);
