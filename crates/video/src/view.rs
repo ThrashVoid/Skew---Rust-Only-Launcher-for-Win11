@@ -45,9 +45,6 @@ const PATIENCE: Duration = Duration::from_secs(4);
 /// A mark has to stay where it is this long before its pictures are packed.
 const SETTLED: Duration = Duration::from_millis(250);
 
-/// After the first video came, in milliseconds: long enough to paint it twice, and too short to be noticed.
-const CALM: u64 = 50;
-
 const FILM: Id = "film";
 const HEAD: Id = "head";
 const PIECES: Id = "pieces";
@@ -108,7 +105,6 @@ enum Msg {
     Small(usize, usize, Pixels),
     Fresh(Mark, Option<Arc<Exact>>),
     Tick(u64),
-    Calm,
     Folder(PathBuf),
     Saving(f64),
     Saved(std::result::Result<Vec<PathBuf>, Fault>),
@@ -311,9 +307,6 @@ struct Editor {
     link: Option<Link<Msg>>,
     /// Without one the pictures cannot be shown, but everything else goes on.
     player: Option<Player>,
-    /// The first video has been painted. Loading what Windows has for videos holds up whatever else is being loaded, and on
-    /// a computer that has just started for seconds, so it only begins when the window has all it needs itself.
-    calm: bool,
     /// The source in the player, and whether it is ready.
     loaded: Option<usize>,
     ready: bool,
@@ -346,11 +339,15 @@ struct Editor {
 
 impl Editor {
     fn new(link: Option<Link<Msg>>) -> Editor {
+        let player = link.clone().map(|l| {
+            Player::new(move |n| {
+                l.send(Msg::Player(n));
+            })
+        });
         Editor {
             m: Model::new(),
             link,
-            player: None,
-            calm: false,
+            player,
             loaded: None,
             ready: false,
             blind: false,
@@ -397,9 +394,6 @@ impl Editor {
             }
             (self.loaded, self.ready, self.playing) = (None, false, false);
             return;
-        }
-        if !self.calm {
-            return self.line();
         }
         if self.loaded != Some(self.m.source) {
             (self.loaded, self.ready, self.blind) = (Some(self.m.source), false, false);
@@ -538,20 +532,7 @@ impl Editor {
         s.video()?;
         Some((c.source, key_at(s, c.piece.from)))
     }
-    /// Now what Windows has for videos can be loaded.
-    fn begin(&mut self) {
-        self.player = self.link.clone().map(|l| {
-            Player::new(move |n| {
-                l.send(Msg::Player(n));
-            })
-        });
-        self.calm = true;
-        self.follow();
-    }
     fn wonder(&mut self) {
-        if !self.calm {
-            return;
-        }
         let Some(h) = &self.head else { return };
         let mut want: Vec<(usize, usize)> = self.places(h.wide / h.scale).into_iter().map(|k| (self.m.source, k)).collect();
         want.extend((0..self.m.clips().len()).filter_map(|i| self.face(i)));
@@ -1217,9 +1198,6 @@ impl App for Editor {
                 self.opening = self.opening.saturating_sub(1);
                 match r {
                     Ok(s) => {
-                        if self.m.sources.is_empty() {
-                            cx.after(CALM, Msg::Calm);
-                        }
                         self.m.add(s);
                         if !self.m.joins() {
                             self.m.joined = false;
@@ -1231,7 +1209,6 @@ impl App for Editor {
                     Err(e) => self.note = Note::Bad(format!("{name}: {}", tr(e.text()))),
                 }
             }
-            Msg::Calm => self.begin(),
             Msg::Player(n) => self.news(n, cx),
             Msg::Small(s, k, p) => {
                 self.small.insert((s, k), Bitmap::new(p.w, p.h, p.bgra));
