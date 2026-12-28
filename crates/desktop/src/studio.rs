@@ -7,7 +7,7 @@ use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, Monitor};
-use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui};
+use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui, TOP};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -402,7 +402,7 @@ impl App for Studio {
     }
     fn draw(&self, ui: &mut Ui<Act>) {
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(52.0));
+        let mut top = ui.top(a.cut_top(TOP));
         top.cut_left(20.0);
         for (n, w) in [("Wallpaper", false), ("Widgets", true)] {
             let (n, on) = (tr(n), self.widgets == w);

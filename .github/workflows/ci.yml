@@ -238,6 +238,27 @@ jobs:
         if: always()
         shell: pwsh
 
+  # The top of every window with coloured title bars turned on in Windows, at three sizes.
+  top:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-x64
+          path: bin
+      - run: .\scripts\top-test.ps1 -Exe bin\skew.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
   # The task manager, among other things on a computer that has far too much to do.
   tasks:
     needs: build

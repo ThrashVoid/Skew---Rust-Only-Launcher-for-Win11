@@ -7,10 +7,9 @@ use crate::undo::What;
 use skew_core::i18n::{plural, tr};
 use skew_core::{rect, Rect};
 use skew_platform::disk;
-use skew_window::{Id, Kind, Ui};
+use skew_window::{Id, Kind, Ui, TOP};
 
 const SIDE: f32 = 204.0;
-const TOP: f32 = 56.0;
 const HEAD: f32 = 30.0;
 const FOOT: f32 = 42.0;
 const ROW: f32 = 34.0;
@@ -87,10 +86,10 @@ pub fn draw(f: &Files, ui: &mut Ui<Act>) {
     }
     top.cut_left(8.0);
     top.cut_right(10.0);
-    let find = top.cut_right((top.w * 0.3).clamp(120.0, 230.0)).inset(0.0, 11.0);
+    let find = top.cut_right((top.w * 0.3).clamp(120.0, 230.0)).inset(0.0, 9.0);
     ui.field(find, FIND, tr("Filter this folder"), Some('\u{E71C}'));
     top.cut_right(10.0);
-    let bar = top.inset(0.0, 11.0);
+    let bar = top.inset(0.0, 9.0);
     if f.writing {
         ui.field(bar, PATH, tr("Path of a folder"), None);
     } else {

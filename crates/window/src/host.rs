@@ -548,6 +548,9 @@ impl<A: App> Host<A> {
         // Windows blurs what is behind, puts the shadow around it, and does neither for a window nobody looks at.
         let kind = if self.glass { DWMSBT_TRANSIENTWINDOW } else { DWMSBT_NONE };
         self.glass &= set(DWMWA_SYSTEMBACKDROP_TYPE, kind.0).is_ok();
+        // With "Show accent color on title bars" Windows paints a strip in that colour where its own caption would be,
+        // under what we draw. The documentation names this value only for borders; scripts/top-test.ps1 shows that it works here.
+        let _ = set(DWMWA_CAPTION_COLOR, DWMWA_COLOR_NONE as i32);
         let ground = if self.glass { self.c.tint.0 } else { self.c.solid };
         if self.c.skin == Skin::Pixel {
             let k = (pixel::CELL * self.scale).round().max(1.0);

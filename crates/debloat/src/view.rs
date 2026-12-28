@@ -8,7 +8,7 @@ use skew_core::i18n::{plural, tr};
 use skew_core::{rect, Rect};
 use skew_platform::image::{self, Pixels};
 use skew_platform::{apps, util};
-use skew_window::{run, snapshot, App, Cx, How, Kind as Look, Link, Options, Ui};
+use skew_window::{run, snapshot, App, Cx, How, Kind as Look, Link, Options, Ui, TOP};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use windows::core::Result;
@@ -145,7 +145,7 @@ impl App for Debloat {
     fn draw(&self, ui: &mut Ui<Act>) {
         let (m, c, page) = (&self.m, ui.c, self.m.page());
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(52.0)).inset(20.0, 0.0);
+        let mut top = ui.top(a.cut_top(TOP)).inset(20.0, 0.0);
         let title = tr(TITLE);
         let w = ui.p.measure(title, 15.0, 600) + 28.0;
         ui.text(title, top.cut_left(w), 15.0, 600, c.text);
@@ -158,7 +158,7 @@ impl App for Debloat {
                 ui.p.fill(r, r.h / 2.0, c.raised);
             }
             ui.center(&label, r, 13.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
-            ui.spot(r, &label, Some(8.0), Act::Go(p));
+            ui.spot(r, &label, Some(r.h / 2.0), Act::Go(p));
         }
 
         let foot = a.cut_bottom(64.0).inset(24.0, 14.0);

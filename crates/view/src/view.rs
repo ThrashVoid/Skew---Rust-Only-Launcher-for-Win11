@@ -14,7 +14,7 @@ use skew_platform::image::{save_png, Pixels};
 use skew_platform::slow::note;
 use skew_platform::{disk, util};
 use skew_play::{pictures, News, Player};
-use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
+use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui, TOP};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -28,7 +28,6 @@ use windows::Win32::UI::Shell::*;
 
 const SIZE: (f32, f32) = (1080.0, 720.0);
 const LEAST: (f32, f32) = (600.0, 420.0);
-const TOP: f32 = 48.0;
 /// Around a film in its window.
 const EDGE: f32 = 10.0;
 /// The buttons go when the pointer has rested for so long.

@@ -71,6 +71,9 @@ pub struct Ui<'a, 'p, A> {
     pub(crate) out: &'a mut Out<A>,
 }
 
+/// The height of [`Ui::top`], the same in every window, so that its buttons lie at the same place.
+pub const TOP: f32 = 52.0;
+
 impl<A: Clone + PartialEq> Ui<'_, '_, A> {
     pub fn area(&self) -> Rect {
         self.p.area()

@@ -9,7 +9,7 @@ use skew_platform::image::{save_png, Pixels};
 use skew_platform::slow;
 use skew_platform::util;
 use skew_play::{pictures, recode, News, Player};
-use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
+use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui, TOP};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -897,7 +897,7 @@ impl App for Editor {
     fn draw(&self, ui: &mut Ui<Act>) {
         let c = ui.c;
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(52.0)).inset(PAD, 0.0);
+        let mut top = ui.top(a.cut_top(TOP)).inset(PAD, 0.0);
         let name = tr("Video editor");
         let w = ui.p.measure(name, 15.0, 600);
         ui.text(name, top.cut_left(w + 2.0), 15.0, 600, c.text);

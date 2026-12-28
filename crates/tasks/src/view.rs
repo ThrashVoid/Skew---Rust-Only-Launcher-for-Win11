@@ -9,7 +9,7 @@ use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::procs::{self, Ended, Looker};
 use skew_platform::{stats, util, wins};
-use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui};
+use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui, TOP};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Sender};
@@ -158,7 +158,7 @@ impl App for Tasks {
     fn draw(&self, ui: &mut Ui<Act>) {
         let (m, c) = (&self.m, ui.c);
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(52.0)).inset(20.0, 0.0);
+        let mut top = ui.top(a.cut_top(TOP)).inset(20.0, 0.0);
         let title = tr("Task Manager");
         let w = ui.p.measure(title, 15.0, 600) + 24.0;
         ui.text(title, top.cut_left(w), 15.0, 600, c.text);
