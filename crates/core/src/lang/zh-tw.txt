@@ -1079,3 +1079,6 @@ Apps, with commas between them = 應用程式，以逗號分隔
 Currencies, such as USD, EUR, INR = 貨幣，例如 USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = 將應用程式釘選到 Dock，或在小工具視窗中輸入名稱
 No rates for these currencies right now = 目前沒有這些貨幣的匯率
+Run without Explorer = 不使用檔案總管執行
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = 釋放記憶體。登入一段時間後，當沒有開啟的檔案總管資料夾時，檔案總管會結束
+Explorer has left. It comes back when Skew ends, or when you turn this off = 檔案總管已結束。Skew 結束或關閉此選項時它會回來

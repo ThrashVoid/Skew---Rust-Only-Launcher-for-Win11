@@ -372,8 +372,13 @@ unsafe extern "system" fn widget(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             WM_WINDOWPOSCHANGING if !RAISED.get() => {
                 // Whoever moves it, it stays behind all others.
                 let p = &mut *(l.0 as *mut WINDOWPOS);
-                p.hwndInsertAfter = HWND_BOTTOM;
-                p.flags &= !SWP_NOZORDER;
+                match skew_platform::alone::lowest(h) {
+                    Some(after) => {
+                        p.hwndInsertAfter = after;
+                        p.flags &= !SWP_NOZORDER;
+                    }
+                    None => p.flags |= SWP_NOZORDER,
+                }
             }
             WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEMOVE => {
                 if m == WM_MOUSEMOVE && w.0 & 1 == 0 {
@@ -407,7 +412,7 @@ fn covers() -> Vec<(HWND, Rect)> {
             }
             let mut cloaked = 0u32;
             let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
-            if cloaked != 0 || matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            if cloaked != 0 || matches!(class(h).as_str(), "Progman" | "WorkerW" | "SkewGround" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
                 return true.into();
             }
             let mut r = RECT::default();
@@ -790,7 +795,7 @@ impl Host {
     fn look(&mut self) {
         let windows: Vec<_> = covers().into_iter().map(|w| w.1).collect();
         let front = wins::foreground();
-        let fullscreen = wins::game_running() || front != 0 && !matches!(class(hwnd(front)).as_str(), "Progman" | "WorkerW") && wins::fullscreen(front).is_some();
+        let fullscreen = wins::game_running() || front != 0 && !matches!(class(hwnd(front)).as_str(), "Progman" | "WorkerW" | "SkewGround") && wins::fullscreen(front).is_some();
         let battery = power::battery();
         let sys = util::system_look();
         let m = Moment {
@@ -1325,7 +1330,7 @@ impl Host {
                 if id(h) == first {
                     break;
                 }
-                if IsWindowVisible(h).as_bool() && matches!(class(h).as_str(), "Progman" | "WorkerW") {
+                if IsWindowVisible(h).as_bool() && matches!(class(h).as_str(), "Progman" | "WorkerW" | "SkewGround") {
                     up = true;
                     break;
                 }
@@ -1333,7 +1338,7 @@ impl Host {
             }
             // In front of it now, they no longer tell; the window that has the keyboard does.
             if RAISED.get() && !up {
-                up = matches!(class(hwnd(wins::foreground())).as_str(), "Progman" | "WorkerW");
+                up = matches!(class(hwnd(wins::foreground())).as_str(), "Progman" | "WorkerW" | "SkewGround");
             }
             if up == RAISED.get() {
                 return;

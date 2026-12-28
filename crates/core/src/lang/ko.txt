@@ -1078,3 +1078,6 @@ Apps, with commas between them = 앱 (쉼표로 구분)
 Currencies, such as USD, EUR, INR = 통화 (예: USD, EUR, INR)
 Pin apps to the dock, or name some in the window for widgets = 앱을 독에 고정하거나 위젯 창에서 이름을 입력하세요
 No rates for these currencies right now = 지금은 이 통화들의 환율이 없습니다
+Run without Explorer = 탐색기 없이 실행
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = 메모리를 확보합니다. 로그인하고 얼마 뒤 열린 탐색기 폴더가 없으면 탐색기가 종료됩니다
+Explorer has left. It comes back when Skew ends, or when you turn this off = 탐색기가 종료되었습니다. Skew가 끝나거나 이 옵션을 끄면 돌아옵니다

@@ -1,9 +1,9 @@
-# Skew without Explorer, on fresh computers: scripts/alone-probe.ps1.
+# Skew without Explorer, on fresh computers: scripts/alone-test.ps1.
 name: alone
 on:
   push:
     branches: ["claude/**"]
-    paths: [scripts/alone-*.ps1, .github/workflows/alone.yml]
+    paths: [scripts/alone-test.ps1, .github/workflows/alone.yml, crates/ground/**, crates/platform/src/alone.rs, crates/shell/src/alone.rs, crates/shell/src/guard.rs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,21 +33,22 @@ jobs:
           name: ${{ matrix.target }}
           path: target/${{ matrix.target }}/release/skew.exe
           if-no-files-found: error
-  probe:
+  test:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
+        part: [memory, use, kill, crash, leave]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.os == 'windows-11-arm' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
           path: bin
-      - run: .\scripts\alone-probe.ps1 -Exe bin\skew.exe -Out alone
+      - run: .\scripts\alone-test.ps1 -Exe bin\skew.exe -Out alone -Part ${{ matrix.part }}
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 alone
         if: always()

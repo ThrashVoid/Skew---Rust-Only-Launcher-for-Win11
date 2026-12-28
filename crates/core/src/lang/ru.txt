@@ -1076,3 +1076,6 @@ Apps, with commas between them = Приложения через запятую
 Currencies, such as USD, EUR, INR = Валюты, например USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Закрепите приложения в доке или укажите их в окне виджетов
 No rates for these currencies right now = Сейчас нет курсов для этих валют
+Run without Explorer = Работать без Проводника
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Освобождает память. Проводник завершается через некоторое время после входа, когда ни одна его папка не открыта
+Explorer has left. It comes back when Skew ends, or when you turn this off = Проводник завершён. Он вернётся, когда Skew закроется или когда вы это выключите

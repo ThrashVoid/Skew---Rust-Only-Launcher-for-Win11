@@ -1079,3 +1079,6 @@ Apps, with commas between them = アプリ（カンマ区切り）
 Currencies, such as USD, EUR, INR = 通貨（例：USD, EUR, INR）
 Pin apps to the dock, or name some in the window for widgets = アプリをドックに固定するか、ウィジェットのウィンドウで名前を入力してください
 No rates for these currencies right now = これらの通貨のレートは現在取得できません
+Run without Explorer = エクスプローラーなしで動かす
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = メモリを空けます。サインインしてしばらく後、エクスプローラーのフォルダーが開いていなければ終了します
+Explorer has left. It comes back when Skew ends, or when you turn this off = エクスプローラーは終了しています。Skewが終了するか、これをオフにすると戻ります

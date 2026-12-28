@@ -1,0 +1,13 @@
+[package]
+name = "skew-ground"
+description = "The desktop itself, for when Skew runs without Explorer: wallpaper, icons, and the way back"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+skew-core.workspace = true
+skew-platform.workspace = true
+windows.workspace = true

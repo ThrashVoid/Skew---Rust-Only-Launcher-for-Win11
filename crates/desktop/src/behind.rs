@@ -126,6 +126,14 @@ struct Place {
 }
 fn place() -> Result<Place> {
     unsafe {
+        // Without Explorer the desktop is a window of ours, and every icon on it is a window of its own.
+        if let Ok(ground) = FindWindowW(skew_platform::alone::GROUND, None) {
+            let (mut icons, mut at) = (None, None);
+            while let Ok(h) = FindWindowExW(Some(ground), at, skew_platform::alone::ICON, None) {
+                (icons, at) = (Some(h), Some(h));
+            }
+            return Ok(Place { parent: ground, icons });
+        }
         let top = FindWindowW(w!("Progman"), None)?;
         // Where there is room already, asking for it again would only make Explorer lay its own wallpaper anew.
         let roomy = [w!("SHELLDLL_DefView"), w!("WorkerW")].iter().all(|c| FindWindowExW(Some(top), None, *c, None).is_ok());

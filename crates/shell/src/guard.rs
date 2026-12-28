@@ -1,6 +1,6 @@
 //! A second, tiny process that waits for the first one to end. However that happens, the
 //! Windows taskbar comes back.
-use skew_platform::{saving, taskbar, util};
+use skew_platform::{alone as explorer, saving, taskbar, util};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::time::Duration;
@@ -31,6 +31,7 @@ pub fn watch(pid: u32) {
     let code = unsafe {
         let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             saving::restore();
+            explorer::back();
             return taskbar::restore();
         };
         // Holds almost nothing in memory while it waits.
@@ -42,17 +43,30 @@ pub fn watch(pid: u32) {
         let _ = CloseHandle(p);
         (code, util::now() - started)
     };
+    // Come back after a crash, but not in circles, and not when somebody ended it on purpose.
+    let (code, lived) = code;
+    let again = (code == PANIC || code >= 0xC000_0000) && lived > 60;
+    let second = Duration::from_secs(1);
+    if explorer::owed() && !again {
+        // An update starts the next copy, which can do without Explorer as well.
+        for _ in 0..15 {
+            if running() {
+                break;
+            }
+            std::thread::sleep(second / 10);
+        }
+    }
     // The next copy may be there already. It looks after the taskbar itself.
     if !running() {
         saving::restore();
+        if !again {
+            explorer::back();
+        }
         taskbar::restore();
     }
-    let second = Duration::from_secs(1);
     std::thread::sleep(second * 2);
     taskbar::settle();
-    // Come back after a crash, but not in circles, and not when somebody ended it on purpose.
-    let (code, lived) = code;
-    if (code == PANIC || code >= 0xC000_0000) && lived > 60 {
+    if again {
         if let Ok(exe) = std::env::current_exe() {
             let _ = Command::new(exe).spawn();
         }

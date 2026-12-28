@@ -236,6 +236,14 @@ fn rows(l: &mut List, p: Page) {
             });
             l.button(tr("Debloat"), tr("Turn off ads and clutter in Windows, and take it back at any time"), tr("Open"), Act::Debloat);
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            if st.alone_possible && cfg.general.replace_taskbar {
+                let how = if st.alone {
+                    tr("Explorer has left. It comes back when Skew ends, or when you turn this off")
+                } else {
+                    tr("Frees memory. Explorer leaves some time after you sign in, once none of its folders are open")
+                };
+                l.toggle(tr("Run without Explorer"), how, cfg.general.without_explorer, |c| c.general.without_explorer ^= true);
+            }
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {

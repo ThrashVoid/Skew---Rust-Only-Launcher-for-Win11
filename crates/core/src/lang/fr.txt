@@ -1077,3 +1077,6 @@ Apps, with commas between them = Applis, séparées par des virgules
 Currencies, such as USD, EUR, INR = Devises, par ex. USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Épinglez des applis au dock ou nommez-en dans la fenêtre des widgets
 No rates for these currencies right now = Aucun taux pour ces devises pour l’instant
+Run without Explorer = Fonctionner sans l'Explorateur
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Libère de la mémoire. L'Explorateur se ferme un moment après la connexion, dès qu'aucun de ses dossiers n'est ouvert
+Explorer has left. It comes back when Skew ends, or when you turn this off = L'Explorateur est fermé. Il revient quand Skew s'arrête ou quand vous désactivez ceci

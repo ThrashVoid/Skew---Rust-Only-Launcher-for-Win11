@@ -1077,3 +1077,6 @@ Apps, with commas between them = Apps, mit Kommas getrennt
 Currencies, such as USD, EUR, INR = Währungen, etwa USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Hefte Apps an das Dock an oder nenne welche im Fenster für Widgets
 No rates for these currencies right now = Gerade keine Kurse für diese Währungen
+Run without Explorer = Ohne Explorer laufen
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Gibt Speicher frei. Der Explorer geht einige Zeit nach der Anmeldung, sobald keiner seiner Ordner offen ist
+Explorer has left. It comes back when Skew ends, or when you turn this off = Der Explorer ist beendet. Er kommt zurück, wenn Skew endet oder du dies ausschaltest

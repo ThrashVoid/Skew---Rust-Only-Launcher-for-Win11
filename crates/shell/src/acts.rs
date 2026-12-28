@@ -483,6 +483,7 @@ impl App {
                 self.close(false);
                 skew_tasks::open();
             }
+            Act::RestartExplorer if self.st.alone => self.bring_explorer(),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();
@@ -499,7 +500,7 @@ impl App {
     }
 
     /// Start a bigger part of Skew, which has a window and a process of its own.
-    fn run_part(&mut self, option: &str) {
+    pub fn run_part(&mut self, option: &str) {
         self.expect();
         self.close(false);
         wins::let_forward();
