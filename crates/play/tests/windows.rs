@@ -53,9 +53,12 @@ fn small_pictures_come_from_the_right_place() {
 #[test]
 fn it_opens_jumps_and_plays() {
     let (tx, news) = channel();
-    let mut p = Player::new(move |n| {
-        let _ = tx.send(n);
-    });
+    let mut p = Player::new(
+        || {},
+        move |n| {
+            let _ = tx.send(n);
+        },
+    );
     p.volume(0.0);
     p.open(&small());
     assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
@@ -79,9 +82,12 @@ fn it_opens_jumps_and_plays() {
 #[test]
 fn a_film_can_be_watched() {
     let (tx, news) = channel();
-    let mut p = Player::film(move |n| {
-        let _ = tx.send(n);
-    });
+    let mut p = Player::film(
+        || {},
+        move |n| {
+            let _ = tx.send(n);
+        },
+    );
     p.volume(0.0);
     p.open(&small());
     assert_eq!(wait(&news, |n| matches!(n, News::Opened(..) | News::Failed)), News::Opened(96, 54));
@@ -101,9 +107,12 @@ fn a_film_can_be_watched() {
 fn nobody_waits_for_it() {
     let (tx, news) = channel();
     let since = std::time::Instant::now();
-    let mut p = Player::film(move |n| {
-        let _ = tx.send(n);
-    });
+    let mut p = Player::film(
+        || {},
+        move |n| {
+            let _ = tx.send(n);
+        },
+    );
     // The first two are not wanted any more when their turn comes, and nothing may be heard of them.
     for f in [Path::new("nothing.mp4"), Path::new("neither.mp4"), &small()] {
         p.open(f);

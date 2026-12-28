@@ -1,3 +1,4 @@
+use skew_platform::slow::note;
 use skew_platform::util::thread;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
@@ -157,7 +158,8 @@ impl Inside {
     }
     fn show(&mut self, compositor: &Compositor, sprite: &SpriteVisual) -> Result<()> {
         self.fit()?;
-        let surface = self.player.as_ref().ok_or(Error::empty())?.GetSurface(compositor)?;
+        let player = self.player.as_ref().ok_or(Error::empty())?;
+        let surface = note(|| "the surface of the player".into(), || player.GetSurface(compositor))?;
         let brush = compositor.CreateSurfaceBrushWithSurface(&surface.CompositionSurface()?)?;
         brush.SetStretch(CompositionStretch::Fill)?;
         self.surface = Some(surface);
@@ -171,14 +173,18 @@ impl Inside {
 }
 
 impl Player {
+    /// `first` is waited for on the thread of the player when it gets something to do, before Windows loads anything. A
+    /// window should be done with its painting by then.
+    ///
     /// For watching: the keys for music and whatever shows what is playing can stop it and let it go on.
-    pub fn film(tell: impl Fn(News) + Send + Sync + 'static) -> Player {
-        Player::make(tell, true)
+    pub fn film(first: impl FnOnce() + Send + 'static, tell: impl Fn(News) + Send + Sync + 'static) -> Player {
+        Player::make(first, tell, true)
     }
-    pub fn new(tell: impl Fn(News) + Send + Sync + 'static) -> Player {
-        Player::make(tell, false)
+    /// The same for a part of something else, which nothing outside of it can stop.
+    pub fn new(first: impl FnOnce() + Send + 'static, tell: impl Fn(News) + Send + Sync + 'static) -> Player {
+        Player::make(first, tell, false)
     }
-    fn make(tell: impl Fn(News) + Send + Sync + 'static, film: bool) -> Player {
+    fn make(first: impl FnOnce() + Send + 'static, tell: impl Fn(News) + Send + Sync + 'static, film: bool) -> Player {
         let (jobs, todo) = channel::<Job>();
         let shared = Arc::new(Shared {
             tell: Box::new(tell),
@@ -193,9 +199,12 @@ impl Player {
         });
         let s = shared.clone();
         thread("player", move || {
-            let mut i = Inside { player: make(&s, film).ok(), surface: None, shared: s, film };
-            for job in todo {
-                job(&mut i);
+            // Nothing is loaded before there is something to do.
+            let Ok(begin) = todo.recv() else { return };
+            first();
+            let mut i = Inside { player: note(|| "making the player".into(), || make(&s, film)).ok(), surface: None, shared: s, film };
+            for job in std::iter::once(begin).chain(todo) {
+                note(|| "a job of the player".into(), || job(&mut i));
             }
             i.hide();
             if let Some(p) = i.player {
@@ -225,7 +234,7 @@ impl Player {
                 return;
             }
             i.shared.given.store(me, SeqCst);
-            if i.open(&file).is_err() {
+            if note(|| "opening the file".into(), || i.open(&file)).is_err() {
                 i.shared.news(News::Failed);
             }
         });

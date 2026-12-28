@@ -41,9 +41,9 @@ using System; using System.Diagnostics; using System.Runtime.InteropServices; us
 // Asks a window again and again whether it is there, and keeps the longest time it took to answer.
 public static class Asking {
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr r);
-  static volatile bool on; static long worst; static Thread t; public static int When;
+  static volatile bool on; static long worst; static Thread t; public static int When; public static long Began;
   public static void Start(IntPtr h) {
-    on = true; worst = 0; When = 0;
+    on = true; worst = 0; When = 0; Began = Environment.TickCount64;
     t = new Thread(() => { var all = Stopwatch.StartNew(); while (on) { var s = Stopwatch.StartNew(); IntPtr r; SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 30000, out r); if (s.ElapsedMilliseconds > worst) { worst = s.ElapsedMilliseconds; When = (int)(all.ElapsedMilliseconds - worst); } Thread.Sleep(3); } });
     t.IsBackground = true; t.Start();
   }
@@ -53,6 +53,14 @@ public static class Asking {
 $failed = @()
 function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
 function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name } }
+# What the program itself says took long since it was asked first; both clocks count since Windows was started.
+$env:SKEW_SLOW = "$Out\slow.txt"
+function Slow {
+  foreach ($l in @(Get-Content $env:SKEW_SLOW -ErrorAction SilentlyContinue)) {
+    $at, $took, $what = $l -split " ", 3
+    if ([long]$at + [long]$took -ge [Asking]::Began) { Say "      $([long]$at - [Asking]::Began) ms: $what, $took ms" }
+  }
+}
 function Shot($name) {
   $b = [Windows.Forms.SystemInformation]::VirtualScreen
   $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -163,8 +171,10 @@ Keys "{LEFT}"; Keys "{LEFT}"; Check "and 1 before it" (Shows "holiday 1.png")
 Keys "{LEFT}" 1000; Check "then the first of all, the right way up" (Shows "held.jpg")
 $null = Shot "9-view-held"
 Keys "{RIGHT}"
+[Asking]::Began = [Environment]::TickCount64
 Keys "{DEL}" 100
 Check "deleting takes it away after $(Until { -not (Test-Path "$work\holiday 1.png") } 10) ms" (-not (Test-Path "$work\holiday 1.png"))
+Slow
 Check "the next one is shown" (Shows "holiday 2 ü.jpg")
 Start-Sleep 1
 $null = Shot "9-view-deleted"
@@ -210,6 +220,7 @@ Keys "{LEFT}" 1500
 Check "the film comes before it" (Shows "valley ü.mp4")
 $ms = [Asking]::Finish()
 Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
+if ($ms -gt $limits.answer * $slow) { Slow }
 Close
 
 Say "A film"
