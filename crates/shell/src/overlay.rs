@@ -1038,13 +1038,27 @@ impl Overlay {
 
 impl Drop for Overlay {
     fn drop(&mut self) {
+        let t = Instant::now();
+        let mut told = String::new();
+        let mut done = |what: &str| told += &format!(" {what} {:.1}", t.elapsed().as_secs_f32() * 1000.0);
         self.thumbs.clear();
+        done("thumbs");
         self.strip = None;
+        done("strip");
         crate::uia::forget(self.input);
+        done("uia");
         crate::drop::refuse(self.input);
+        done("drop");
         win::destroy(self.input);
+        done("input");
         win::destroy(self.show);
+        done("show");
+        GONE.set(told);
     }
+}
+thread_local! {
+    /// How far each step of taking the last one away was, in milliseconds, for the notes about what is slow.
+    pub static GONE: std::cell::Cell<String> = const { std::cell::Cell::new(String::new()) };
 }
 
 #[derive(Debug, PartialEq)]
