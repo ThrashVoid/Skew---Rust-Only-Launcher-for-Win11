@@ -534,6 +534,25 @@ foreach ($end in "--quit", "killed", "restored") {
   Start-Sleep 3
 }
 Clean
+# Somebody throws the file away by hand, without turning anything off first.
+$away = Join-Path ([IO.Path]::GetTempPath()) "skew thrown away"
+New-Item -ItemType Directory -Force $away | Out-Null
+Copy-Item $Exe "$away\skew.exe"
+Set-Content "$env:SKEW_HOME\folders.on" ""
+Start-Process "$away\skew.exe"
+$null = Until "hidden" 20
+Check "a copy elsewhere opens folders" ((Verbs $true 10) -and (InSkew))
+Rename-Item "$away\skew.exe" "gone.exe"
+Check "its file is moved away while it runs, and folders open in Explorer" ((Verbs $false 15) -and -not (InSkew))
+Rename-Item "$away\gone.exe" "skew.exe"
+Check "      it is back, and so is Skew" ((Verbs $true 15) -and (InSkew))
+Stop-Process -Id (Main).ProcessId -Force
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ($t.Elapsed.TotalSeconds -lt 30 -and (Test-Path $away)) { Start-Sleep -Milliseconds 300; Remove-Item $away -Recurse -Force -ErrorAction SilentlyContinue }
+Check "ended in Task Manager and deleted, after $([int]$t.Elapsed.TotalSeconds) s" (-not (Test-Path $away))
+Check "      folders open in Explorer" (((Verb) -ne "skewfiles") -and -not (InSkew))
+Check "      and no key of ours is left" (-not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (Test-Path "$classes\Drive\shell\skewfiles"))
+Clean
 # As 0.1.0 could leave it: the entries are there, and nothing remembers them.
 New-Item "$classes\Directory\shell\skewfiles\command" -Force | Out-Null
 Set-Item "$classes\Directory\shell\skewfiles\command" "`"$Exe`" --files `"%1`""

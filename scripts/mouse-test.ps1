@@ -29,6 +29,9 @@ public static class Hand {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, int data, UIntPtr extra);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot p);
+  // Windows Server shows no animations unless it is asked to, and then the mark on Start has to rest.
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint n, IntPtr v, uint how);
+  public static void Animations() { SystemParametersInfo(0x1043, 0, (IntPtr)1, 2); }
   // In real pixels, whatever the scale.
   public static void Real() { SetThreadDpiAwarenessContext((IntPtr)(-4)); }
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
@@ -156,6 +159,7 @@ New-Item -ItemType Directory -Force "$dir\Inside" | Out-Null
 # From here on in real pixels, also what Windows says about places.
 [Hand]::Real()
 Say "The dock"
+[Hand]::Animations()
 Start-Process $Exe
 $null = Wait 30 { (Parts "--watch").Count -gt 0 }; Start-Sleep 6
 # With a space, because the folder may have such a name.
