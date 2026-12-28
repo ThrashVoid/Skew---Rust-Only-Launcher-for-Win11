@@ -215,10 +215,13 @@ struct Wish {
 }
 impl Wish {
     fn serve(&self, link: Link<Msg>) {
-        link.wait_for_window();
+        let mut begun = false;
         loop {
             let w = self.bell.wait_while(self.one.lock().unwrap(), |w| w.is_none()).unwrap().take();
             let Some((id, path, at, high)) = w else { continue };
+            if !std::mem::replace(&mut begun, true) {
+                link.wait_for_rest();
+            }
             let mut there = true;
             let _ = pictures(&path, &[at], high, |_, p| {
                 there = link.send(Msg::Peek(id, p));
@@ -602,7 +605,7 @@ impl Viewer {
         let player = self.link.clone().map(|l| {
             let window = l.clone();
             Player::film(
-                move || window.wait_for_window(),
+                move || window.wait_for_rest(),
                 move |n| {
                     l.send(Msg::Player(id, n));
                 },

@@ -124,11 +124,13 @@ impl Wishes {
         self.bell.notify_all();
     }
     fn serve(&self, link: Link<Msg>) {
-        link.wait_for_window();
-        let mut done = 0;
+        let (mut done, mut begun) = (0, false);
         loop {
             let (n, wishes) = self.bell.wait_while(self.list.lock().unwrap(), |l| l.0 == done).unwrap().clone();
             done = n;
+            if !wishes.is_empty() && !std::mem::replace(&mut begun, true) {
+                link.wait_for_rest();
+            }
             for w in wishes {
                 let times: Vec<f64> = w.keys.iter().map(|k| k.1).collect();
                 let fresh = || self.list.lock().unwrap().0 == n;
@@ -248,7 +250,7 @@ impl Editor {
         let player = link.clone().map(|l| {
             let window = l.clone();
             Player::new(
-                move || window.wait_for_window(),
+                move || window.wait_for_rest(),
                 move |n| {
                     l.send(Msg::Player(n));
                 },

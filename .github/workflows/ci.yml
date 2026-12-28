@@ -215,7 +215,7 @@ jobs:
         if: always()
         shell: pwsh
 
-  # With [cold] in the message of a commit: the first video ever on a computer, on six of them each. What takes long there
+  # With [cold] in the message of a commit: the first video ever on a computer, on eight of them each. What takes long there
   # is rare, so that one run says little.
   cold:
     if: contains(github.event.head_commit.message, '[cold]')
@@ -223,12 +223,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [video]
-        run: [1, 2, 3, 4, 5, 6]
-        warm: [map, one, later]
-    env:
-      SKEW_WARM: ${{ matrix.warm }}
-      COLD: 1
+        part: [video, view]
+        run: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:

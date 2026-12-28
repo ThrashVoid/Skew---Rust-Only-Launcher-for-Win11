@@ -21,7 +21,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Graphics::Effects::IGraphicsEffectSource;
@@ -44,6 +44,12 @@ const CLASS: PCWSTR = w!("SkewWindow");
 /// A thread or a timer has something to say.
 const WAKE: u32 = WM_APP + 1;
 const TIMER: usize = 1;
+/// A thread waits for the window to come to rest: first the compositor takes what was painted, then the timer waits for
+/// the first quiet moment, because Windows sends one only when there is nothing else.
+const REST: u32 = WM_APP + 2;
+const TAKEN: u32 = WM_APP + 3;
+const QUIET: usize = 2;
+const QUIET_MS: u32 = 50;
 /// Mouse travel that turns a click into a drag, and how far one notch of the wheel goes.
 const TRAVEL: f32 = 5.0;
 const NOTCH: f32 = 110.0;
@@ -71,6 +77,9 @@ pub(crate) enum Ev {
     Dropped(Vec<String>, f32, f32),
     Close,
     Wake,
+    /// Somebody waits for the window to come to rest, and it has.
+    Rest,
+    Quiet,
     /// A screen reader has come, or wants something from a place.
     Told,
     Ask(usize, Asked),
@@ -98,23 +107,12 @@ pub struct Link<M> {
     tx: Sender<M>,
     window: isize,
     woken: Arc<AtomicBool>,
-    seen: Arc<Seen>,
-}
-/// Whether the window has been on screen.
-#[derive(Default)]
-struct Seen {
-    yes: Mutex<bool>,
-    bell: Condvar,
-}
-impl Seen {
-    fn now(&self) {
-        *self.yes.lock().unwrap() = true;
-        self.bell.notify_all();
-    }
+    /// Who waits for the window to have nothing to do.
+    waiting: Arc<Mutex<Vec<Sender<()>>>>,
 }
 impl<M> Clone for Link<M> {
     fn clone(&self) -> Self {
-        Link { tx: self.tx.clone(), window: self.window, woken: self.woken.clone(), seen: self.seen.clone() }
+        Link { tx: self.tx.clone(), window: self.window, woken: self.woken.clone(), waiting: self.waiting.clone() }
     }
 }
 impl<M: Send + 'static> Link<M> {
@@ -127,10 +125,15 @@ impl<M: Send + 'static> Link<M> {
         }
         ok
     }
-    /// Wait until the window is on screen with its first picture. For threads that make Windows load a lot: while it does,
-    /// the window could be stopped in the middle of painting. Afterwards it returns at once.
-    pub fn wait_for_window(&self) {
-        drop(self.seen.bell.wait_while(self.seen.yes.lock().unwrap(), |yes| !*yes));
+    /// Wait until the window has painted what it was asked to and has nothing left to do. For threads that make Windows
+    /// load a lot: meanwhile whatever the window needs from a library for the first time waits behind them, and drawing
+    /// something new goes on for a moment after it was painted. At once when the window is gone.
+    pub fn wait_for_rest(&self) {
+        let (tx, rx) = channel();
+        self.waiting.lock().unwrap().push(tx);
+        if unsafe { PostMessageW(Some(hwnd(self.window)), REST, WPARAM(0), LPARAM(0)) }.is_ok() {
+            let _ = rx.recv();
+        }
     }
     /// Do something slow on a thread of its own, which can send as many messages as it likes.
     pub fn work(&self, f: impl FnOnce(Link<M>) + Send + 'static) {
@@ -1412,8 +1415,17 @@ impl<A: App> Host<A> {
             }
             Ev::Close => self.close(),
             Ev::Wake => {}
+            Ev::Rest => self.rest(),
+            Ev::Quiet => self.link.waiting.lock().unwrap().clear(),
             Ev::Told => self.tell(),
             Ev::Ask(id, a) => self.asked(id, a),
+        }
+    }
+    fn rest(&self) {
+        let window = self.window;
+        let taken = move || drop(unsafe { PostMessageW(Some(hwnd(window)), TAKEN, WPARAM(0), LPARAM(0)) });
+        if self.gfx.compositor.RequestCommitAsync().and_then(|c| c.when(move |_| taken())).is_err() {
+            taken();
         }
     }
     fn turn(&mut self) {
@@ -1657,6 +1669,19 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Wake);
                 return LRESULT(0);
             }
+            REST => {
+                push(Ev::Rest);
+                return LRESULT(0);
+            }
+            TAKEN => {
+                SetTimer(Some(h), QUIET, QUIET_MS, None);
+                return LRESULT(0);
+            }
+            WM_TIMER if w.0 == QUIET => {
+                let _ = KillTimer(Some(h), QUIET);
+                push(Ev::Quiet);
+                return LRESULT(0);
+            }
             WM_TIMER if w.0 == TIMER => {
                 push(Ev::Wake);
                 return LRESULT(0);
@@ -1734,8 +1759,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         root.Children()?.InsertAtTop(&ring.visual)?;
         let (tx, rx) = channel();
         let window = util::id(h);
-        let link = Link { tx, window, woken: Default::default(), seen: Default::default() };
-        let (seen, compositor) = (link.seen.clone(), gfx.compositor.clone());
+        let link = Link { tx, window, woken: Default::default(), waiting: Default::default() };
         let host = Rc::new(RefCell::new(Host {
             app: note(|| "making the app".into(), || make(link.clone())),
             gfx,
@@ -1800,11 +1824,6 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         slow::watch(window);
         note(|| "the first picture".into(), &pump);
         PUMP.set(Some(Rc::new(pump)));
-        // Painted is not on screen yet: that is when the compositor has taken it.
-        let s = seen.clone();
-        if note(|| "handing over the first picture".into(), || compositor.RequestCommitAsync().and_then(|c| c.when(move |_| s.now()))).is_err() {
-            seen.now();
-        }
         let mut m = MSG::default();
         while slow::rest(|| "waiting for a message".into(), || GetMessageW(&mut m, None, 0, 0)).as_bool() {
             let _ = note(|| "translating a key".into(), || TranslateMessage(&m));

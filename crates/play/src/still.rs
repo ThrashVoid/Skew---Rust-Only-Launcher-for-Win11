@@ -12,7 +12,6 @@ const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 /// nearest one before the time is taken. `each` gets them one by one, with the place in `times`, and ends it with `false`.
 /// It takes a while, so it belongs on a thread of its own.
 pub fn pictures(file: &Path, times: &[f64], height: u32, mut each: impl FnMut(usize, Pixels) -> bool) -> Result<()> {
-    crate::warm::warm();
     unsafe {
         let com = CoInitializeEx(None, COINIT_MULTITHREADED);
         let r = MFStartup(MF_VERSION, MFSTARTUP_LITE).and_then(|_| {

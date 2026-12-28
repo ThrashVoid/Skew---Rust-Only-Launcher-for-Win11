@@ -173,8 +173,8 @@ impl Inside {
 }
 
 impl Player {
-    /// `first` is waited for on the thread of the player before Windows loads anything; what is asked of it until then is
-    /// done afterwards. A window that is only just coming up should be on screen first.
+    /// `first` is waited for on the thread of the player when it gets something to do, before Windows loads anything. A
+    /// window should be done with its painting by then.
     ///
     /// For watching: the keys for music and whatever shows what is playing can stop it and let it go on.
     pub fn film(first: impl FnOnce() + Send + 'static, tell: impl Fn(News) + Send + Sync + 'static) -> Player {
@@ -199,10 +199,11 @@ impl Player {
         });
         let s = shared.clone();
         thread("player", move || {
+            // Nothing is loaded before there is something to do.
+            let Ok(begin) = todo.recv() else { return };
             first();
-            crate::warm::warm();
             let mut i = Inside { player: note(|| "making the player".into(), || make(&s, film)).ok(), surface: None, shared: s, film };
-            for job in todo {
+            for job in std::iter::once(begin).chain(todo) {
                 note(|| "a job of the player".into(), || job(&mut i));
             }
             i.hide();
