@@ -845,12 +845,11 @@ impl Editor {
     }
 }
 
-/// For the tests: a line in the file that `SKEW_SAVES` names, with the time since the program was started.
+/// For the tests: a line in the file that `SKEW_SAVES` names, with the time of day in milliseconds.
 fn note(t: &str) {
-    static BEGUN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    let begun = BEGUN.get_or_init(Instant::now);
     if let Some(mut f) = std::env::var_os("SKEW_SAVES").and_then(|p| std::fs::File::options().create(true).append(true).open(p).ok()) {
-        let _ = std::io::Write::write_all(&mut f, format!("{:.0?} {t}\n", begun.elapsed()).as_bytes());
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() % 86_400_000);
+        let _ = std::io::Write::write_all(&mut f, format!("{now} {t}\n").as_bytes());
     }
 }
 

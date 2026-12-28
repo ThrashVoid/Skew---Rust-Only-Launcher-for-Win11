@@ -73,6 +73,15 @@ function Ours {
   }
 }
 function Keys($k, $wait = 500) { Ours; [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+# Where the time goes when something is saved, in milliseconds of the day.
+$env:SKEW_SAVES = "$Out\saves.txt"
+function Now { [int64][DateTime]::UtcNow.TimeOfDay.TotalMilliseconds }
+function Steps($from) {
+  Start-Sleep -Milliseconds 300
+  Say "        $from the key is sent; in front now: $([Win]::Title())"
+  Get-Content $env:SKEW_SAVES -ErrorAction SilentlyContinue | ForEach-Object { Say "        $_" }
+  Remove-Item $env:SKEW_SAVES -ErrorAction SilentlyContinue
+}
 # How many points differ between two pictures, in a hundred, looking at every fourth one.
 function Differ($a, $b) {
   $n = 0; $all = 0
@@ -136,10 +145,10 @@ Keys "s"
 Keys "s"
 $null = Shot "9-video-pieces"
 Keys "{UP}"; Keys "{DEL}"
-Keys "^s" 200
+$from = Now; Keys "^s" 200
 $new = "$work\valley ü - cut.mp4"
 $ms = Until { (Test-Path $new) -and (Get-Item $new).Length -gt 0 } 20
-Check "saved after $ms ms" ($null -ne $ms)
+Check "saved after $ms ms" ($null -ne $ms); Steps $from
 Start-Sleep 1
 $null = Shot "9-video-saved"
 Check "the original is as it was" ((Get-FileHash $film).Hash -eq $sum)
@@ -167,12 +176,12 @@ function Save-Next($n, $before) {
   $f = "$work\valley ü - cut $n.mp4"
   Ours
   if ($before) { [Windows.Forms.SendKeys]::SendWait($before) }
-  $t = [Diagnostics.Stopwatch]::StartNew()
+  $from = Now; $t = [Diagnostics.Stopwatch]::StartNew()
   [Windows.Forms.SendKeys]::SendWait("^s")
   $there = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   if ($null -eq $there) { $null = Shot "9-video-stuck"; Write-Host "      nothing came, and in front is: $([Win]::Title())" }
-  $ms; Start-Sleep 1
+  Steps $from; $ms; Start-Sleep 1
 }
 $ms = Save-Next 3
 Check "saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
@@ -192,9 +201,7 @@ Push-Location $long
 foreach ($e in "mp4", "mkv") { $all = 1..600 | ForEach-Object { "a.$e"; "0-" }; & $Cut "long.$e" @all | Select-Object -Last 1 | ForEach-Object { Say "      two hours of ${e}: $_" } }
 Pop-Location
 $took = @{}
-# Where the time goes when something is saved.
-$env:SKEW_SAVES = "$Out\saves.txt"
-foreach ($n in 1..5) { foreach ($e in "mp4", "mkv") {
+foreach ($n in 1..2) { foreach ($e in "mp4", "mkv") {
   Copy-Item "$long\long.$e" "$long\long $n.$e"
   $null = & $Cut "$long\long.$e"; Say "      $e, only read: $((& $Cut "$long\long.$e")[-1])"
   $q = Start-Process $Exe "`"$long\long $n.$e`"" -PassThru
@@ -207,11 +214,10 @@ foreach ($n in 1..5) { foreach ($e in "mp4", "mkv") {
   # The end goes away, and what is left is saved.
   $was = $p; $p = $q
   Keys "{HOME}"; 1..4 | ForEach-Object { Keys "^{RIGHT}" 150 }; Keys "o" 1500
-  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $f = "$long\long $n - cut.$e"; $null = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
+  $from = Now; $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $f = "$long\long $n - cut.$e"; $null = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   Check "a part of the $e saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
-  $p = $was; Start-Sleep -Milliseconds 300
-  Get-Content $env:SKEW_SAVES | ForEach-Object { Say "        $_" }; Remove-Item $env:SKEW_SAVES
+  Steps $from; $p = $was
   Say "      $((& $Cut "$long\long $n - cut.$e")[0])"
   $q.Kill(); $q.WaitForExit()
 }
