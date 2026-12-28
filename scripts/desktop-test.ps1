@@ -225,7 +225,7 @@ if ($Part -in "", "shortcuts") {
 Say "Shortcuts that can be changed"
 $settings = "$env:SKEW_HOME\profiles\main\config.toml"
 Add-Content $settings "[shortcuts]`ntodo = `"win+t`"`nsettings = `"win+comma`""
-Start-Process $Exe
+Start-Process $Exe -RedirectStandardError "$Out\said.txt"
 Check "it comes up" ($null -ne (Until "hidden" 30))
 Start-Sleep 4
 [Desk]::Press($win, 0x54); Start-Sleep 1
@@ -253,6 +253,7 @@ Check "Settings close" ($null -eq (Named "Appearance" 1))
 Check "Win+J opens the search" ($null -ne (Named "Search apps, files and the web"))
 Shot "s-search"
 [Desk]::Press($esc); Start-Sleep 1
+Get-Content "$Out\said.txt" -ErrorAction SilentlyContinue | ForEach-Object { Say "      Skew said: $_" }
 Clean
 }
 

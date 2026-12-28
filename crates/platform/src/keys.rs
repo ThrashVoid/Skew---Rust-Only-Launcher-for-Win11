@@ -3,11 +3,13 @@
 use crate::Post;
 use skew_core::shortcut::{Chord, Place};
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
+use windows::core::{w, Result};
 use windows::Win32::Foundation::*;
-use windows::Win32::System::SystemInformation::GetTickCount64;
+use windows::Win32::System::SystemInformation::{GetTickCount, GetTickCount64};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_INPUTSINK};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +60,9 @@ pub fn catch(on: bool) {
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
+static HOOK: AtomicIsize = AtomicIsize::new(0);
+/// When the hook was called last, by the clock of messages.
+static CALLED: AtomicU32 = AtomicU32::new(0);
 /// When keys for a screenshot were pressed last, in milliseconds since the start of Windows; 0 for never.
 static SNIP: AtomicU64 = AtomicU64::new(0);
 
@@ -373,6 +378,7 @@ pub fn busy() -> bool {
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
+            CALLED.store(GetTickCount(), Relaxed);
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -437,6 +443,30 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
 }
 
+/// Windows takes a hook away that has once answered too late, as can happen while the computer has a lot to do, and tells
+/// nobody. So it also tells this thread of every key by another way, after the hook. A key that comes only that way means
+/// that the hook is gone.
+unsafe fn listen() -> Result<HWND> {
+    unsafe {
+        let w = CreateWindowExW(Default::default(), w!("STATIC"), None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None)?;
+        // Usage 6 of page 1 is a keyboard.
+        let keyboard = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_INPUTSINK, hwndTarget: w };
+        RegisterRawInputDevices(&[keyboard], size_of::<RAWINPUTDEVICE>() as u32)?;
+        Ok(w)
+    }
+}
+/// Put the hook up, in place of one that may be there.
+unsafe fn hang() {
+    unsafe {
+        CALLED.store(GetTickCount(), Relaxed);
+        let new = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).map_or(0, |h| h.0 as isize);
+        let old = HOOK.swap(new, Relaxed);
+        if old != 0 {
+            let _ = UnhookWindowsHookEx(HHOOK(old as _));
+        }
+    }
+}
+
 /// Install the hook. Does nothing if it is already there.
 pub fn start(post: Post<Key>) {
     if THREAD.load(Relaxed) != 0 {
@@ -446,14 +476,25 @@ pub fn start(post: Post<Key>) {
     crate::util::thread("keys", move || unsafe {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         STATE.set((Machine::default(), Some(post)));
-        let h = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
+        hang();
+        let ear = listen();
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
         let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() {}
-        if let Ok(h) = h {
-            let _ = UnhookWindowsHookEx(h);
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            // Not more than once a second: a program that runs as administrator keeps its keys from the hook, always.
+            if m.message == WM_INPUT && m.time.wrapping_sub(CALLED.load(Relaxed)) as i32 > 1000 {
+                eprintln!("the keyboard hook was gone after {} ms without a key", m.time.wrapping_sub(CALLED.load(Relaxed)));
+                // What it knew of held keys is out of date.
+                STATE.with_borrow_mut(|s| s.0 = Machine::default());
+                hang();
+            }
+            DispatchMessageW(&m);
         }
+        if let Ok(w) = ear {
+            let _ = DestroyWindow(w);
+        }
+        let _ = UnhookWindowsHookEx(HHOOK(HOOK.swap(0, Relaxed) as _));
         THREAD.store(0, Relaxed);
     });
     let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
@@ -486,6 +527,37 @@ mod tests {
     const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, tasks: true, switching: false, catching: false, chords: USUAL, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
+    }
+    /// Needs a desktop of its own, as it presses keys.
+    #[test]
+    #[ignore]
+    fn a_hook_that_was_taken_away_comes_back() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (tx, keys) = channel();
+        VOLUME.store(true, Relaxed);
+        start(std::sync::Arc::new(move |k| {
+            let _ = tx.send(k);
+        }));
+        let tap = |v| unsafe {
+            SendInput(
+                &[
+                    INPUT { Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, ..Default::default() } }, ..press(v, false) },
+                    INPUT { Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: KEYEVENTF_KEYUP, ..Default::default() } }, ..press(v, true) },
+                ],
+                size_of::<INPUT>() as i32,
+            )
+        };
+        assert_eq!(tap(VK_VOLUME_MUTE), 2);
+        assert_eq!(keys.recv_timeout(Duration::from_secs(2)), Ok(Key::Mute));
+        // As Windows does it: without a word.
+        unsafe { UnhookWindowsHookEx(HHOOK(HOOK.load(Relaxed) as _)) }.unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        tap(VK_F24);
+        std::thread::sleep(Duration::from_millis(300));
+        tap(VK_VOLUME_MUTE);
+        assert_eq!(keys.recv_timeout(Duration::from_secs(2)), Ok(Key::Mute));
+        stop();
     }
     const LWIN: u16 = VK_LWIN.0;
     const ALT: u16 = VK_LMENU.0;
