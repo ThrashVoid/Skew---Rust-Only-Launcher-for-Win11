@@ -158,8 +158,9 @@ The low-level keyboard hook has a thread to itself and only runs a small state m
 not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
-Windows takes a hook away without a word once it has answered too late, and then every shortcut would be dead until the next start. So the same
-thread also hears of keys as raw input; one that comes only that way means that the hook is gone, and it is put up again.
+Windows takes a hook away without a word once it has answered too late, and then every shortcut would be dead until the next start. So whenever
+another window comes to the front, the thread asks whether keys were pressed that never got to the hook, and if so puts it up again. Raw input
+would tell at once, but Windows does not call the hook of a process that listens to it while one of its own windows is in front.
 
 Windows opens its own Start when Win is released and no other key came in between, so a key without a meaning is slipped in. While some games
 run, even minimised, Windows takes no keys from other programs. That is tried out at every press of Win. If it fails, Windows never hears

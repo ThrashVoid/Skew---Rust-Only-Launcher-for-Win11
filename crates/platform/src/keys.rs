@@ -4,12 +4,10 @@ use crate::Post;
 use skew_core::shortcut::{Chord, Place};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
-use windows::core::{w, Result};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::SystemInformation::{GetTickCount, GetTickCount64};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_INPUTSINK};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,8 +59,8 @@ pub fn catch(on: bool) {
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static HOOK: AtomicIsize = AtomicIsize::new(0);
-/// When the hook was called last, by the clock of messages.
-static CALLED: AtomicU32 = AtomicU32::new(0);
+/// How often the hook was called.
+static CALLS: AtomicU32 = AtomicU32::new(0);
 /// When keys for a screenshot were pressed last, in milliseconds since the start of Windows; 0 for never.
 static SNIP: AtomicU64 = AtomicU64::new(0);
 
@@ -390,7 +388,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 unsafe fn answer(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
-            CALLED.store(GetTickCount(), Relaxed);
+            CALLS.fetch_add(1, Relaxed);
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -456,21 +454,40 @@ unsafe fn answer(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 }
 
 /// Windows takes a hook away that has once answered too late, as can happen while the computer has a lot to do, and tells
-/// nobody. So it also tells this thread of every key by another way. A key that comes only that way means
-/// that the hook is gone.
-unsafe fn listen() -> Result<HWND> {
+/// nobody. A key that was pressed and never got to the hook gives that away. (Raw input would say so at once, but in a
+/// process that listens to it, Windows does not call the hook while one of its own windows is in front.)
+/// Call it when another window comes to the front: Start of Windows, for one, when the hook was not there to stop it.
+pub fn look_after() {
+    let t = THREAD.load(Relaxed);
+    if t != 0 {
+        unsafe {
+            let _ = PostThreadMessageW(t, WM_APP, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+/// `before`: how often the hook had been called the last time somebody looked.
+unsafe fn look(before: &mut u32) {
     unsafe {
-        let w = CreateWindowExW(Default::default(), w!("STATIC"), None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None)?;
-        // Usage 6 of page 1 is a keyboard.
-        let keyboard = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_INPUTSINK, hwndTarget: w };
-        RegisterRawInputDevices(&[keyboard], size_of::<RAWINPUTDEVICE>() as u32)?;
-        Ok(w)
+        // Buttons of the mouse come before 8. Each has to be asked, as asking makes Windows forget the press.
+        let pressed = (8..255).filter(|k| GetAsyncKeyState(*k) & 1 != 0).count();
+        let calls = CALLS.load(Relaxed);
+        let (late, took) = (LATE.swap(0, Relaxed), TOOK.swap(0, Relaxed));
+        if late > 100 || took > 100 {
+            eprintln!("a key took {late} ms to the keyboard hook, which took {took} ms");
+        }
+        // Programs that run as administrator keep their keys from the hook, so it may be there after all. That does no harm.
+        let silent = std::mem::replace(before, calls) == calls;
+        if pressed > 0 && silent {
+            eprintln!("the keyboard hook was gone, {calls} calls and {pressed} keys later");
+            // What it knew of held keys is out of date.
+            STATE.with_borrow_mut(|s| s.0 = Machine::default());
+            hang();
+        }
     }
 }
 /// Put the hook up, in place of one that may be there.
 unsafe fn hang() {
     unsafe {
-        CALLED.store(GetTickCount(), Relaxed);
         let new = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).map_or(0, |h| h.0 as isize);
         let old = HOOK.swap(new, Relaxed);
         if old != 0 {
@@ -489,37 +506,17 @@ pub fn start(post: Post<Key>) {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         STATE.set((Machine::default(), Some(post)));
         hang();
-        let ear = listen();
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
-        let (mut m, mut missed) = (MSG::default(), None::<u32>);
+        // What was pressed before is not our business.
+        (8..255).for_each(|k| drop(GetAsyncKeyState(k)));
+        let (mut m, mut calls) = (MSG::default(), CALLS.load(Relaxed));
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            if m.message == WM_INPUT {
-                let (late, took) = (LATE.swap(0, Relaxed), TOOK.swap(0, Relaxed));
-                if late > 60 || took > 60 {
-                    eprintln!("at {} a key took {late} ms to the hook, which took {took} ms", m.time);
-                }
+            if m.message == WM_APP {
+                look(&mut calls);
             }
-            let silent = m.time.wrapping_sub(CALLED.load(Relaxed)) as i32;
-            if m.message == WM_INPUT && silent > 1000 && missed.is_none() {
-                // The first key after a rest. Windows tells of it here before it calls the hook, so give it time for that.
-                missed = Some(m.time);
-                SetTimer(None, 0, 700, None);
-            } else if m.message == WM_TIMER {
-                let _ = KillTimer(None, m.wParam.0);
-                // Not more than once a second: a program that runs as administrator keeps its keys from the hook, always.
-                if missed.take().is_some_and(|t| t.wrapping_sub(CALLED.load(Relaxed)) as i32 > 100) {
-                    eprintln!("at {} the keyboard hook was gone", m.time);
-                    // What it knew of held keys is out of date.
-                    STATE.with_borrow_mut(|s| s.0 = Machine::default());
-                    hang();
-                }
-            }
-            DispatchMessageW(&m);
         }
-        if let Ok(w) = ear {
-            let _ = DestroyWindow(w);
-        }
+        look(&mut calls);
         let _ = UnhookWindowsHookEx(HHOOK(HOOK.swap(0, Relaxed) as _));
         THREAD.store(0, Relaxed);
     });
@@ -576,17 +573,21 @@ mod tests {
         };
         assert_eq!(tap(VK_VOLUME_MUTE), 2);
         assert_eq!(keys.recv_timeout(Duration::from_secs(2)), Ok(Key::Mute));
-        // A rest does no harm to one that is there, not even in the middle of a shortcut.
-        std::thread::sleep(Duration::from_millis(1500));
-        let before = HOOK.load(Relaxed);
+        let look = || {
+            look_after();
+            std::thread::sleep(Duration::from_millis(300));
+            HOOK.load(Relaxed)
+        };
+        // One that is there stays.
+        let first = look();
         tap(VK_F24);
-        std::thread::sleep(Duration::from_millis(1000));
-        assert_eq!(HOOK.load(Relaxed), before);
+        assert_eq!(look(), first);
+        assert_eq!(look(), first);
         // As Windows does it: without a word.
         unsafe { UnhookWindowsHookEx(HHOOK(HOOK.load(Relaxed) as _)) }.unwrap();
-        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(look(), first);
         tap(VK_F24);
-        std::thread::sleep(Duration::from_millis(1000));
+        assert_ne!(look(), first);
         tap(VK_VOLUME_MUTE);
         assert_eq!(keys.recv_timeout(Duration::from_secs(2)), Ok(Key::Mute));
         stop();

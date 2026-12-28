@@ -557,6 +557,7 @@ pub fn watch(post: Post<Change>) {
         }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
+                crate::keys::look_after();
                 follow(h);
                 Change::Foreground
             }
