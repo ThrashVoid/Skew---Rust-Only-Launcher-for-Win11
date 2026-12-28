@@ -21,7 +21,7 @@ function Hash($f) { if (Test-Path $f) { (Get-FileHash $f).Hash } }
 [Hand]::Real()
 Start-Process $Setup "/S" -Wait
 Check "installed: $(Said)" ((Said) -eq "Skew $Version")
-$new = Hash $exe
+$new = Hash $exe; $size = (Get-Item $explorer).Length
 # Every digit a 0: it stays as long as it was.
 $old = $Version -replace "\d", "0"
 $latin = [Text.Encoding]::GetEncoding(28591)
@@ -55,9 +55,10 @@ try {
     Check "      and changes nothing" ((Said) -eq "Skew $old" -and (Dock) -eq $dock -and -not (Test-Path "$there\skew.update"))
     Check "it is told to try again" (Point $dock "Try again*")
   }
-  Check "the program is the new one" (Wait 180 { (Hash $exe) -eq $new })
-  Check "and it runs" (Wait 60 { $d = Dock; $d -and $d -ne $dock }); Start-Sleep 5; Shot "5-updated"
-  Check "the file explorer is the new one a little later" (Wait 330 { (Hash $explorer) -eq $want })
+  # Reading a file keeps Skew from replacing it, so nothing is read before it has happened.
+  Check "another one runs" (Wait 180 { $d = Dock; $d -and $d -ne $dock }); Start-Sleep 5; Shot "5-updated"
+  Check "and it is the new one" ((Hash $exe) -eq $new)
+  Check "the file explorer is the new one a little later" ((Wait 330 { (Get-Item $explorer -ErrorAction SilentlyContinue).Length -eq $size }) -and (Hash $explorer) -eq $want)
   if (Test-Path "$data\update.txt") { Say "      what stood in the way: $(Get-Content "$data\update.txt" -Raw)" }
   if ((Hash $explorer) -ne $want) { Get-ChildItem $there -Recurse | ForEach-Object { Say "      $($_.FullName) $($_.Length)" }; Get-Process skewfiles, skew -ErrorAction SilentlyContinue | ForEach-Object { Say "      runs: $($_.Path) since $($_.StartTime.ToString('T'))" } }
   Check "nothing is left of the update" (Wait 20 { @(Get-ChildItem $there).Count -eq 3 })
