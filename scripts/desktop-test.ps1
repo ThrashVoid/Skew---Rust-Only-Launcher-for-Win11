@@ -56,7 +56,6 @@ public static class Desk {
     Array.Reverse(keys);
     foreach (var k in keys) { keybd_event(k, 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   }
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static string[] All(uint of) {
     var v = new List<string>();
     EnumWindows((h, l) => {
