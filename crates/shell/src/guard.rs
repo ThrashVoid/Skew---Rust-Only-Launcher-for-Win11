@@ -31,6 +31,7 @@ pub fn watch(pid: u32) {
     let code = unsafe {
         let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             saving::restore();
+            skew_files::takeover::pause();
             explorer::back();
             return taskbar::restore();
         };
@@ -61,6 +62,7 @@ pub fn watch(pid: u32) {
     if !running() {
         saving::restore();
         if !again {
+            skew_files::takeover::pause();
             explorer::back();
         }
         taskbar::restore();
@@ -79,6 +81,7 @@ pub fn watch(pid: u32) {
         if running() {
             return;
         }
+        skew_files::takeover::pause();
         explorer::back();
         taskbar::restore();
         std::thread::sleep(second * 2);

@@ -298,9 +298,9 @@ impl App {
         st.autostart = crate::install::autostart();
         st.alone_possible = os::alone::possible();
         st.folders = skew_files::takeover::on();
-        if st.folders && !run.trial && !run.hands_off {
-            // Windows forgets it when the person signs out.
-            util::thread("folders", skew_files::takeover::refresh);
+        if !run.trial && !run.hands_off {
+            // They open in Explorer whenever Skew does not run.
+            util::thread("folders", skew_files::takeover::resume);
         }
         crate::measure::step("state");
         let to = Services {
@@ -2617,6 +2617,9 @@ impl App {
         tray::stop();
         self.screens.clear();
         if !self.run.trial {
+            if !self.run.hands_off {
+                skew_files::takeover::pause();
+            }
             taskbar::give_back(Duration::from_secs(2));
         }
     }

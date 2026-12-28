@@ -442,8 +442,9 @@ People's files come first, so these hold for every copy, move, rename and delete
 - Links are treated as links. What they lead to is neither copied nor deleted.
 - Undo takes back what really happened, not what was planned, and leaves alone what has changed since.
 
-Folders open in Skew through keys for this user only, which Windows forgets by itself at sign-out (they are volatile), so Explorer is back even if Skew is
-never started again. What was there before is written down in `explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back.
+Folders open in Skew through keys for this user only, and only while Skew runs. When it ends the keys go, and if it is killed its guard takes them away.
+They are volatile as well, so Windows forgets them at sign-out. `folders.on` remembers the switch for the next start. What was there before is written down in
+`explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back, and also remove keys with our name that no note mentions.
 
 Windows gives these to nobody, so they stay Explorer's: the Open and Save windows of other programs, “Show in folder” from programs that ask Explorer
 directly, the Control Panel, the Recycle Bin and other places that are not on a disk, and the inside of ZIP files.
