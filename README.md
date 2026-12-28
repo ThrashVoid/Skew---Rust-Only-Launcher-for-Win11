@@ -37,9 +37,10 @@ skew.exe --tasks      the task manager on its own; Ctrl+Shift+Esc while Skew run
 skew.exe --try        beside the Windows taskbar, no keys taken, nothing hidden
 skew.exe              in place of the taskbar
 skew.exe --restore    brings the Windows taskbar back, whatever happened
-skew.exe --install    copies it to your programs, with a shortcut
-skew.exe --uninstall  removes it
 ```
+
+To keep it, use `Skew-Setup.exe`: choose a folder, and it adds shortcuts and an uninstaller. To remove it, use Installed apps in Windows or
+`Uninstall Skew.exe` in its folder.
 
 Settings live in `%LOCALAPPDATA%\Skew`.
 

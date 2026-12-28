@@ -106,6 +106,10 @@ fn main() {
         }
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall(&args[1..])),
+        // For installer/skew.nsi, before and after it copies the file.
+        "--make-room" if arg(2) == "--quiet" => std::process::exit(install::make_room(std::path::Path::new(arg(1))).is_err() as i32),
+        "--make-room" => end(install::make_room(std::path::Path::new(arg(1)))),
+        "--set-up" => end(install::set_up()),
         "--claude-statusline" => install::claude_line(),
         "--version" => println!("{} {}", skew_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),

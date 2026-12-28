@@ -1,0 +1,172 @@
+; The setup of Skew. For the current user only, so Windows does not ask for an administrator.
+; The first page is the folder (%LOCALAPPDATA%\Programs\Skew, or where it already is), then it copies one file,
+; adds shortcuts, an uninstaller and an entry in Installed apps, and opens Skew.
+; Everything that concerns Windows itself, such as giving the taskbar back, is done by skew.exe.
+;   makensis -DEXE=/full/path/skew.exe -DVERSION=0.1.1 -DOUTFILE=/full/path/Skew-Setup.exe installer/skew.nsi
+; Without questions: Skew-Setup.exe /S [/D=folder], "Uninstall Skew.exe" /S [/PURGE]. /PURGE deletes the settings too.
+Unicode true
+!ifndef EXE | VERSION | OUTFILE
+  !error "Pass -DEXE, -DVERSION and -DOUTFILE"
+!endif
+!define APP "Skew"
+!define REMOVER "Uninstall ${APP}.exe"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
+; Paths start at the folder of this script.
+!define ICO "../crates/shell/res/skew.ico"
+
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+
+Name "${APP}"
+OutFile "${OUTFILE}"
+RequestExecutionLevel user
+ManifestDPIAware true
+InstallDir "$LOCALAPPDATA\Programs\${APP}"
+; An update goes where Skew is.
+InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
+SetCompressor /SOLID lzma
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+BrandingText "${APP} ${VERSION}"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${APP}"
+VIAddVersionKey "FileDescription" "${APP} setup"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "CompanyName" "Skew contributors"
+VIAddVersionKey "LegalCopyright" "GNU GPL, version 3"
+
+!define MUI_ICON "${ICO}"
+!define MUI_UNICON "${ICO}"
+!define MUI_ABORTWARNING
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+; The languages of Skew. NSIS brings all of these texts along and takes the one Windows is set to.
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Czech"
+!insertmacro MUI_LANGUAGE "German"
+!insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "French"
+!insertmacro MUI_LANGUAGE "Hungarian"
+!insertmacro MUI_LANGUAGE "Italian"
+!insertmacro MUI_LANGUAGE "Japanese"
+!insertmacro MUI_LANGUAGE "Korean"
+!insertmacro MUI_LANGUAGE "Polish"
+!insertmacro MUI_LANGUAGE "PortugueseBR"
+!insertmacro MUI_LANGUAGE "Russian"
+!insertmacro MUI_LANGUAGE "Turkish"
+!insertmacro MUI_LANGUAGE "Vietnamese"
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "TradChinese"
+
+Var Before
+
+; Folders of administrators cannot be written to. The button to go on stays grey for them.
+!macro Not folder
+  StrLen $1 "${folder}"
+  StrCpy $2 "$INSTDIR" $1
+  ${If} "${folder}" != ""
+  ${AndIf} $2 == "${folder}"
+    Abort
+  ${EndIf}
+!macroend
+Function .onVerifyInstDir
+  !insertmacro Not "$PROGRAMFILES"
+  !insertmacro Not "$PROGRAMFILES64"
+  !insertmacro Not "$WINDIR"
+FunctionEnd
+
+Section "Install"
+  ReadRegStr $Before HKCU "${UNINST_KEY}" "InstallLocation"
+  ; The new program ends the one that runs, wherever that was started from, and waits for its file.
+  ; If that does not work it says why, and nothing has been changed.
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=skew.exe" "${EXE}"
+  StrCpy $1 ""
+  ${If} ${Silent}
+    StrCpy $1 " --quiet"
+  ${EndIf}
+  ExecWait '"$PLUGINSDIR\skew.exe" --make-room "$INSTDIR\skew.exe"$1' $0
+  ${If} $0 != 0
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+
+  SetOutPath "$INSTDIR"
+  File "/oname=skew.exe" "${EXE}"
+  WriteUninstaller "$INSTDIR\${REMOVER}"
+  CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\skew.exe"
+  CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\skew.exe"
+  CreateDirectory "$SMPROGRAMS\${APP} extras"
+  CreateShortcut "$SMPROGRAMS\${APP} extras\Uninstall ${APP}.lnk" "$INSTDIR\${REMOVER}"
+
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP}"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Skew contributors"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\skew.exe"
+  WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\${REMOVER}"'
+  WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\${REMOVER}" /S'
+  WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+  SectionGetSize 0 $0
+  WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
+  ExecWait '"$INSTDIR\skew.exe" --set-up'
+
+  ; Moved to another folder: the copy before is not needed any more. Other files there stay.
+  ${If} $Before != ""
+  ${AndIf} $Before != $INSTDIR
+    Delete "$Before\skew.exe"
+    Delete "$Before\${REMOVER}"
+    RMDir "$Before"
+  ${EndIf}
+  ${IfNot} ${Silent}
+    Exec '"$INSTDIR\skew.exe"'
+    SetAutoClose true
+  ${EndIf}
+SectionEnd
+
+Section "Uninstall"
+  ; Skew gives the taskbar, folders and everything else back to Windows, and asks about settings.
+  StrCpy $1 ""
+  ${If} ${Silent}
+    StrCpy $1 " --quiet"
+  ${EndIf}
+  ${GetParameters} $2
+  ClearErrors
+  ${GetOptions} $2 "/PURGE" $3
+  ${IfNot} ${Errors}
+    StrCpy $1 "$1 --purge"
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\skew.exe"
+    ExecWait '"$INSTDIR\skew.exe" --uninstall --setup$1' $0
+    ${If} $0 != 0
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
+  ${EndIf}
+  ; What watches over the taskbar is the same file and ends a little later.
+  StrCpy $0 0
+  ${Do}
+    ClearErrors
+    Delete "$INSTDIR\skew.exe"
+    ${IfNot} ${Errors}
+      ${Break}
+    ${EndIf}
+    Sleep 250
+    IntOp $0 $0 + 1
+  ${LoopUntil} $0 > 80
+  Delete /REBOOTOK "$INSTDIR\skew.exe"
+  Delete "$INSTDIR\${REMOVER}"
+  ; Only if nothing else is in it.
+  RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\${APP}.lnk"
+  Delete "$DESKTOP\${APP}.lnk"
+  Delete "$SMPROGRAMS\${APP} extras\Uninstall ${APP}.lnk"
+  RMDir "$SMPROGRAMS\${APP} extras"
+  DeleteRegKey HKCU "${UNINST_KEY}"
+SectionEnd

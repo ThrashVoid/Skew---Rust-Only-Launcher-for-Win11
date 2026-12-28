@@ -170,6 +170,52 @@ jobs:
           name: desktop-${{ matrix.os }}-${{ matrix.part }}
           path: desktop
 
+  # What people download: the same skew.exe inside a setup.
+  setup:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-x64
+          path: bin
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+      - run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          makensis -V2 -WX -DEXE="$PWD/bin/skew.exe" -DVERSION="$version" -DOUTFILE="$PWD/Skew-Setup.exe" installer/skew.nsi
+          ls -l Skew-Setup.exe bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skew-setup
+          path: Skew-Setup.exe
+          if-no-files-found: error
+
+  # Installing, updating, moving and removing.
+  installer:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-x64
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-setup
+          path: bin
+      - run: .\scripts\setup-test.ps1 -Setup bin\Skew-Setup.exe -Exe bin\skew.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
   # Everything with the real mouse, on screens of different scales. With a hand on the mouse is how people use it.
   mouse:
     needs: build
