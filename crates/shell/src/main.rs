@@ -5,6 +5,7 @@ mod app;
 mod clips;
 mod disk;
 mod drop;
+mod explorer;
 mod guard;
 mod icons;
 mod input;

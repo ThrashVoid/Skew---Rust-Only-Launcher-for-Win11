@@ -9,7 +9,8 @@ WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FI
 It is a modified version of Smooth 0.6.0 (https://github.com/fursonek/smooth), changed since 27 December 2026.
 Its source is at https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11
 
-The parts below are built into it under licences of their own. The GNU General Public License is at the end.
+The parts below are built into it under licences of their own. The GNU General Public License
+follows them, and after it comes what is built into the file explorer, skewfiles.exe.
 
 ================================================================================
 

@@ -36,7 +36,8 @@ jobs:
           echo "SHA=$sha" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: skew-x64
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
           path: out
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
@@ -51,11 +52,12 @@ jobs:
           said=$(./out/skew.exe --version | tr -d '\r')
           echo "$said"
           [[ "$said" == "Skew $VERSION" ]]
-      # People take the setup; skew.exe alone is what a running Skew fetches when it updates itself.
-      - name: Publish, once both files have arrived whole
+          grep -qaF "$(sha256sum out/skewfiles.exe | cut -d' ' -f1)" out/skew.exe
+      # People take the setup; the other two are what a running Skew fetches when it updates itself. Without skew.exe nobody can update.
+      - name: Publish, once all files have arrived whole
         run: |
-          gh release create "v$VERSION" out/Skew-Setup.exe out/skew.exe --draft --target "$SHA" --title "Skew $VERSION" --notes-file "docs/releases/$VERSION.md"
-          for f in Skew-Setup.exe skew.exe; do
+          gh release create "v$VERSION" out/Skew-Setup.exe out/skew.exe out/skewfiles.exe --draft --target "$SHA" --title "Skew $VERSION" --notes-file "docs/releases/$VERSION.md"
+          for f in Skew-Setup.exe skew.exe skewfiles.exe; do
             sum=$(sha256sum "out/$f" | cut -d' ' -f1)
             there=$(gh release view "v$VERSION" --json assets --jq ".assets[] | select(.name == \"$f\") | .digest" | tr -d '\r')
             echo "$f: here sha256:$sum, there $there"

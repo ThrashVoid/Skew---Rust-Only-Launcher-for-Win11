@@ -410,7 +410,7 @@ impl App {
                 util::thread("open", || {
                     // Written anew each time, so that it is there after an update too, which brings only the program.
                     let path = std::env::temp_dir().join("Skew licenses.txt");
-                    let _ = std::fs::write(&path, include_str!("../res/licenses.txt"));
+                    let _ = std::fs::write(&path, concat!(include_str!("../res/licenses.txt"), include_str!("../res/licenses-files.txt")));
                     util::open(&path.to_string_lossy());
                 });
             }

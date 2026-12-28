@@ -1,5 +1,6 @@
 //! Everything written outside the data folder: starting with Windows, the installed copy, and
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
+use crate::explorer;
 use crate::win::{call, Call};
 use skew_core::i18n::tr;
 use skew_core::store::write_atomic;
@@ -92,10 +93,16 @@ pub fn install() -> Done {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
+        let (files, there) = (explorer::beside(&from), explorer::beside(&to));
+        if files.exists() {
+            explorer::quit(&there);
+            explorer::make_room(&there).map_err(wrong)?;
+            std::fs::copy(files, there).map_err(wrong)?;
+        }
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+    let size = size(&to);
     for (k, v) in [("DisplayName", APP), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("Publisher", skew_core::MAKER), ("DisplayIcon", &path), ("InstallLocation", &home().to_string_lossy())] {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
@@ -114,6 +121,15 @@ pub fn install() -> Done {
     Ok(())
 }
 
+/// In KB, with the file explorer beside it.
+fn size(skew: &Path) -> u32 {
+    [skew, &explorer::beside(skew)].iter().filter_map(|f| f.metadata().ok()).map(|m| m.len() / 1024).sum::<u64>() as u32
+}
+/// This is the copy that Windows knows as installed, not one that somebody only tries.
+pub fn installed() -> bool {
+    same(&exe(), &home().join("skew.exe")) && util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_some()
+}
+
 /// Windows starts the installed copy from now on, not the downloaded one, and offers it for the files it can open.
 fn known(to: &Path) -> Done {
     skew_view::kinds::offer(to);
@@ -126,8 +142,15 @@ fn known(to: &Path) -> Done {
 /// `file` is what will be written; the copy installed so far may lie in another folder.
 pub fn make_room(file: &Path) -> Done {
     leave();
-    stop(&home().join("skew.exe"))?;
-    stop(file)
+    let before = home().join("skew.exe");
+    stop(&before)?;
+    stop(file)?;
+    for f in [explorer::beside(&before), explorer::beside(file)] {
+        // One that is copying files goes on doing that under another name.
+        explorer::quit(&f);
+        explorer::make_room(&f).map_err(wrong)?;
+    }
+    Ok(())
 }
 /// And for this once the files are there.
 pub fn set_up() -> Done {
@@ -143,10 +166,10 @@ fn leave() {
 /// After an update: *Installed apps* in Windows should show the version that is there now.
 pub fn refresh() {
     let to = home().join("skew.exe");
-    if !same(&exe(), &to) || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
+    if !installed() {
         return;
     }
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+    let size = size(&to);
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
     // Newer versions may know more kinds of files.
@@ -186,6 +209,10 @@ pub fn uninstall(how: &[String]) -> Done {
     let home = home();
     let to = home.join("skew.exe");
     leave();
+    let files = explorer::beside(&to);
+    // Files that are being copied come first.
+    let since = std::time::Instant::now();
+    while !explorer::quit(&files) && since.elapsed() < Duration::from_secs(60) {}
     skew_files::takeover::give_back();
     skew_view::kinds::withdraw();
     std::thread::sleep(Duration::from_millis(1500));
@@ -214,6 +241,7 @@ pub fn uninstall(how: &[String]) -> Done {
     if setup {
         return Ok(());
     }
+    let _ = std::fs::remove_file(files);
     ask(tr("Skew has been removed."), MB_OK | MB_ICONINFORMATION);
     if same(&exe(), &to) {
         // A running program cannot delete itself, so a command does it a moment later:

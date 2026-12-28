@@ -1,10 +1,12 @@
 # Installs, updates, moves and removes Skew with its setup, by clicking through it and without questions.
-#   pwsh scripts/setup-test.ps1 -Setup Skew-Setup.exe -Exe skew.exe -Out shots
+#   pwsh scripts/setup-test.ps1 -Setup Skew-Setup.exe -Exe skew.exe -Files skewfiles.exe -Out shots
 # -Exe is the same program, to run it from somewhere else first. Meant for a build machine: it removes Skew's settings.
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Exe, [string]$Out = "setup-test")
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Files, [string]$Out = "setup-test")
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Setup = (Resolve-Path $Setup).Path; $Exe = (Resolve-Path $Exe).Path
+# Beside $Exe it would be opened by it. That is not what is tried here.
+$Files = (Resolve-Path $Files).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -100,21 +102,28 @@ Check "      and takes the taskbar's place" (Until { -not [Hand]::Taskbar() } 30
 Start-Sleep 3; Shot "2-installed"
 Check "nothing runs from the folder before" ((Copies $Exe).Count -eq 0)
 Check "Start and the desktop have it, and a way to remove it" ((Test-Path "$menu\Skew.lnk") -and (Test-Path "$desktop\Skew.lnk") -and (Test-Path "$menu\Skew extras\Uninstall Skew.lnk"))
-Check "Installed apps in Windows knows it: $(Said DisplayName) $(Said DisplayVersion), $(Said EstimatedSize) KB" ((Said UninstallString) -eq "`"$home0\Uninstall Skew.exe`"" -and (Said InstallLocation) -eq $home0 -and [Math]::Abs((Said EstimatedSize) - (Get-Item $Exe).Length / 1KB) -lt 1000)
+Check "Installed apps in Windows knows it: $(Said DisplayName) $(Said DisplayVersion), $(Said EstimatedSize) KB" ((Said UninstallString) -eq "`"$home0\Uninstall Skew.exe`"" -and (Said InstallLocation) -eq $home0 -and [Math]::Abs((Said EstimatedSize) - ((Get-Item $Exe).Length + (Get-Item $Files).Length) / 1KB) -lt 1000)
 Check "Windows starts the installed one from now on" ((Get-ItemProperty $run).Skew -eq "`"$home0\skew.exe`"")
 Check "the settings are kept" ((Get-Content "$data\profiles\main\config.toml" -Raw) -match "welcomed = true")
+
+Check "the file explorer is there" ((Get-FileHash "$home0\skewfiles.exe").Hash -eq (Get-FileHash $Files).Hash)
+function Explorers { @(Get-Process skewfiles -ErrorAction SilentlyContinue) }
+Start-Process "$home0\skew.exe" "--files"
+Check "      and Skew opens it" (Until { (Explorers).Count -gt 0 } 20)
+Start-Sleep 4
 
 Say "Again, over the one that runs"
 New-Item -ItemType Directory -Force $home0 | Out-Null
 Set-Content "$home0\mine.txt" "somebody's own"
 Check "it ends well" ((Ends $Setup "/S") -eq 0)
 Check "nothing was opened" ((Copies).Count -eq 0)
+Check "the file explorer has ended, and is there" ((Explorers).Count -eq 0 -and (Get-FileHash "$home0\skewfiles.exe").Hash -eq (Get-FileHash $Files).Hash)
 Check "the taskbar is back meanwhile" (Until { [Hand]::Taskbar() } 15)
 Check "it is there" ((Get-FileHash "$home0\skew.exe").Hash -eq (Get-FileHash $Exe).Hash)
 
 Say "Into another folder"
 Check "it ends well" ((Ends $Setup "/S /D=$other") -eq 0)
-Check "it is there, and gone where it was" ((Test-Path "$other\skew.exe") -and -not (Test-Path "$home0\skew.exe") -and -not (Test-Path "$home0\Uninstall Skew.exe"))
+Check "it is there, and gone where it was" ((Test-Path "$other\skew.exe") -and (Test-Path "$other\skewfiles.exe") -and -not (Test-Path "$home0\skewfiles.exe") -and -not (Test-Path "$home0\skew.exe") -and -not (Test-Path "$home0\Uninstall Skew.exe"))
 Check "what is not ours stays" (Test-Path "$home0\mine.txt")
 Check "the shortcuts follow" ((New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Skew.lnk").TargetPath -eq "$other\skew.exe")
 Check "an update goes there too" ((Ends $Setup "/S") -eq 0 -and (Said InstallLocation) -eq $other -and -not (Test-Path "$home0\skew.exe"))
@@ -123,6 +132,8 @@ Remove-Item $home0 -Recurse
 Say "Removing it by clicking"
 Start-Process "$other\skew.exe"
 Check "it runs" (Until { -not [Hand]::Taskbar() } 30)
+Start-Process "$other\skew.exe" "--files"
+$null = Until { (Explorers).Count -gt 0 } 20
 Start-Sleep 3
 Start-Process "$other\Uninstall Skew.exe"
 Check "it asks first" (Press "Skew" 1 "3-remove")
@@ -132,7 +143,7 @@ Say "      left: $(Traces)"
 Start-Sleep 2; Shot "5-removed"
 Check "      also from what starts with Windows" ((Get-Item $run).Property -notcontains "Skew")
 Check "the taskbar is back" (Until { [Hand]::Taskbar() } 15)
-Check "no process is left" (Until { (Copies).Count -eq 0 } 15)
+Check "no process is left" (Until { (Copies).Count -eq 0 -and (Explorers).Count -eq 0 } 15)
 Check "the settings are still there" (Test-Path "$data\profiles\main\config.toml")
 $null = Press "Skew" 1 "" 5 # its last page
 

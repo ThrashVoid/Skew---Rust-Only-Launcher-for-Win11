@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: The run of ci whose skew.exe goes in
+        description: The run of ci whose skew.exe and skewfiles.exe go in
         required: true
 
 permissions:
@@ -18,14 +18,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: skew-x64
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
           path: bin
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
       - run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          makensis -V2 -WX -DEXE="$PWD/bin/skew.exe" -DVERSION="$version" -DOUTFILE="$PWD/bin/Skew-Setup.exe" installer/skew.nsi
+          makensis -V2 -WX -DEXE="$PWD/bin/skew.exe" -DFILES="$PWD/bin/skewfiles.exe" -DVERSION="$version" -DOUTFILE="$PWD/bin/Skew-Setup.exe" installer/skew.nsi
       - uses: actions/upload-artifact@v4
         with:
           name: both
@@ -44,7 +45,9 @@ jobs:
         with:
           name: both
           path: bin
-      - run: .\scripts\setup-test.ps1 -Setup bin\Skew-Setup.exe -Exe bin\skew.exe -Out desktop
+      - run: New-Item -ItemType Directory alone; Copy-Item bin\skew.exe alone
+        shell: pwsh
+      - run: .\scripts\setup-test.ps1 -Setup bin\Skew-Setup.exe -Exe alone\skew.exe -Files bin\skewfiles.exe -Out desktop
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()

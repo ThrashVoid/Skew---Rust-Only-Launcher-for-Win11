@@ -84,6 +84,8 @@ pub enum Tick {
     Newer,
     /// What an update has left behind can go.
     Clean,
+    /// Is the right file explorer there?
+    Explorer,
     Save,
     Restyle,
     Display,
@@ -826,6 +828,7 @@ impl App {
             }
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
+            Tick::Explorer => crate::explorer::ensure(),
             Tick::Save => self.save(),
             Tick::Measure => self.measure(),
             Tick::Restyle => self.restyle(),
@@ -2440,6 +2443,10 @@ impl App {
         self.after(Tick::Update, if news == Some(News::Updated) { 1000 } else { 40_000 });
         // By then the old copy has seen that this one is well.
         self.after(Tick::Clean, 40_000);
+        // After an update the file explorer belongs to what was asked for. Otherwise GitHub is left alone if the settings say so.
+        if crate::install::installed() && !self.run.hands_off && (self.st.cfg.general.updates || news == Some(News::Updated)) {
+            self.after(Tick::Explorer, 45_000);
+        }
         let own = own.to_string();
         match news {
             Some(News::Updated) => self.say_update(&tr("Skew is now {}").replace("{}", &own), tr("Click to see what is new")),

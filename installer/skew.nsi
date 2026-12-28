@@ -1,12 +1,12 @@
 ; The setup of Skew. For the current user only, so Windows does not ask for an administrator.
-; The first page is the folder (%LOCALAPPDATA%\Programs\Skew, or where it already is), then it copies one file,
+; The first page is the folder (%LOCALAPPDATA%\Programs\Skew, or where it already is), then it copies two files,
 ; adds shortcuts, an uninstaller and an entry in Installed apps, and opens Skew.
 ; Everything that concerns Windows itself, such as giving the taskbar back, is done by skew.exe.
-;   makensis -DEXE=/full/path/skew.exe -DVERSION=0.1.2 -DOUTFILE=/full/path/Skew-Setup.exe installer/skew.nsi
+;   makensis -DEXE=/full/path/skew.exe -DFILES=/full/path/skewfiles.exe -DVERSION=0.1.2 -DOUTFILE=/full/path/Skew-Setup.exe installer/skew.nsi
 ; Without questions: Skew-Setup.exe /S [/D=folder], "Uninstall Skew.exe" /S [/PURGE]. /PURGE deletes the settings too.
 Unicode true
-!ifndef EXE | VERSION | OUTFILE
-  !error "Pass -DEXE, -DVERSION and -DOUTFILE"
+!ifndef EXE | FILES | VERSION | OUTFILE
+  !error "Pass -DEXE, -DFILES, -DVERSION and -DOUTFILE"
 !endif
 !define APP "Skew"
 !define REMOVER "Uninstall ${APP}.exe"
@@ -79,7 +79,7 @@ Function .onVerifyInstDir
   !insertmacro Not "$WINDIR"
 FunctionEnd
 
-Section "Install" Main
+Section "-Room" Room
   ReadRegStr $Before HKCU "${UNINST_KEY}" "InstallLocation"
   ; The new program ends the one that runs, wherever that was started from, and waits for its file.
   ; If that does not work it says why, and nothing has been changed.
@@ -95,9 +95,12 @@ Section "Install" Main
     SetErrorLevel 2
     Abort
   ${EndIf}
+SectionEnd
 
+Section "Install" Main
   SetOutPath "$INSTDIR"
   File "/oname=skew.exe" "${EXE}"
+  File "/oname=skewfiles.exe" "${FILES}"
   WriteUninstaller "$INSTDIR\${REMOVER}"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\skew.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\skew.exe"
@@ -121,6 +124,8 @@ Section "Install" Main
   ${If} $Before != ""
   ${AndIf} $Before != $INSTDIR
     Delete "$Before\skew.exe"
+    Delete "$Before\skewfiles.exe"
+    Delete "$Before\skewfiles.old.exe"
     Delete "$Before\${REMOVER}"
     RMDir "$Before"
   ${EndIf}
@@ -130,11 +135,9 @@ Section "Install" Main
   ${EndIf}
 SectionEnd
 
-; The program is in it once, but NSIS counts it twice: it is also unpacked to end the one that runs.
+; What is only unpacked to end the one that runs takes no room.
 Function .onInit
-  SectionGetSize ${Main} $0
-  IntOp $0 $0 / 2
-  SectionSetSize ${Main} $0
+  SectionSetSize ${Room} 0
 FunctionEnd
 
 Section "Uninstall"
@@ -178,6 +181,8 @@ Section "Uninstall"
     ${EndIf}
   ${LoopUntil} $0 > 80
   Delete /REBOOTOK "$INSTDIR\skew.exe"
+  Delete /REBOOTOK "$INSTDIR\skewfiles.exe"
+  Delete /REBOOTOK "$INSTDIR\skewfiles.old.exe"
   Delete "$INSTDIR\${REMOVER}"
   ; Only if nothing else is in it.
   RMDir "$INSTDIR"
