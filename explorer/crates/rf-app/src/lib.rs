@@ -848,7 +848,6 @@ pub(crate) fn activate_main_services(cx: &mut App) {
     // the folder organizer's watchers (only if a rule runs by itself); not in helper processes
     organizer::init(cx);
     // Ferry (off until the user turns it on): only the main process listens
-    ferry::init(cx);
     cx.background_spawn(async { crate::admin_helper::check_version() }).detach();
     #[cfg(windows)]
     cx.background_spawn(async { ctx_menu::find_bridge() }).detach();
@@ -1923,14 +1922,7 @@ pub fn main() {
         }
     }
     // Cache the registry state for the settings page (read once, off the hot path).
-    // A picker started for another app's Open/Save (--pick) only reads: whichever skewfiles.exe
-    // the dialog DLL started (a test build too) must not re-point the user's registrations.
-    // The dock is a side process that only reads: it neither re-points the registrations nor cleans the main app's temp copies.
-    // (nor from the switcher preview, a try-out of one window: it re-points nothing in the registry, config directory or not)
-    // (nor from a portable copy while the installed one is there: those registrations are the installed copy's, discussion 1208)
-    let portable_beside_installed = rf_win::portable::data_dir().is_some()
-        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"skewfiles\current\skewfiles.exe").is_file());
-    let registers = pick.is_none() && !dock && !switcher_preview && std::env::var_os("SKEWFILES_CONFIG_DIR").is_none() && !portable_beside_installed;
+    // Nothing is registered with Windows from here: Skew's own switch "Open folders with Skew" does that, and only while Skew runs.
     let _ = std::thread::Builder::new().name("rf-start-checks".into()).spawn(move || {
         // copies opened/copied out of archives days ago, and drops from archivers a transfer never finished with
         if !dock {
@@ -1939,31 +1931,6 @@ pub fn main() {
             hyperdrive::transfer::temp::clean();
             crate::workspace::sweep_old_drops(&std::env::temp_dir());
         }
-        // default file manager whose registered exe vanished (moved / rebuilt elsewhere):
-        // re-point it here, or Windows can't open any folder. Not from test instances.
-        if registers {
-            // The archives' type name below is written, and compared, in the interface's language. This thread runs before the
-            // language is set, and a launch that only hands its folder over never sets it: that one wrote the name in Turkish
-            // (Explorer's Type column), the next start wrote it back, and so on at every start.
-            crate::i18n::set(settings::Settings::load_readonly().map_or(crate::i18n::Lang::System, |s| s.language));
-            if let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
-                if rf_win::default_fm::heal(&me.display().to_string(), rf_win::default_fm::CLASSES) {
-                    log::warn!("default file manager re-registered to {}", me.display());
-                }
-                if rf_win::default_fm::add_archives(&me.display().to_string(), rf_win::default_fm::CLASSES) {
-                    log::warn!("default file manager: archive registration updated");
-                }
-            }
-        }
-        // Open/Save dialogs: a registration of another build is pointed at this one's copy, one whose DLL is gone is removed
-        // (not from tests; Windows only: on Linux it warned "no LOCALAPPDATA" at every start, issue 5838's log)
-        if registers && cfg!(windows) {
-            match dialog_registration(DialogReg::Follow) {
-                Ok(true) => log::warn!("file dialogs: registration updated"),
-                Ok(false) => {}
-                Err(e) => log::warn!("file dialogs: {e:#}"),
-            }
-        }
         FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES), std::sync::atomic::Ordering::Relaxed);
         DEFAULT_FM.store(
             rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES),
@@ -1971,12 +1938,6 @@ pub fn main() {
         );
         // the switch for the jobs that need administrator rights shows whether the helper's task is there
         crate::admin_helper::refresh_state();
-        // Store edition: while something here would outlive an uninstall (which runs none of our code), the launcher outside the
-        // package looks at each sign-in whether the package is still there, and puts it all back when it is not
-        // (rf_win::package::sync_uninstall_check, notes/design/2026-12-16-store-uninstall-safety.md)
-        if registers && rf_win::package::is_packaged() {
-            rf_win::package::sync_uninstall_check(store_leaves_something());
-        }
     });
 
     // more folders on the command line (`skewfiles.exe "C:\My Pictures" "D:\My Videos"`): each one a tab of the same window, after the
@@ -2329,8 +2290,6 @@ pub fn main() {
                             open_main_window(first, None, None, cx);
                         }
                         start_mark("window opened");
-                        // a new install: one question in this window, nothing taken over without it
-                        installer::ask_first_start(cx);
                 fast_start::remember(cx);
                     });
                 })
@@ -2360,33 +2319,7 @@ pub fn main() {
             let on = cx.global::<settings::Settings>().state_api;
             state_api::apply(on, cx);
         }
-        // updates from GitHub Releases (installed copies only)
-        installer::set_update_channel(cx.global::<settings::Settings>().beta_updates);
-        installer::spawn_checks(cx, |cx| cx.refresh_windows());
-        // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
-        if !bar_preview {
-            addons_page::start_checks(cx);
-        }
-        // The add-ons move out of skewfiles' own folder, where an update ended them (see `addons::root`); HyperDownload's browser
-        // registration then names its new place. Otherwise that registration is written again only when an older skewfiles
-        // wrote it without an extension id this one knows.
-        if std::env::var_os("SKEWFILES_MULTI_INSTANCE").is_none() && !bar_preview {
-            let _ = std::thread::Builder::new().name("hd-host".into()).spawn(|| {
-                if addons::move_out_of_the_app_folder().iter().any(|id| id == hyperdownload::ID) {
-                    hyperdownload::register_host();
-                } else {
-                    hyperdownload::refresh_host_if_stale();
-                }
-                // (each add-on's `current` folder; installs from before had none)
-                addons::sync_current();
-                // (the windowed add-ons in Start, where a search finds them; installs from before had none)
-                addons::sync_start_entries();
-            });
-        }
-        // SkewLook ayrı süreç: önceden başlatılır ki ilk Boşluk beklemesin (testlerde değil)
-        if cx.global::<settings::Settings>().skewlook_enabled && std::env::var_os("SKEWFILES_MULTI_INSTANCE").is_none() && !bar_preview && !elevated_one_shot {
-            look::ipc::send(look::ipc::Msg::Wake, true);
-        }
+        // (the preview's process is started by the first Space, not ahead: most windows are closed again without one)
         // "Safely remove" / eject: let go of a drive when Windows asks (see rf_win::removal)
         {
             let (tx, mut rx) = futures::channel::mpsc::unbounded::<(char, std::sync::mpsc::Sender<()>)>();

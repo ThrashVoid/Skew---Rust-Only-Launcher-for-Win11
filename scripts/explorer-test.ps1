@@ -94,8 +94,8 @@ function Calm {
 }
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) "skew explorer test"
-$env:RUSTYFILES_CONFIG_DIR = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-data"
-New-Item -ItemType Directory -Force $env:RUSTYFILES_CONFIG_DIR, "$dir\many", "$dir\work\Inside" | Out-Null
+$env:SKEWFILES_CONFIG_DIR = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-data"
+New-Item -ItemType Directory -Force $env:SKEWFILES_CONFIG_DIR, "$dir\many", "$dir\work\Inside" | Out-Null
 foreach ($i in 1..3000) { [IO.File]::WriteAllText("$dir\many\Note $i.txt", "x" * ($i % 500)) }
 [IO.File]::WriteAllText("$dir\work\one.txt", "first"); [IO.File]::WriteAllText("$dir\work\two.txt", "second")
 
@@ -125,5 +125,5 @@ $gone = Wait 15 { (OurTitles).Count -eq 0 }
 Check "the window closes" ($null -ne $gone)
 Start-Sleep 3
 Say "      processes left: $((Ours).Count)"
-Say "      what it wrote: $((Get-ChildItem $env:RUSTYFILES_CONFIG_DIR -Recurse -File | ForEach-Object { $_.Name }) -join ', ')"
+Say "      what it wrote: $((Get-ChildItem $env:SKEWFILES_CONFIG_DIR -Recurse -File | ForEach-Object { $_.Name }) -join ', ')"
 if ($failed) { throw "failed: $($failed -join ', ')" }
