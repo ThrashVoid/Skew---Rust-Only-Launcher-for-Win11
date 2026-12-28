@@ -456,7 +456,7 @@ unsafe fn answer(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 }
 
 /// Windows takes a hook away that has once answered too late, as can happen while the computer has a lot to do, and tells
-/// nobody. So it also tells this thread of every key by another way, after the hook. A key that comes only that way means
+/// nobody. So it also tells this thread of every key by another way. A key that comes only that way means
 /// that the hook is gone.
 unsafe fn listen() -> Result<HWND> {
     unsafe {
@@ -492,7 +492,7 @@ pub fn start(post: Post<Key>) {
         let ear = listen();
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
-        let mut m = MSG::default();
+        let (mut m, mut missed) = (MSG::default(), None::<u32>);
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             if m.message == WM_INPUT {
                 let (late, took) = (LATE.swap(0, Relaxed), TOOK.swap(0, Relaxed));
@@ -500,12 +500,20 @@ pub fn start(post: Post<Key>) {
                     eprintln!("at {} a key took {late} ms to the hook, which took {took} ms", m.time);
                 }
             }
-            // Not more than once a second: a program that runs as administrator keeps its keys from the hook, always.
-            if m.message == WM_INPUT && m.time.wrapping_sub(CALLED.load(Relaxed)) as i32 > 1000 {
-                eprintln!("at {} the keyboard hook was gone after {} ms without a key", m.time, m.time.wrapping_sub(CALLED.load(Relaxed)));
-                // What it knew of held keys is out of date.
-                STATE.with_borrow_mut(|s| s.0 = Machine::default());
-                hang();
+            let silent = m.time.wrapping_sub(CALLED.load(Relaxed)) as i32;
+            if m.message == WM_INPUT && silent > 1000 && missed.is_none() {
+                // The first key after a rest. Windows tells of it here before it calls the hook, so give it time for that.
+                missed = Some(m.time);
+                SetTimer(None, 0, 700, None);
+            } else if m.message == WM_TIMER {
+                let _ = KillTimer(None, m.wParam.0);
+                // Not more than once a second: a program that runs as administrator keeps its keys from the hook, always.
+                if missed.take().is_some_and(|t| t.wrapping_sub(CALLED.load(Relaxed)) as i32 > 100) {
+                    eprintln!("at {} the keyboard hook was gone", m.time);
+                    // What it knew of held keys is out of date.
+                    STATE.with_borrow_mut(|s| s.0 = Machine::default());
+                    hang();
+                }
             }
             DispatchMessageW(&m);
         }
@@ -568,11 +576,17 @@ mod tests {
         };
         assert_eq!(tap(VK_VOLUME_MUTE), 2);
         assert_eq!(keys.recv_timeout(Duration::from_secs(2)), Ok(Key::Mute));
+        // A rest does no harm to one that is there, not even in the middle of a shortcut.
+        std::thread::sleep(Duration::from_millis(1500));
+        let before = HOOK.load(Relaxed);
+        tap(VK_F24);
+        std::thread::sleep(Duration::from_millis(1000));
+        assert_eq!(HOOK.load(Relaxed), before);
         // As Windows does it: without a word.
         unsafe { UnhookWindowsHookEx(HHOOK(HOOK.load(Relaxed) as _)) }.unwrap();
         std::thread::sleep(Duration::from_millis(1500));
         tap(VK_F24);
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(1000));
         tap(VK_VOLUME_MUTE);
         assert_eq!(keys.recv_timeout(Duration::from_secs(2)), Ok(Key::Mute));
         stop();
