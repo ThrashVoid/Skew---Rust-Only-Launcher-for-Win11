@@ -112,10 +112,10 @@ mod stack {
                         let _ = GetThreadTimes(t, a, z, k, u);
                         let ms = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
                         let wait = waits.iter().find(|w| w.0 == e.th32ThreadID).map_or(String::new(), |w| format!(" {}", w.1));
-                        let s = of(t);
+                        let (s, held) = of(t);
                         let there = s.first().is_some_and(|at| in_memory(*at));
                         let page = if there { "" } else { " (a page that is not in memory)" };
-                        r.push((format!("{} {name}, after {} ms of work,{wait}{page}", e.th32ThreadID, ms(times[2]) + ms(times[3])), s));
+                        r.push((format!("{} {name}, after {} ms of work,{wait}{page}{}", e.th32ThreadID, ms(times[2]) + ms(times[3]), files(&held)), s));
                         let _ = CloseHandle(t);
                     }
                 }
@@ -154,15 +154,32 @@ mod stack {
         let mut i = PSAPI_WORKING_SET_EX_INFORMATION { VirtualAddress: at as _, ..Default::default() };
         unsafe { QueryWorkingSetEx(GetCurrentProcess(), &raw mut i as _, size_of_val(&i) as u32).is_ok() && i.VirtualAttributes.Flags & 1 == 1 }
     }
+    /// The files that a thread is reading as if they were memory, by what it holds in its registers.
+    fn files(held: &[u64]) -> String {
+        use windows::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_MAPPED};
+        use windows::Win32::System::ProcessStatus::GetMappedFileNameW;
+        let mut r = String::new();
+        for at in held {
+            let mut i = MEMORY_BASIC_INFORMATION::default();
+            if unsafe { VirtualQuery(Some(*at as _), &mut i, size_of_val(&i)) } == 0 || i.Type != MEM_MAPPED {
+                continue;
+            }
+            let mut name = [0u16; 260];
+            let n = unsafe { GetMappedFileNameW(GetCurrentProcess(), *at as _, &mut name) } as usize;
+            let there = if in_memory(*at) { "" } else { ", not in memory" };
+            r += &format!(" [{} at {:x}{there}]", String::from_utf16_lossy(&name[..n]), at - i.AllocationBase as u64);
+        }
+        r
+    }
     /// Where a thread is, and everything on its stack that may be a place it returns to. Nothing in here may wait for
     /// anything while the thread stands still, because the thread could be what it waits for.
-    fn of(thread: HANDLE) -> Vec<u64> {
+    fn of(thread: HANDLE) -> (Vec<u64>, Vec<u64>) {
         let mut all = vec![0u8; 16 * 1024];
-        let mut c = Aligned(CONTEXT { ContextFlags: CONTEXT_CONTROL_AMD64 | CONTEXT_FLOATING_POINT_AMD64, ..Default::default() });
+        let mut c = Aligned(CONTEXT { ContextFlags: CONTEXT_CONTROL_AMD64 | CONTEXT_INTEGER_AMD64 | CONTEXT_FLOATING_POINT_AMD64, ..Default::default() });
         let mut n = 0;
         unsafe {
             if SuspendThread(thread) == u32::MAX {
-                return vec![];
+                return (vec![], vec![]);
             }
             if GetThreadContext(thread, &mut c.0).is_ok() {
                 // Page by page, since the stack may end before.
@@ -178,9 +195,13 @@ mod stack {
             }
             ResumeThread(thread);
         }
-        // Code for ARM keeps the place it returns to in a register, which is found here.
-        let back = unsafe { c.0.Anonymous.FltSave.FloatRegisters[0].Low };
-        [c.0.Rip, back].into_iter().chain(all[..n].as_chunks().0.iter().map(|b| u64::from_le_bytes(*b))).collect()
+        // Code for ARM has more registers, and the rest of them is found here. The first is the place it returns to.
+        let more = unsafe { c.0.Anonymous.FltSave.FloatRegisters.map(|r| r.Low) };
+        let c = &c.0;
+        let mut held = vec![c.Rax, c.Rcx, c.Rdx, c.Rbx, c.Rbp, c.Rsi, c.Rdi, c.R8, c.R9, c.R10, c.R11, c.R12, c.R13, c.R14, c.R15];
+        held.extend(more);
+        let stack = all[..n].as_chunks().0.iter().map(|b| u64::from_le_bytes(*b));
+        ([c.Rip, more[0]].into_iter().chain(stack).collect(), held)
     }
     /// Is there a call just before it? Windows on ARM has code of its own kind in its libraries, also for our programs.
     fn after_call(at: u64) -> bool {
