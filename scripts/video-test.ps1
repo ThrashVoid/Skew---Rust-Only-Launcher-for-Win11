@@ -68,6 +68,8 @@ function Until($what, $seconds) {
   while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return [int]$t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 5 }
   $null
 }
+# The name is taken first, with nothing in it, and the video follows when it is whole.
+function Written($f) { (Test-Path $f) -and (Get-Item $f).Length -gt 0 }
 function Load($p, $seconds) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
   ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
@@ -148,7 +150,7 @@ $null = Shot "9-video-pieces"
 Keys "{UP}"; Keys "{DEL}"
 Keys "^s" 200
 $new = "$work\valley ü - cut.mp4"
-$ms = Until { (Test-Path $new) -and (Get-Item $new).Length -gt 0 } 20
+$ms = Until { Written $new } 20
 Check "saved after $ms ms" ($null -ne $ms)
 Start-Sleep 1
 $null = Shot "9-video-saved"
@@ -179,7 +181,7 @@ function Save-Next($n, $before) {
   if ($before) { [Windows.Forms.SendKeys]::SendWait($before) }
   $t = [Diagnostics.Stopwatch]::StartNew()
   [Windows.Forms.SendKeys]::SendWait("^s")
-  $there = Until { Test-Path $f } 20
+  $there = Until { Written $f } 20
   $ms = [int]$t.ElapsedMilliseconds
   if ($null -eq $there) { $null = Shot "9-video-stuck"; Write-Host "      nothing came, and in front is: $([Win]::Title())" }
   $ms; Start-Sleep 1
@@ -214,7 +216,7 @@ foreach ($e in "mp4", "mkv") {
   # The end goes away, and what is left is saved.
   $was = $p; $p = $q
   Keys "{HOME}"; 1..4 | ForEach-Object { Keys "^{RIGHT}" 150 }; Keys "o" 1500
-  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $null = Until { Test-Path "$long\long - cut.$e" } 20
+  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $null = Until { Written "$long\long - cut.$e" } 20
   $ms = [int]$t.ElapsedMilliseconds
   Check "a part of the $e saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
   $p = $was
