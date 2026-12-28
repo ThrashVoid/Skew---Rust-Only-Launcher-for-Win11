@@ -662,10 +662,20 @@ impl App {
         }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
-            s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
+            s.page.hover(cx, None)?;
+            s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH, delta % 120 != 0)
         });
-        // Nothing else has changed, so nobody would tell screen readers that everything lies somewhere else now.
+        self.pointer = Some((self.screens[n].input, x, y));
+        self.hover = None;
+        self.hide_tip();
+        // A touchpad sends a hundred of these a second. What lies under the pointer now matters when it rests.
+        self.later(Tick::Scrolled, 80);
+    }
+    /// The wheel rests: something else lies under the pointer now.
+    pub fn scrolled(&mut self) {
+        // Nothing else has changed, so nobody would tell screen readers that everything lies somewhere else.
         crate::uia::publish(self);
+        let Some((n, x, y)) = self.pointer.and_then(|(w, x, y)| Some((self.index(w)?, x, y))) else { return };
         self.hover = None;
         self.point(n, Some((x, y)));
         self.point_clip();

@@ -4,14 +4,14 @@ use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use skew_compose::glass::{fade, go, scale, zoom};
-use skew_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+use skew_compose::parts::{glide, roll, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use skew_compose::play;
 use skew_compose::ripple::{Ripple, Rippled};
 use skew_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use skew_core::color::Color;
 use skew_core::config::Edge;
 use skew_core::{rect, Rect};
-use skew_motion::{Motion, Spring};
+use skew_motion::{Animated, Motion, Spring};
 use skew_platform::pad::{Gesture, PadFrame};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -75,7 +75,10 @@ struct Body {
     thumb: SpriteVisual,
     area: Rect,
     total: f32,
+    /// Where it is heading.
     scroll: f32,
+    /// What the compositor does with it, in pixels: how far it has got, and how fast it is.
+    y: Animated,
     out: Out,
 }
 
@@ -97,14 +100,16 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, y: Animated::new(0.0), out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
         let tile = tile(k);
         let last = ((self.total / tile).ceil() as i32 - 1).max(0);
-        let from = (((self.scroll - tile * 0.5) / tile).floor() as i32).clamp(0, last);
-        let to = (((self.scroll + self.area.h + tile * 0.5) / tile).floor() as i32).clamp(0, last);
+        // All that will be seen on the way there, too.
+        let now = -self.y.value(Instant::now()) / k;
+        let from = (((self.scroll.min(now) - tile * 0.5) / tile).floor() as i32).clamp(0, last);
+        let to = (((self.scroll.max(now) + self.area.h + tile * 0.5) / tile).floor() as i32).clamp(0, last);
         let kids = self.scroller.Children()?;
         self.strips.retain(|i, l| {
             let keep = (from - !again as i32..=to + !again as i32).contains(i);
@@ -190,11 +195,28 @@ impl Body {
         (self.total - self.area.h).max(0.0)
     }
     /// Put the mark on the right edge where the scrolling has got to.
-    fn mark(&self, k: f32, spring: Option<Spring>) -> Result<()> {
+    fn mark(&self, k: f32, on: Option<(f32, Spring)>) -> Result<()> {
         let h = (self.area.h * self.area.h / self.total.max(1.0)).max(24.0);
-        let y = (self.area.h - h) * self.scroll / self.limit().max(1.0);
+        let part = (self.area.h - h) / self.limit().max(1.0);
         self.thumb.SetSize(Vector2 { X: (3.0 * k).round(), Y: h * k })?;
-        glide(&self.thumb, ((self.area.w - 4.0) * k).round(), y * k, spring)
+        let (x, y) = (((self.area.w - 4.0) * k).round(), part * self.scroll * k);
+        match on {
+            Some((v, s)) => roll(&self.thumb.cast()?, y, -v * part, s),
+            None => glide(&self.thumb, x, y, None),
+        }
+    }
+    /// Move the list. It keeps the speed it has: a wheel or a touchpad sends the next step long before the last one
+    /// is done, and starting over each time would make it creep and then jump.
+    fn slide(&mut self, k: f32, spring: Option<Spring>) -> Result<Option<(f32, Spring)>> {
+        let to = -(self.scroll * k).round();
+        let now = Instant::now();
+        let v = self.y.go(now, to, spring);
+        let on = spring.filter(|_| !self.y.settled(now)).map(|s| (v, s));
+        match on {
+            Some((v, s)) => roll(&self.scroller.cast()?, to, v, s)?,
+            None => glide(&self.scroller, 0.0, to, None)?,
+        }
+        Ok(on)
     }
     fn go(&mut self, cx: &Cx, w: &What, to: f32, spring: Option<Spring>) -> Result<()> {
         let to = to.clamp(0.0, self.limit());
@@ -203,9 +225,9 @@ impl Body {
         }
         self.scroll = to;
         self.paint(cx, w, false)?;
-        glide(&self.scroller, 0.0, -(to * cx.scale).round(), spring)?;
+        let on = self.slide(cx.scale, spring)?;
         // Show for a moment where we are.
-        self.mark(cx.scale, spring)?;
+        self.mark(cx.scale, on)?;
         let a = cx.gfx.compositor.CreateScalarKeyFrameAnimation()?;
         for (t, v) in [(0.1, 1.0), (0.6, 1.0), (1.0, 0.0)] {
             a.InsertKeyFrame(t, v)?;
@@ -217,7 +239,7 @@ impl Body {
     fn resume(&mut self, cx: &Cx, w: &What, at: f32) -> Result<()> {
         self.scroll = at.clamp(0.0, self.limit());
         self.paint(cx, w, false)?;
-        glide(&self.scroller, 0.0, -(self.scroll * cx.scale).round(), None)?;
+        self.slide(cx.scale, None)?;
         self.mark(cx.scale, None)
     }
 }
@@ -367,7 +389,15 @@ impl Page {
                     } else if let Some(old) = was {
                         self.drop_part(&old.clip);
                         b.scroll = old.scroll.clamp(0.0, b.limit());
-                        glide(&b.scroller, 0.0, -(b.scroll * k).round(), None)?;
+                        // Something arrived while it was moving: it goes on from there.
+                        b.y = old.y;
+                        if b.y.settled(Instant::now()) || b.scroll != old.scroll {
+                            b.slide(k, None)?;
+                        } else {
+                            let now = Instant::now();
+                            glide(&b.scroller, 0.0, b.y.value(now), None)?;
+                            b.slide(k, Some(b.y.spring))?;
+                        }
                     }
                     // It must be in its place before it is seen for the first time.
                     b.mark(k, None)?;
@@ -884,8 +914,9 @@ impl Page {
         }
     }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
-    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {
-        let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));
+    /// `fine`: many small steps, as from fingers on a touchpad. The list stays close to them.
+    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32, fine: bool) -> Result<bool> {
+        let spring = cx.motion.follow().map(|s| Spring::new(s.omega * if fine { 2.0 } else { 1.0 }, 1.0));
         match self.body.as_mut().filter(|b| b.limit() > 0.0) {
             Some(b) => b.go(cx, w, b.scroll + by, spring).map(|_| true),
             None => Ok(false),
@@ -922,6 +953,14 @@ pub struct Surface {
     old: Vec<(Page, Instant)>,
     /// Where it is or is heading, in units of the interface.
     pub rect: Rect,
+    /// The button it came out of, and goes back into.
+    pub home: Option<Rect>,
+}
+
+/// The point of a panel at `r` that lies over the same point of its button all the way, so that it opens
+/// to both sides of it.
+fn hinge(from: Rect, r: Rect) -> f32 {
+    ((from.x - r.x) / (r.w - from.w).max(1.0)).clamp(0.0, 1.0)
 }
 
 impl Surface {
@@ -933,10 +972,40 @@ impl Surface {
         }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r, home: None };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
+    }
+    /// Say which button a panel at `r` belongs to, or that it has none.
+    pub fn hang(&mut self, cx: &Cx, r: Rect, home: Option<Rect>, edge: (f32, f32)) -> Result<()> {
+        self.home = home.filter(|h| h.w > 0.0);
+        let x = self.home.map_or(edge.0, |h| hinge(px(h, cx.scale), px(r, cx.scale)));
+        self.glass.set_anchor(x, edge.1)
+    }
+    fn button(&self, cx: &Cx) -> Option<Shape> {
+        let r = px(self.home?, cx.scale);
+        Some(Shape { rect: r, radius: r.h / 2.0 })
+    }
+    /// Come out of the button. It has been painted at its place, so nothing is painted on the way.
+    pub fn come(&self, cx: &Cx) -> Result<()> {
+        let Some(from) = self.button(cx) else { return self.glass.show() };
+        self.glass.move_to(from, None)?;
+        self.glass.show()?;
+        let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
+        fade(&self.glass.root, Some(0.0), 1.0, out, Duration::ZERO)?;
+        for v in [&self.page.root, &self.page.above] {
+            fade(v, Some(0.0), 1.0, into, out.mul_f32(0.5))?;
+        }
+        self.glass.move_to(self.shape(cx, self.rect), cx.motion.panel())
+    }
+    /// Go back into the button. `false`: it has none, or nothing is to move.
+    pub fn go_home(&self, cx: &Cx) -> Result<bool> {
+        let Some(to) = self.button(cx).filter(|_| !cx.motion.reduced) else { return Ok(false) };
+        self.page.leave(cx.motion.content_out())?;
+        self.glass.move_to(to, cx.motion.retreat())?;
+        self.glass.fade_out(cx.motion.popover().mul_f32(1.5))?;
+        Ok(true)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }

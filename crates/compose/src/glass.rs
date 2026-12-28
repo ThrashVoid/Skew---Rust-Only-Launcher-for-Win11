@@ -456,6 +456,20 @@ impl Glass {
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
         zoom(&self.root, None, 0.96, time)
     }
+    /// Go while it is still on its way somewhere: solid for the first half of the time.
+    pub fn fade_out(&self, time: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + time));
+        let c = &self.gfx.compositor;
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        a.InsertKeyFrame(0.5, 1.0)?;
+        a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease(c)?)?;
+        a.SetDuration(span(time))?;
+        self.root.StartAnimation(h!("Opacity"), &a)
+    }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {
         self.fade_until.get().is_some()

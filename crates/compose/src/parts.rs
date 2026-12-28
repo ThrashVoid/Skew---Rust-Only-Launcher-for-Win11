@@ -1,7 +1,7 @@
 //! Small things that move on top of painted content. The compositor runs all of them; once
 //! started they cost the program nothing. Sizes are physical pixels.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{fade, go, put, span, ui_color};
+use crate::glass::{fade, go, put, single, span, ui_color};
 use crate::painter::TextStyle;
 use skew_motion::Spring;
 use skew_shapes::color::Color;
@@ -34,6 +34,16 @@ pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<(
             put(&v, h!("Offset.Y"), y)
         }
     }
+}
+
+/// Move something up or down on a spring, from where it is seen now and with the speed `v` it has.
+pub fn roll(thing: &Visual, y: f32, v: f32, on: Spring) -> Result<()> {
+    let a = thing.Compositor()?.CreateSpringScalarAnimation()?;
+    a.SetDampingRatio(on.zeta)?;
+    a.SetPeriod(span(on.period()))?;
+    a.SetInitialVelocity(v)?;
+    a.SetFinalValue(&single(y)?)?;
+    thing.StartAnimation(h!("Offset.Y"), &a)
 }
 
 /// A rounded outline or highlight that glides from place to place.

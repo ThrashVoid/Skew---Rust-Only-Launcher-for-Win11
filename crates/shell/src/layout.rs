@@ -57,7 +57,21 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
             Ordering::Equal => 0.5,
             Ordering::Greater => 0.0,
         };
-        placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+        let whole = |v: &[Placed<Island>]| v.iter().filter(|p| p.kind.fixed()).count();
+        let (all, mut row) = (whole(&placed), placed.clone());
+        placed = loop {
+            let v = grow(&row, i, s.0, hold, ctx.w, GAP, MARGIN);
+            if whole(&v) == all {
+                break v;
+            }
+            // Widgets go before the clock or the apps do, those next to the lost ones first.
+            let far = |p: &Placed<Island>| order.iter().position(|o| *o == p.kind).unwrap_or(at).abs_diff(at);
+            match row.iter().enumerate().filter(|(_, p)| !p.kind.fixed() && p.kind != i).min_by_key(|(_, p)| far(p)).map(|p| p.0) {
+                Some(n) => drop(row.remove(n)),
+                // Not even without them.
+                None => break grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN),
+            }
+        };
     }
     // Like everything next to a panel, it leaves when there is no room for both.
     placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x)));
@@ -167,6 +181,22 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn widgets_leave_before_the_clock_does() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.order = vec![Island::Apps, Island::Pill, Island::Cpu, Island::Memory, Island::Disk, Island::Status];
+        let row = islands(&st, &sh, &mut ctx, None);
+        let all: f32 = row.iter().map(|i| i.1.w + GAP).sum();
+        // As wide as it takes for the last of them not to fit any more.
+        let pill = row.iter().find(|i| i.0 == Island::Pill).unwrap().1.w;
+        let w = ctx.w - 2.0 * MARGIN - (all - pill) + 40.0;
+        let v = islands(&st, &sh, &mut ctx, Some((Island::Pill, (w, 500.0))));
+        for must in [Island::Apps, Island::Pill, Island::Status] {
+            assert!(v.iter().any(|i| i.0 == must), "{must:?} is gone");
+        }
+        assert!(v.len() < row.len());
     }
     #[test]
     fn popovers_clear_the_bar_on_both_edges() {

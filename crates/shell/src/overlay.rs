@@ -44,20 +44,27 @@ pub struct Cargo {
     pub to: Option<Landing>,
 }
 
-/// Which island a panel grows out of, if it does.
+/// Which island turns into this panel, if one does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    if hangs(st, w) {
         None
     } else {
         panel_owner(w)
     }
 }
 
-/// The island that normally expands, even when the panel is set to float.
+/// Whether a panel comes out of its button and hangs next to the row, which stays as it is. Start always does:
+/// it is as wide as half of the dock, and nobody opens it to lose sight of the clock.
+pub fn hangs(st: &State, w: &What) -> bool {
+    *w == What::Start || st.cfg.bar.floating_panels && panel_owner(w).is_some()
+}
+
+/// The island a panel belongs to, even when it only hangs next to it.
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
-        What::Home | What::Lyrics | What::Start | What::Code | What::Clips | What::Shot | What::Update | What::Market => Some(Island::Pill),
+        What::Home | What::Lyrics | What::Code | What::Clips | What::Shot | What::Update | What::Market => Some(Island::Pill),
         What::Quick(_) => Some(Island::Status),
+        What::Start => Some(Island::Apps),
         _ => None,
     }
 }
@@ -419,7 +426,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if hangs(st, w) => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -430,13 +437,23 @@ impl Overlay {
                     let r = rect_of(&p);
                     let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
                     // From one app to the next the pointer is waiting for the pictures.
-                    let quick = s.what == p.what || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
+                    let same = s.what == p.what;
+                    if !same && s.home.take().is_some() | hangs(st, &p.what) {
+                        s.hang(&cx, r, hangs(st, &p.what).then_some(p.from), edge)?;
+                    }
+                    let quick = same || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
                     s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.panel()) })?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
-                    let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
+                    let mut s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                    if hangs(st, &p.what) && !motion.reduced {
+                        s.hang(&cx, r, Some(p.from), edge)?;
+                        s.come(&cx)?;
+                        *slot = Some(s);
+                        continue;
+                    }
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
@@ -448,7 +465,9 @@ impl Overlay {
                 }
                 (Some(_), None) => {
                     let s = slot.take().unwrap();
-                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    if !s.go_home(&cx)? {
+                        s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    }
                     self.leaving.push((s, None));
                 }
                 (None, None) => {}
@@ -1031,11 +1050,13 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
-            for what in [What::Start, What::Home, What::Lyrics, What::Clips, What::Code, What::Shot, What::Update] {
+            for what in [What::Home, What::Lyrics, What::Clips, What::Code, What::Shot, What::Update] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
             }
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
+            // Start belongs to its button, and the row stays whole.
+            assert_eq!((grows_from(&st, &What::Start), panel_owner(&What::Start), hangs(&st, &What::Start)), (None, Some(Island::Apps), true));
         }
     }
     #[test]
