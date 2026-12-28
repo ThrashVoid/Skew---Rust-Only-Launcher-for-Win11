@@ -175,11 +175,15 @@ impl App {
             m.steps.clear();
         }
         let ask = m.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(3600));
-        if ask {
+        // For one test run: without its jobs, does the store still open slowly the first time?
+        let idle = std::env::var_os("SKEW_IDLE_STORE").is_some();
+        if ask && !idle {
             m.asked = Some(Instant::now());
             newer(&self.link);
         }
-        installed(&self.link);
+        if !idle {
+            installed(&self.link);
+        }
         self.st.drafts.insert(Field::Market, TextBox::default());
         self.set_field(self.st.market.open.is_none().then_some(Field::Market));
         self.dirty |= topic::MARKET;
