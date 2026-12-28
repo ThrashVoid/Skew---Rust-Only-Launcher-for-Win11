@@ -314,7 +314,7 @@ fn skew() -> Option<PathBuf> {
     std::env::current_exe().ok().filter(|p| p.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("skew")))
 }
 fn can_cut(p: &Path) -> bool {
-    p.extension().is_some_and(|e| ["mp4", "m4v", "mov"].iter().any(|x| e.eq_ignore_ascii_case(x))) && skew().is_some()
+    p.extension().is_some_and(|e| ["mp4", "m4v", "mov", "mkv", "webm"].iter().any(|x| e.eq_ignore_ascii_case(x))) && skew().is_some()
 }
 /// What to look for in the store of Windows.
 fn add_on(p: &Path) -> Option<&'static str> {

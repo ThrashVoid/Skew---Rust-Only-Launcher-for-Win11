@@ -1,5 +1,6 @@
-//! Reads the table of contents of an MP4 or MOV file. A file can claim anything, so every length is checked.
-use crate::Fault;
+//! What is in a video, and how to read the table of contents of an MP4 or MOV file. A file can claim anything, so every length is checked.
+use crate::mkv::{self, Mkv};
+use crate::{Fault, Piece};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -9,9 +10,9 @@ use std::time::SystemTime;
 const TABLE: u64 = 400 << 20;
 /// Sound without packing has a "sample" for every 1/48000 of a second. They are taken this many at a time.
 const BUNDLE: u32 = 1024;
-const PACKETS: usize = 40_000_000;
+pub(crate) const PACKETS: usize = 40_000_000;
 /// No moment is later than this, so that sums of a few of them always fit.
-const FAR: i64 = 1 << 50;
+pub(crate) const FAR: i64 = 1 << 50;
 
 /// A packed picture, or a little sound.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,7 +57,9 @@ pub struct Track {
     pub(crate) describe: Vec<u8>,
     /// The same without what differs between two recordings of the same camera.
     pub(crate) alike: Vec<u8>,
-    id: u32,
+    pub(crate) id: u32,
+    /// How much of the beginning is thrown away by whoever unpacks it, where the times do not say so.
+    pub(crate) delay: i64,
 }
 impl Track {
     /// When a packet is shown.
@@ -68,6 +71,37 @@ impl Track {
     }
     pub(crate) fn ticks(&self, seconds: f64) -> i64 {
         (seconds * self.rate as f64).round() as i64
+    }
+    /// Settings for unpacking H.264, as they are inside of the description.
+    pub(crate) fn private(&self) -> Option<&[u8]> {
+        if self.head.is_empty() {
+            return mkv::private(&self.describe);
+        }
+        // Eight bytes, the entry with its name, 78 bytes of numbers, and then boxes.
+        let entry = boxes(self.describe.get(8..)?).next()?.1;
+        find(entry.get(78..)?, b"avcC")
+    }
+    pub(crate) fn with_private(&self, new: &[u8]) -> Vec<u8> {
+        if self.head.is_empty() {
+            return mkv::describe(&self.describe, new);
+        }
+        let mut out = self.describe.get(..8).unwrap_or_default().to_vec();
+        for (name, entry, _) in boxes(self.describe.get(8..).unwrap_or_default()) {
+            let mut b = entry.get(..78).unwrap_or_default().to_vec();
+            for (name, _, whole) in boxes(entry.get(78..).unwrap_or_default()) {
+                if &name == b"avcC" {
+                    b.extend((new.len() as u32 + 8).to_be_bytes());
+                    b.extend(b"avcC");
+                    b.extend(new);
+                } else {
+                    b.extend(whole);
+                }
+            }
+            out.extend((b.len() as u32 + 8).to_be_bytes());
+            out.extend(name);
+            out.extend(b);
+        }
+        out
     }
 }
 
@@ -92,6 +126,9 @@ pub struct Source {
     keys: Vec<f64>,
     /// The earliest picture among this packet and all after it.
     pub(crate) lows: Vec<i64>,
+    pub(crate) mkv: Option<Mkv>,
+    /// Only the key pictures are known for sure. The packets are looked for when a piece needs them.
+    pub(crate) rough: bool,
 }
 
 pub(crate) fn stamp(f: &File) -> std::io::Result<(u64, Option<SystemTime>)> {
@@ -103,6 +140,14 @@ impl Source {
     pub fn open(path: &Path) -> Result<Source, Fault> {
         let mut f = File::open(path).map_err(Fault::read)?;
         let stamp = stamp(&f).map_err(Fault::read)?;
+        let mut start = [0; 4];
+        if stamp.0 >= 4 {
+            f.read_exact(&mut start).map_err(Fault::read)?;
+            if mkv::is(&start) {
+                f.seek(SeekFrom::Start(0)).map_err(Fault::read)?;
+                return mkv::open(path, f, stamp);
+            }
+        }
         let top = Top::read(&mut f, stamp.0)?;
         let Some(moov) = top.moov else {
             // Without a table: either another kind of file, or one whose end was never written.
@@ -160,7 +205,32 @@ impl Source {
         };
         let (shown, keys) = (times(false), times(true));
         let left_out = all - sound.len() - 1;
-        Source { path: path.into(), length: lead.seconds(end.min(lead.until)), bytes: stamp.0, lead, sound, left_out, brand, movie, notes, stamp, shown, keys, lows }
+        Source { path: path.into(), length: lead.seconds(end.min(lead.until)), bytes: stamp.0, lead, sound, left_out, brand, movie, notes, stamp, shown, keys, lows, mkv: None, rough: false }
+    }
+    pub(crate) fn whole(path: &Path, stamp: (u64, Option<SystemTime>), lead: Track, sound: Vec<Track>, all: usize, mkv: Mkv) -> Source {
+        let mut s = Source::new(path, stamp, lead, sound, all, vec![], vec![], vec![]);
+        s.mkv = Some(mkv);
+        s
+    }
+    /// Known so far: how long it is, the key pictures, and about when the others are shown.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn rough(path: &Path, stamp: (u64, Option<SystemTime>), lead: Track, sound: Vec<Track>, all: usize, mkv: Mkv, length: f64, shown: Vec<f64>, keys: Vec<f64>) -> Source {
+        Source { length, shown, keys, rough: true, ..Source::whole(path, stamp, lead, sound, all, mkv) }
+    }
+    /// With these packets, which are enough for some pieces.
+    pub(crate) fn with(&self, lead: Track, sound: Vec<Track>) -> Source {
+        let all = self.left_out + sound.len() + 1;
+        let new = Source::new(&self.path, self.stamp, lead, sound, all, vec![], vec![], vec![]);
+        Source { length: self.length, shown: self.shown.clone(), keys: self.keys.clone(), mkv: self.mkv.clone(), ..new }
+    }
+    /// The same source with every packet that these pieces need, unless it has them already.
+    pub fn near(&self, pieces: &[Piece]) -> Result<Option<Source>, Fault> {
+        let Some(m) = self.mkv.as_ref().filter(|_| self.rough) else { return Ok(None) };
+        let f = File::open(&self.path).map_err(Fault::read)?;
+        if stamp(&f).map_err(Fault::read)? != self.stamp {
+            return Err(Fault::Changed);
+        }
+        mkv::gather(self, m, f, pieces).map(Some)
     }
 
     /// The pictures, if there are any.
@@ -347,6 +417,7 @@ fn track(b: &[u8], movie_ticks: u32) -> Result<Option<Track>, (Kind, Fault)> {
             describe: describe.to_vec(),
             alike: alike(inside, kind),
             id,
+            delay: 0,
         }))
     })();
     r.map_err(|e| (kind, e))

@@ -1,13 +1,13 @@
 //! What the editor looks like, and the threads that open, save and take small pictures.
-use crate::model::{clock, ruler, Edge, Model};
+use crate::model::{clock, ruler, Clip, Edge, Mark, Model};
 use skew_compose::glass::ui_color;
 use skew_compose::Bitmap;
 use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
-use skew_cut::{export, free_name, Fault, Source};
+use skew_cut::{export, free_name, Cut, Exact, Fault, Source};
 use skew_platform::image::{save_png, Pixels};
 use skew_platform::util;
-use skew_play::{pictures, News, Player};
+use skew_play::{pictures, recode, News, Player};
 use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use windows::core::{h, Result, HSTRING, PCWSTR};
 use windows::Foundation::TimeSpan;
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST, THREAD_PRIORITY_NORMAL};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::UI::Composition::{Compositor, ContainerVisual, SpriteVisual};
@@ -38,6 +39,11 @@ const ROW: f32 = 62.0;
 const TICK: u64 = 100;
 /// Small pictures that are kept. One takes some 20 KB, on a large screen 80.
 const KEPT: usize = 240;
+
+/// Nobody waits longer than this for the new pictures of one piece. It begins at a key picture then.
+const PATIENCE: Duration = Duration::from_secs(4);
+/// A mark has to stay where it is this long before its pictures are packed.
+const SETTLED: Duration = Duration::from_millis(250);
 
 const FILM: Id = "film";
 const HEAD: Id = "head";
@@ -85,6 +91,7 @@ enum Act {
     Shift(isize),
     Remove,
     Join(bool),
+    Exact(bool),
     Save,
     SaveIn,
     Stop,
@@ -96,6 +103,7 @@ enum Msg {
     Opened(String, std::result::Result<Arc<Source>, Fault>),
     Player(News),
     Small(usize, usize, Pixels),
+    Fresh(Mark, Option<Arc<Exact>>),
     Tick(u64),
     Folder(PathBuf),
     Saving(f64),
@@ -144,6 +152,96 @@ impl Wishes {
             }
         }
     }
+}
+
+/// Packs what pieces begin and end with while somebody still thinks about the next one, so that saving is only copying.
+#[derive(Default)]
+struct Packer {
+    work: Mutex<Work>,
+    bell: Condvar,
+}
+#[derive(Default)]
+struct Work {
+    list: Vec<(Clip, Arc<Source>)>,
+    /// What is being packed now, and whether it is still wanted.
+    busy: Option<Mark>,
+    stop: bool,
+    /// Somebody waits for it.
+    hurry: bool,
+    /// What was packed last.
+    last: Option<(Mark, Option<Arc<Exact>>)>,
+    since: Option<Instant>,
+}
+impl Packer {
+    fn set(&self, mut list: Vec<(Clip, Arc<Source>)>) {
+        let mut w = self.work.lock().unwrap();
+        let busy = w.busy;
+        w.stop = !list.iter().any(|c| Some(c.0.mark()) == busy);
+        if !w.stop {
+            list.retain(|c| Some(c.0.mark()) != busy);
+        }
+        (w.list, w.since) = (list, Some(Instant::now()));
+        self.bell.notify_all();
+    }
+    /// Begin nothing more. What is nearly there can be waited for.
+    fn rest(&self) {
+        self.work.lock().unwrap().list.clear();
+    }
+    /// This piece, if it was at work on it.
+    fn wait(&self, m: Mark, stop: &dyn Fn() -> bool) -> Option<Option<Arc<Exact>>> {
+        let mut w = self.work.lock().unwrap();
+        while w.busy == Some(m) {
+            w.hurry = true;
+            w.stop |= stop();
+            w = self.bell.wait_timeout(w, Duration::from_millis(50)).unwrap().0;
+        }
+        w.last.as_ref().filter(|l| l.0 == m).map(|l| l.1.clone())
+    }
+    fn serve(&self, link: Link<Msg>) {
+        let rank = |p| unsafe { drop(SetThreadPriority(GetCurrentThread(), p)) };
+        loop {
+            let (c, s) = {
+                let mut w = self.work.lock().unwrap();
+                loop {
+                    let early = w.since.map_or(Duration::ZERO, |s| SETTLED.saturating_sub(s.elapsed()));
+                    w = if w.list.is_empty() {
+                        self.bell.wait(w).unwrap()
+                    } else if !early.is_zero() {
+                        self.bell.wait_timeout(w, early).unwrap().0
+                    } else {
+                        break;
+                    };
+                }
+                let next = w.list.remove(0);
+                (w.busy, w.stop, w.hurry) = (Some(next.0.mark()), false, false);
+                next
+            };
+            // Whatever else is going on comes first, until somebody waits for this.
+            rank(THREAD_PRIORITY_LOWEST);
+            let stop = || {
+                let w = self.work.lock().unwrap();
+                if w.hurry {
+                    rank(THREAD_PRIORITY_NORMAL);
+                }
+                w.stop
+            };
+            let e = pack(&s, &c, &stop);
+            let mut w = self.work.lock().unwrap();
+            w.busy = None;
+            let gone = w.stop;
+            w.last = (!gone).then(|| (c.mark(), e.clone()));
+            drop(w);
+            self.bell.notify_all();
+            if !gone && !link.send(Msg::Fresh(c.mark(), e)) {
+                return;
+            }
+        }
+    }
+}
+/// The new pictures of a piece, unless it needs none, cannot have them or would take too long.
+fn pack(s: &Source, c: &Clip, stop: &dyn Fn() -> bool) -> Option<Arc<Exact>> {
+    let t = Instant::now();
+    s.exact(c.piece, &|j| recode(j, &|| t.elapsed() > PATIENCE || stop())).ok().flatten().map(Arc::new)
 }
 
 /// The line over the strip. The compositor moves it while it plays.
@@ -226,6 +324,9 @@ struct Editor {
     small: HashMap<(usize, usize), Rc<Bitmap>>,
     wishes: Arc<Wishes>,
     asked: Vec<(usize, usize)>,
+    packer: Arc<Packer>,
+    /// What the packer was asked for.
+    packing: Vec<Mark>,
     opening: usize,
     saving: Option<(f64, Arc<AtomicBool>)>,
     asking: bool,
@@ -261,6 +362,8 @@ impl Editor {
             small: HashMap::new(),
             wishes: Default::default(),
             asked: vec![],
+            packer: Default::default(),
+            packing: vec![],
             opening: 0,
             saving: None,
             asking: false,
@@ -310,6 +413,20 @@ impl Editor {
         self.until = self.m.next();
         self.line();
         self.wonder();
+        self.refine();
+    }
+    /// Have what is missing for exact pieces packed.
+    fn refine(&mut self) {
+        // While it is being saved, that does it.
+        if self.saving.is_some() {
+            return;
+        }
+        let want = self.m.missing();
+        let marks: Vec<Mark> = want.iter().map(|c| c.mark()).collect();
+        if marks != self.packing {
+            self.packing = marks;
+            self.packer.set(want.into_iter().map(|c| (c, self.m.sources[c.source].clone())).collect());
+        }
     }
     fn seek(&mut self) {
         self.sent = self.m.at;
@@ -453,25 +570,49 @@ impl Editor {
     fn save(&mut self, folder: Option<PathBuf>) {
         let Some(l) = self.link.clone().filter(|_| self.saving.is_none() && !self.m.clips().is_empty()) else { return };
         let (sources, runs, joined) = (self.m.sources.clone(), self.m.runs(), self.m.joined);
+        let missing = self.m.missing();
+        self.m.tidy();
+        let fresh = if self.m.exact { self.m.fresh.clone() } else { HashMap::new() };
+        self.packing.clear();
+        self.packer.rest();
+        let packer = self.packer.clone();
         let stop = Arc::new(AtomicBool::new(false));
         self.saving = Some((0.0, stop.clone()));
         self.note = Note::None;
         l.work(move |l| {
             let all: Vec<&Source> = sources.iter().map(|s| &**s).collect();
-            let runs: Vec<_> = runs.iter().map(|c| (c.source, c.piece)).collect();
+            let runs: Vec<Cut> = (runs.iter())
+                .map(|c| {
+                    let exact = fresh.get(&c.mark()).cloned().unwrap_or_else(|| {
+                        let wanted = missing.contains(c) && !stop.load(Relaxed);
+                        let e = wanted.then(|| packer.wait(c.mark(), &|| stop.load(Relaxed)).unwrap_or_else(|| pack(&sources[c.source], c, &|| stop.load(Relaxed)))).flatten();
+                        if wanted && !stop.load(Relaxed) {
+                            l.send(Msg::Fresh(c.mark(), e.clone()));
+                        }
+                        e
+                    });
+                    Cut { source: c.source, piece: c.piece, exact }
+                })
+                .collect();
             let files: Vec<_> = if joined { vec![&runs[..]] } else { runs.chunks(1).collect() };
             let mut done = vec![];
             let mut told = Instant::now();
             for (i, f) in files.iter().enumerate() {
-                let from = &sources[f[0].0].path;
+                let from = &sources[f[0].source].path;
                 let to = free_name(from, folder.as_deref().or(from.parent()).unwrap_or(Path::new(".")), tr("cut"));
-                let r = export(&all, f, &to, &mut |share| {
+                let mut tell = |share| {
                     if told.elapsed() > Duration::from_millis(50) {
                         told = Instant::now();
                         l.send(Msg::Saving((i as f64 + share) / files.len() as f64));
                     }
                     !stop.load(Relaxed)
-                });
+                };
+                let mut r = export(&all, f, &to, &mut tell);
+                if r == Err(Fault::Different) && f.iter().any(|c| c.exact.is_some()) {
+                    // New pictures of two sources that do not go together. The old ones do.
+                    let plain: Vec<Cut> = f.iter().map(|c| (c.source, c.piece).into()).collect();
+                    r = export(&all, &plain, &to, &mut tell);
+                }
                 match r {
                     Ok(r) => done.push(r.path),
                     Err(e) => {
@@ -686,7 +827,7 @@ impl Editor {
         ui.center(tr(if busy { "Opening…" } else { "Drop a video here" }), b.cut_top(34.0), 20.0, 600, c.text);
         let (t, ink) = match &self.note {
             Note::Bad(t) => (t.as_str(), c.bad),
-            _ => (tr("MP4, MOV and M4V. Cut without any loss, and the original stays as it is."), c.dim),
+            _ => (tr("MP4, MOV, MKV and WebM. The original stays as it is."), c.dim),
         };
         ui.center(t, b.cut_top(26.0), 13.0, 400, ink);
         b.cut_top(18.0);
@@ -753,6 +894,20 @@ impl App for Editor {
         let mut head = side.cut_top(28.0);
         ui.text(tr("Pieces"), head.cut_left(150.0), 13.0, 600, c.text);
         ui.right(&clock(self.m.total()), head, 13.0, 400, c.dim);
+        if self.m.exactly() {
+            let mut foot = side.cut_bottom(40.0);
+            foot.cut_top(8.0);
+            for (label, on) in [("Exact cuts", true), ("No re-encoding", false)] {
+                let r = foot.cut_left(ui.p.measure(tr(label), 12.5, 600) + 28.0);
+                let lit = self.m.exact == on;
+                if lit {
+                    ui.p.fill(r, r.h / 2.0, c.track);
+                }
+                ui.center(tr(label), r, 12.5, if lit { 600 } else { 400 }, if lit { c.text } else { c.dim });
+                ui.spot(r, tr(label), Some(r.h / 2.0), Act::Exact(on));
+                foot.cut_left(4.0);
+            }
+        }
         ui.list(PIECES, side, ROW, self.m.clips().len());
 
         if let Some(b) = &self.still {
@@ -930,6 +1085,7 @@ impl App for Editor {
                 self.m.remove();
             }
             Act::Join(on) => self.m.joined = on,
+            Act::Exact(on) => self.m.exact = on,
             Act::Save => self.save(None),
             Act::SaveIn => {
                 let owner = cx.window();
@@ -1058,6 +1214,11 @@ impl App for Editor {
                 self.small.insert((s, k), Bitmap::new(p.w, p.h, p.bgra));
                 self.asked.retain(|a| *a != (s, k));
             }
+            Msg::Fresh(mark, e) => {
+                self.packing.retain(|m| *m != mark);
+                self.m.fresh.insert(mark, e);
+                self.m.tidy();
+            }
             Msg::Tick(n) if n == self.round && self.playing => self.tick(cx),
             Msg::Tick(_) => cx.still(),
             Msg::Folder(f) => self.save(Some(f)),
@@ -1072,6 +1233,7 @@ impl App for Editor {
                 if self.leaving {
                     return cx.close();
                 }
+                self.refine();
                 self.note = match r {
                     Ok(v) => Note::Saved(v),
                     Err(Fault::Stopped) => Note::None,
@@ -1192,7 +1354,7 @@ fn ask(owner: isize, folder: bool) -> Vec<PathBuf> {
             if folder {
                 d.SetOptions(d.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
             } else {
-                d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: windows::core::w!("*.mp4;*.mov;*.m4v;*.m4a") }])?;
+                d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: windows::core::w!("*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.m4a") }])?;
                 d.SetOptions(d.GetOptions()? | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM)?;
             }
             d.Show(Some(util::hwnd(owner)))?;
@@ -1213,7 +1375,9 @@ pub fn run(args: &[String]) {
         open_window(Options { name: "Skew.Video", size: SIZE, least: LEAST }, move |l| {
             let mut e = Editor::new(Some(l.clone()));
             let w = e.wishes.clone();
+            let (p, k) = (e.packer.clone(), l.clone());
             util::thread("small pictures", move || w.serve(l));
+            util::thread("exact pieces", move || p.serve(k));
             e.open(files);
             e
         })

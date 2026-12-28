@@ -5,15 +5,21 @@
 //! packets and a table of its own ([`export`]). So nothing gets worse, and it is as fast as copying.
 //!
 //! The price: a piece can only begin at a picture that stands on its own, a *key picture*. The others only say what
-//! changed since. The files that are read are never written to, and a file that exists is never replaced.
+//! changed since. Where that is not good enough, [`Source::exact`] has the few pictures up to the next key picture packed
+//! anew, and only those. The files that are read are never written to, and a file that exists is never replaced.
+mod avc;
+mod exact;
+mod mkv;
 mod plan;
 mod read;
 mod write;
 
+pub use exact::{Exact, Job, Recode};
 pub use read::{Source, Track};
 pub use write::{export, free_name, Report};
 
 use std::fmt;
+use std::sync::Arc;
 
 /// From here to there in a source, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +30,19 @@ pub struct Piece {
 impl Piece {
     pub fn length(&self) -> f64 {
         (self.to - self.from).max(0.0)
+    }
+}
+
+/// A piece on its way into a file, with new pictures at its ends if it has some.
+#[derive(Clone, Debug)]
+pub struct Cut {
+    pub source: usize,
+    pub piece: Piece,
+    pub exact: Option<Arc<Exact>>,
+}
+impl From<(usize, Piece)> for Cut {
+    fn from((source, piece): (usize, Piece)) -> Cut {
+        Cut { source, piece, exact: None }
     }
 }
 
@@ -54,7 +73,7 @@ impl Fault {
     pub fn text(&self) -> &'static str {
         match self {
             Fault::Read(_) => "This file could not be read",
-            Fault::Unknown => "Only MP4, MOV and M4V videos can be cut so far",
+            Fault::Unknown => "Only MP4, MOV, MKV and WebM videos can be cut so far",
             Fault::Broken => "This video is damaged or not complete",
             Fault::Locked => "This video is copy-protected",
             Fault::Unusual => "This video is built in a way Skew cannot cut yet",

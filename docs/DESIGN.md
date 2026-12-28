@@ -366,11 +366,18 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 ## Cutting videos
 
-`crates/cut` reads the table of an MP4 or MOV file, picks the packets a piece needs, and writes them into a new file with a new table. No picture is
+`crates/cut` reads the table of an MP4, MOV, MKV or WebM file, picks the packets a piece needs, and writes them into a new file with a new table. No picture is
 unpacked, so none gets worse, and it is as fast as copying. It knows nothing of Windows.
 
 - Most packets only say what has changed, so a piece can only begin at a key picture. It begins at the one before the mark, and the editor shows what
   comes along with it. It ends at the mark, or at most a few pictures later, where no picture misses another.
+- With *Exact cuts* on, a piece begins and ends at the very picture. What lies between the mark and the next key picture is packed anew, everything
+  behind it is copied as always. Both are in one file, each with settings of its own. This works for H.264 as phones, cameras and recorders make it;
+  other videos begin at a key picture, and the editor says how much too early. With *No re-encoding* nothing is ever packed anew.
+- The new pictures are packed by Windows (`skew_play::recode`), on a thread that everything else goes before, a quarter of a second after a mark has
+  come to rest. Until somebody saves, they are there, so saving is only copying. If one piece takes more than four seconds, it begins at a key picture.
+- MKV and WebM have no table of all pictures, only one of the key pictures. That is all that is read at the beginning, so a film of two hours is open at
+  once. The packets themselves are looked for only around the ends of a piece. The new file is one of the same kind. Subtitles and chapters stay behind.
 - Pieces that follow each other in the source are saved as one, without a seam.
 - Sound comes in packets of some 20 ms, which never fit exactly. Every piece takes up the sound where the clock of the new file is, so what is off never adds up.
 - What a phone hid when somebody shortened a video stays hidden at the beginning of the new file.
