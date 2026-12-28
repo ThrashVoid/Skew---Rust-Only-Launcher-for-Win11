@@ -14,13 +14,14 @@ use skew_core::{i18n, profile, rect, Rect};
 use skew_motion::{Animated, Motion, Speed, Style};
 use skew_platform::clipboard::{self, Clip};
 use skew_platform::image::Pixels;
+use skew_platform::slow::note;
 use skew_platform::util::{self, hwnd};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Graphics::Effects::IGraphicsEffectSource;
@@ -97,10 +98,23 @@ pub struct Link<M> {
     tx: Sender<M>,
     window: isize,
     woken: Arc<AtomicBool>,
+    seen: Arc<Seen>,
+}
+/// Whether the window has been on screen.
+#[derive(Default)]
+struct Seen {
+    yes: Mutex<bool>,
+    bell: Condvar,
+}
+impl Seen {
+    fn now(&self) {
+        *self.yes.lock().unwrap() = true;
+        self.bell.notify_all();
+    }
 }
 impl<M> Clone for Link<M> {
     fn clone(&self) -> Self {
-        Link { tx: self.tx.clone(), window: self.window, woken: self.woken.clone() }
+        Link { tx: self.tx.clone(), window: self.window, woken: self.woken.clone(), seen: self.seen.clone() }
     }
 }
 impl<M: Send + 'static> Link<M> {
@@ -112,6 +126,11 @@ impl<M: Send + 'static> Link<M> {
             let _ = unsafe { PostMessageW(Some(hwnd(self.window)), WAKE, WPARAM(0), LPARAM(0)) };
         }
         ok
+    }
+    /// Wait until the window is on screen with its first picture. For threads that make Windows load a lot: while it does,
+    /// the window could be stopped in the middle of painting. Afterwards it returns at once.
+    pub fn wait_for_window(&self) {
+        drop(self.seen.bell.wait_while(self.seen.yes.lock().unwrap(), |yes| !*yes));
     }
     /// Do something slow on a thread of its own, which can send as many messages as it likes.
     pub fn work(&self, f: impl FnOnce(Link<M>) + Send + 'static) {
@@ -556,10 +575,10 @@ impl<A: App> Host<A> {
             let mut out = Out::default();
             let (app, c, active, fields, field) = (&self.app, self.c, self.active, &self.fields, self.field);
             let most = unsafe { IsZoomed(hwnd(self.window)) }.as_bool();
-            self.base.layer.paint(w, h, k, |p| app.draw(&mut Ui { p, c, active, most, fields, field, out: &mut out }))?;
+            note(|| "painting the window".into(), || self.base.layer.paint(w, h, k, |p| app.draw(&mut Ui { p, c, active, most, fields, field, out: &mut out })))?;
             self.base.out = out;
-            self.arrange()?;
-            self.set_stages()?;
+            note(|| "painting the lists".into(), || self.arrange())?;
+            note(|| "the stages".into(), || self.set_stages())?;
             self.paint_sheet()?;
             self.place_caret()?;
             self.place_ring()?;
@@ -581,8 +600,8 @@ impl<A: App> Host<A> {
         if std::mem::take(&mut self.first) {
             // Only now, with something to show.
             unsafe {
-                let _ = ShowWindow(hwnd(self.window), SW_SHOWNORMAL);
-                util::foreground(hwnd(self.window));
+                let _ = note(|| "showing the window".into(), || ShowWindow(hwnd(self.window), SW_SHOWNORMAL));
+                note(|| "bringing it to the front".into(), || util::foreground(hwnd(self.window)));
             }
         }
         Ok(())
@@ -1400,14 +1419,14 @@ impl<A: App> Host<A> {
     fn turn(&mut self) {
         self.link.woken.store(false, Relaxed);
         while let Ok(m) = self.rx.try_recv() {
-            self.call(|a, cx| a.message(m, cx));
+            note(|| "a message from a thread".into(), || self.call(|a, cx| a.message(m, cx)));
         }
         let now = Instant::now();
         while let Some(i) = self.timers.iter().position(|t| t.0 <= now) {
             let m = self.timers.swap_remove(i).1;
             self.call(|a, cx| a.message(m, cx));
         }
-        self.settle();
+        note(|| "painting".into(), || self.settle());
         if self.done {
             return;
         }
@@ -1457,6 +1476,9 @@ fn frame(h: HWND) -> i32 {
     }
 }
 
+unsafe extern "system" fn noted(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    note(|| format!("message {m:#x}"), || unsafe { proc(h, m, w, l) })
+}
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
@@ -1672,7 +1694,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             style: CS_DBLCLKS,
-            lpfnWndProc: Some(proc),
+            lpfnWndProc: Some(noted),
             hInstance: me.into(),
             // The first icon of the program; there is none in tests.
             hIcon: LoadIconW(Some(me.into()), PCWSTR(1 as _)).unwrap_or_default(),
@@ -1698,7 +1720,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         let _ = DwmExtendFrameIntoClientArea(h, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
         DragAcceptFiles(h, true);
 
-        let gfx = Gfx::new()?;
+        let gfx = note(|| "the graphics card".into(), Gfx::new)?;
         let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(h, false)?;
         let root = gfx.compositor.CreateContainerVisual()?;
         target.SetRoot(&root)?;
@@ -1712,9 +1734,10 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         root.Children()?.InsertAtTop(&ring.visual)?;
         let (tx, rx) = channel();
         let window = util::id(h);
-        let link = Link { tx, window, woken: Default::default() };
+        let link = Link { tx, window, woken: Default::default(), seen: Default::default() };
+        let (seen, compositor) = (link.seen.clone(), gfx.compositor.clone());
         let host = Rc::new(RefCell::new(Host {
-            app: make(link.clone()),
+            app: note(|| "making the app".into(), || make(link.clone())),
             gfx,
             window,
             _target: target,
@@ -1774,12 +1797,17 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
                 }
             }
         };
-        pump();
+        note(|| "the first picture".into(), &pump);
         PUMP.set(Some(Rc::new(pump)));
+        // Painted is not on screen yet: that is when the compositor has taken it.
+        let s = seen.clone();
+        if compositor.RequestCommitAsync().and_then(|c| c.when(move |_| s.now())).is_err() {
+            seen.now();
+        }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&m);
-            DispatchMessageW(&m);
+            note(|| format!("dispatching {:#x}", m.message), || DispatchMessageW(&m));
         }
         PUMP.set(None);
     }

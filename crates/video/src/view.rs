@@ -6,6 +6,7 @@ use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
 use skew_cut::{export, free_name, Fault, Source};
 use skew_platform::image::{save_png, Pixels};
+use skew_platform::slow::note;
 use skew_platform::util;
 use skew_play::{pictures, News, Player};
 use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
@@ -123,6 +124,7 @@ impl Wishes {
         self.bell.notify_all();
     }
     fn serve(&self, link: Link<Msg>) {
+        link.wait_for_window();
         let mut done = 0;
         loop {
             let (n, wishes) = self.bell.wait_while(self.list.lock().unwrap(), |l| l.0 == done).unwrap().clone();
@@ -131,10 +133,15 @@ impl Wishes {
                 let times: Vec<f64> = w.keys.iter().map(|k| k.1).collect();
                 let fresh = || self.list.lock().unwrap().0 == n;
                 let mut there = true;
-                let _ = pictures(&w.path, &times, w.height, |i, p| {
-                    there = link.send(Msg::Small(w.source, w.keys[i].0, p));
-                    there && fresh()
-                });
+                let _ = note(
+                    || "small pictures".into(),
+                    || {
+                        pictures(&w.path, &times, w.height, |i, p| {
+                            there = link.send(Msg::Small(w.source, w.keys[i].0, p));
+                            there && fresh()
+                        })
+                    },
+                );
                 if !there {
                     return;
                 }
@@ -239,9 +246,13 @@ struct Editor {
 impl Editor {
     fn new(link: Option<Link<Msg>>) -> Editor {
         let player = link.clone().map(|l| {
-            Player::new(move |n| {
-                l.send(Msg::Player(n));
-            })
+            let window = l.clone();
+            Player::new(
+                move || window.wait_for_window(),
+                move |n| {
+                    l.send(Msg::Player(n));
+                },
+            )
         });
         Editor {
             m: Model::new(),

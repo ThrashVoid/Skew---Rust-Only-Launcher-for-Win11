@@ -215,6 +215,7 @@ struct Wish {
 }
 impl Wish {
     fn serve(&self, link: Link<Msg>) {
+        link.wait_for_window();
         loop {
             let w = self.bell.wait_while(self.one.lock().unwrap(), |w| w.is_none()).unwrap().take();
             let Some((id, path, at, high)) = w else { continue };
@@ -599,9 +600,13 @@ impl Viewer {
     fn start_film(&mut self, path: &Path) {
         let id = self.next_id();
         let player = self.link.clone().map(|l| {
-            Player::film(move |n| {
-                l.send(Msg::Player(id, n));
-            })
+            let window = l.clone();
+            Player::film(
+                move || window.wait_for_window(),
+                move |n| {
+                    l.send(Msg::Player(id, n));
+                },
+            )
         });
         let blind = player.is_none();
         let mut f = Film {

@@ -34,9 +34,9 @@ using System; using System.Diagnostics; using System.Runtime.InteropServices; us
 // Asks a window again and again whether it is there, and keeps the longest time it took to answer.
 public static class Asking {
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr r);
-  static volatile bool on; static long worst; static Thread t; public static int When;
+  static volatile bool on; static long worst; static Thread t; public static int When; public static long Began;
   public static void Start(IntPtr h) {
-    on = true; worst = 0; When = 0;
+    on = true; worst = 0; When = 0; Began = Environment.TickCount64;
     t = new Thread(() => { var all = Stopwatch.StartNew(); while (on) { var s = Stopwatch.StartNew(); IntPtr r; SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 30000, out r); if (s.ElapsedMilliseconds > worst) { worst = s.ElapsedMilliseconds; When = (int)(all.ElapsedMilliseconds - worst); } Thread.Sleep(3); } });
     t.IsBackground = true; t.Start();
   }
@@ -46,6 +46,14 @@ public static class Asking {
 $failed = @()
 function Say($t) { Write-Host $t; Add-Content "$Out\report.txt" $t }
 function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name } }
+# What the program itself says took long since it was asked first; both clocks count since Windows was started.
+$env:SKEW_SLOW = "$Out\slow.txt"
+function Slow {
+  foreach ($l in @(Get-Content $env:SKEW_SLOW -ErrorAction SilentlyContinue)) {
+    $at, $took, $what = $l -split " ", 3
+    if ([long]$at + [long]$took -ge [Asking]::Began) { Say "      $([long]$at - [Asking]::Began) ms: $what, $took ms" }
+  }
+}
 function Shot($name) {
   try {
     $b = [Windows.Forms.SystemInformation]::VirtualScreen
@@ -95,12 +103,14 @@ $p = Start-Process $Exe -PassThru
 $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 [Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3
 Say "      the first start, without a video: the window answered at the latest after $([Asking]::Finish()) ms"
+Slow
 $p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 # The first video since the computer was started: Windows loads all it has for them, and the window must not wait for that.
 [Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3; $ms = [Asking]::Finish()
 Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
+Slow
 $p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $ms = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30

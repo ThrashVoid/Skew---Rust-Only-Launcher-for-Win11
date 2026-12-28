@@ -19,6 +19,7 @@ pub mod power;
 pub mod privacy;
 pub mod procs;
 pub mod saving;
+pub mod slow;
 pub mod sqlite;
 pub mod stats;
 pub mod taskbar;
