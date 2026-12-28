@@ -134,7 +134,7 @@ Check "it has the keyboard" ([Win]::Front() -eq $p.Id)
 $first = Shot "9-video"
 # Windows counts in steps of 15.6 ms: in 8 seconds three of them were already 0.59 %. In 30 seconds the limit is ten.
 $l = Load $p 30
-Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); if ($l -gt $limits.idle * $slow) { $busy | ForEach-Object { Say "      $_" } }
+Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); $busy | ForEach-Object { Say "      at work: $_" }
 $p.Refresh(); $mb = $p.PrivateMemorySize64 / 1MB
 Check ("it takes {0:n1} MB, at most {1}" -f $mb, ($limits.memory * $slow)) ($mb -le $limits.memory * $slow)
 

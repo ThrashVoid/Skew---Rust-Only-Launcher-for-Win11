@@ -151,7 +151,7 @@ $whole = Shot "9-view"
 Start-Sleep 4
 $null = Shot "9-view-rest"
 $l = Load $p 30
-Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); if ($l -gt $limits.idle * $slow) { $busy | ForEach-Object { Say "      $_" } }
+Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); $busy | ForEach-Object { Say "      at work: $_" }
 # After half a minute something of a new machine may have taken the keyboard, and the first key with it.
 foreach ($i in 1..3) {
   Keys "=" ; Keys "=" 1500
@@ -252,7 +252,7 @@ Start-Sleep 2
 $null = Shot "9-view-peek"
 $null = [Win]::SetCursorPos(5, 5); Start-Sleep 1
 $l = Load $p 20
-Check ("while it stands still it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); if ($l -gt $limits.idle * $slow) { $busy | ForEach-Object { Say "      $_" } }
+Check ("while it stands still it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); $busy | ForEach-Object { Say "      at work: $_" }
 Keys "{RIGHT}" 1500
 Check "five seconds on" ((Differ $b (Shot)) -gt 5)
 Keys "f" 1000; Keys " " 4000
