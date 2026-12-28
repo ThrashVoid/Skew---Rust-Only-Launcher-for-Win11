@@ -1746,6 +1746,9 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         DragAcceptFiles(h, true);
 
         let gfx = note(|| "the graphics card".into(), Gfx::new)?;
+        if std::env::var_os("SKEW_AHEAD").is_some_and(|v| v == "1") {
+            crate::ahead::read();
+        }
         let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(h, false)?;
         let root = gfx.compositor.CreateContainerVisual()?;
         target.SetRoot(&root)?;

@@ -232,8 +232,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [video, view]
+        part: [video]
         run: [1, 2, 3, 4, 5, 6, 7, 8]
+        ahead: [1, 2]
+    env:
+      SKEW_AHEAD: ${{ matrix.ahead }}
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:

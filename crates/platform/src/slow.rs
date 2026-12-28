@@ -126,7 +126,7 @@ pub fn watch(_window: isize) {}
 #[cfg(target_arch = "x86_64")]
 mod stack {
     use std::ffi::c_void;
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
     use windows::Win32::System::Diagnostics::Debug::*;
     use windows::Win32::System::Diagnostics::ToolHelp::*;
     use windows::Win32::System::Threading::*;
@@ -151,7 +151,14 @@ mod stack {
                 if e.th32OwnerProcessID == process && e.th32ThreadID != me {
                     if let Ok(t) = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, false, e.th32ThreadID) {
                         let name = GetThreadDescription(t).ok().and_then(|n| n.to_string().ok()).unwrap_or_default();
-                        r.push((format!("{} {name}", e.th32ThreadID), of(t)));
+                        let mut b = [0u8; 8];
+                        let s = of(t);
+                        read(s.first().copied().unwrap_or_default(), &mut b);
+                        let mut times = [FILETIME::default(); 4];
+                        let [a, z, k, u] = &mut times;
+                        let _ = GetThreadTimes(t, a, z, k, u);
+                        let ms = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
+                        r.push((format!("{} {name}, used {} + {} ms, at {b:02x?},", e.th32ThreadID, ms(times[2]), ms(times[3])), s));
                         let _ = CloseHandle(t);
                     }
                 }
