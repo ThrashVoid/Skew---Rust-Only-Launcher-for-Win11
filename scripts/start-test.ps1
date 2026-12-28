@@ -181,6 +181,8 @@ foreach ($t in $tries) {
       Say ("      {0}: {1:n0} pixels, held still {2:n0} ms, back {3:n0}, {4} pictures, {5:p0} done when the hand stopped" -f $r.how, $m[0], $m[1], $m[2], $m[3], $m[4])
       Say "        $([Roll]::Log[-1])"
       Check "${n}: the list follows the $($r.how) without jumping back" ($m[0] -gt 200 -and $m[2] -le 3)
+      # In 0.1.3 every step of a touchpad stopped the list first: it crept along and leapt once the fingers were gone, with a third done.
+      Check "${n}: it keeps up with the $($r.how)" ($m[4] -ge 0.5)
     }
     Shot "$n-3-scrolled"
   }
