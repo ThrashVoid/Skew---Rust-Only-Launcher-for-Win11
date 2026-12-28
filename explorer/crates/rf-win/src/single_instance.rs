@@ -376,6 +376,19 @@ pub fn acquire_app(app: &str, message: &str) -> Role {
     }
 }
 
+/// Whether a copy of `app` runs, without a word to it.
+pub fn runs(app: &str) -> bool {
+    let w = wide(&names_for(app).0);
+    // (one that belongs to a copy with more rights may not be opened: it is there all the same)
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(w.as_ptr())) } {
+        Ok(h) => {
+            let _ = unsafe { CloseHandle(h) };
+            true
+        }
+        Err(e) => e.code() == windows::Win32::Foundation::ERROR_ACCESS_DENIED.to_hresult(),
+    }
+}
+
 /// Sends `message` to the running instance of `app` (false if none answers). Never waits long: a pipe that does not exist is
 /// answered at once, and one whose every instance is taken at this moment is waited for, at most [`BUSY_TRIES`] times
 /// [`BUSY_WAIT_MS`].

@@ -113,6 +113,50 @@ pub fn leave_out(s: &mut Settings) {
     s.donate_never = true;
 }
 
+/// What `--quit` says to the copy that runs. Unlike an Exit it is not followed while something is being copied.
+pub const LEAVE_MSG: &str = "\u{1}leave";
+
+/// `--version` and `--quit`, for Skew's setup and updater. `--quit` ends every copy of the program that runs. The answer is 0 when
+/// none is left and 1 when one stays: files are being copied, or it does not answer.
+pub fn command(arg: Option<&str>) -> Option<i32> {
+    match arg? {
+        "--version" => println!("Skew Files {}", env!("CARGO_PKG_VERSION")),
+        "--quit" => return Some(quit()),
+        _ => return None,
+    }
+    Some(0)
+}
+#[cfg(windows)]
+fn quit() -> i32 {
+    use rf_win::single_instance::{instance_name, runs, send_to};
+    let (main, preview) = (instance_name(), crate::look::ipc::app_name());
+    if runs(&main) {
+        send_to(&main, LEAVE_MSG);
+    } else {
+        send_to(&preview, &crate::look::ipc::Msg::Quit.encode());
+    }
+    for _ in 0..80 {
+        if !runs(&main) && !runs(&preview) {
+            return 0;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    1
+}
+#[cfg(not(windows))]
+fn quit() -> i32 {
+    1
+}
+/// The copy that runs hears [`LEAVE_MSG`].
+pub fn leave(cx: &mut App) {
+    let busy = cx.try_global::<crate::status_center::OpsGlobal>().is_some_and(|g| g.0.read(cx).running() > 0);
+    if busy {
+        log::info!("asked to end, but files are being copied");
+    } else {
+        cx.defer(crate::background::quit_all);
+    }
+}
+
 /// Reads again when Skew's settings or the wallpaper's colour change.
 #[cfg(windows)]
 pub fn follow(cx: &mut App) {

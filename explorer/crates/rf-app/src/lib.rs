@@ -1595,6 +1595,9 @@ pub fn main() {
         }
         return;
     }
+    if let Some(code) = skew::command(std::env::args().nth(1).as_deref()) {
+        std::process::exit(code);
+    }
     start_mark("main");
     shell::timing::mark("main");
     wait_for_the_old_one();

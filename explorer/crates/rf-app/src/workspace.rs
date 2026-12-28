@@ -2755,6 +2755,10 @@ fn route_ipc_step(msg: String, cx: &mut App) -> RouteStep {
         cx.defer(crate::background::quit_all);
         return RouteStep::Done(true);
     }
+    if msg.trim() == crate::skew::LEAVE_MSG {
+        crate::skew::leave(cx);
+        return RouteStep::Done(true);
+    }
     // the dock's file search asks this app over the pipe (the dock does not hold the name index), and a window-less start greets it
     if crate::search_pipe::handle_private(&msg, cx.global::<crate::settings::Settings>().name_index) {
         return RouteStep::Done(true);

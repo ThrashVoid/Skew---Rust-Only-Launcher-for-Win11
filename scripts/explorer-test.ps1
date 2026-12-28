@@ -127,6 +127,14 @@ Start-Sleep 3
 Say "      processes left: $((Ours).Count)"
 Say "      what it wrote: $((Get-ChildItem $env:SKEWFILES_CONFIG_DIR -Recurse -File | ForEach-Object { $_.Name }) -join ', ')"
 
+Start-Process $Exe "`"$dir\work`""; $null = Wait 15 { (OurTitles).Count -gt 0 }
+$q = Start-Process $Exe "--quit" -PassThru -Wait
+Check "--quit ends it, and says so" ($q.ExitCode -eq 0 -and (Ours).Count -eq 0)
+$v = & $Exe --version | Out-String
+Check "--version answers: $($v.Trim())" ($v -match "^Skew Files \d+\.\d+\.\d+\s*$")
+$info = (Get-Item $Exe).VersionInfo
+Check "Windows shows it as $($info.FileDescription), $($info.CompanyName), $($info.FileVersion)" ($info.FileDescription -eq "Skew Files" -and "$($info.CompanyName) $($info.ProductName) $($info.LegalCopyright)" -notmatch "Rusty|Gelen")
+
 $skew = Join-Path (Split-Path $Exe) "skew.exe"
 if (Test-Path $skew) {
   Say "Skew opens folders with it, and only while Skew runs"
