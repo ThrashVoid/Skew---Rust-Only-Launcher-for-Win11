@@ -7,8 +7,9 @@ use skew_platform::{apps, util, web};
 use std::ffi::c_void;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use windows::core::{s, w};
+use windows::core::{s, w, HSTRING};
 use windows::Win32::Foundation::{FILETIME, LPARAM, SYSTEMTIME, WPARAM};
+use windows::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -171,6 +172,16 @@ pub fn machine() -> Machine {
         graphics,
         memory: m.ullTotalPhys,
     }
+}
+/// The size, speed and scale of every screen.
+pub fn screens(all: &[util::Monitor]) -> Vec<crate::faces::Display> {
+    all.iter()
+        .map(|m| {
+            let mut d = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+            let known = unsafe { EnumDisplaySettingsW(&HSTRING::from(m.name.as_str()), ENUM_CURRENT_SETTINGS, &mut d) }.as_bool();
+            crate::faces::Display { size: (m.w, m.h), hertz: if known { d.dmDisplayFrequency } else { 0 }, scale: m.scale }
+        })
+        .collect()
 }
 /// Seconds since Windows has started.
 pub fn uptime() -> i64 {

@@ -4,7 +4,6 @@ use crate::far::{self, Machine};
 use crate::{gpu, media, wall};
 use skew_compose::{Bitmap, Gfx};
 use skew_core::color::{Color, Palette};
-use skew_core::config::Look;
 use skew_core::date::Date;
 use skew_core::desktop::{Desktop, Fit, Kind, Play, Source, Widget};
 use skew_core::feeds::{Rate, Sky, Weather};
@@ -135,7 +134,7 @@ pub fn sample() -> Facts {
         folders: [(tr("Holidays").to_string(), pictures.into_iter().map(|(n, p)| (n.to_string(), p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))).collect())].into(),
         machine: Machine { name: "ATELIER".into(), windows: "Windows 11 25H2".into(), processor: "AMD Ryzen 7 7840U".into(), graphics: "AMD Radeon 780M".into(), memory: 32 << 30 },
         spelled: far::spell(&[10, 24], skew_core::i18n::tag()).unwrap_or_default(),
-        clips: ["https://www.rust-lang.org", tr("Pick up the parcel and call the plumber"), "#ff6b57"].map(String::from).into(),
+        clips: ["https://www.rust-lang.org", tr("Pick up the parcel and call the plumber"), "#7aa2f7"].map(String::from).into(),
         radios: (Some(true), Some(false)),
         dark: true,
         apps: [(
@@ -157,6 +156,10 @@ pub fn sample() -> Facts {
             ),
         )]
         .into(),
+        name: "Ada".into(),
+        swatches: color::swatches(&folds(), faces::SWATCHES),
+        watch: faces::Watch { before: std::time::Duration::from_secs(754), since: None },
+        screens: vec![faces::Display { size: (2560, 1440), hertz: 165, scale: 1.25 }],
         github: "ada".into(),
         code: (0..371).map(|i: i64| (today.add(i - 370), [0, 2, 1, 3, 4, 0, 1, 0, 2, 0, 1][(i * i * 7 + i * i / 9 + i / 5) as usize % 11], (i * i) as u32 % 7)).collect(),
         battery: Some(Battery { percent: 72, plugged: false, charging: false, saver: false, minutes: Some(214) }),
@@ -173,12 +176,20 @@ pub fn sample() -> Facts {
         ..Default::default()
     }
 }
-fn colours(dark: bool, accent: Option<Color>) -> Palette {
-    Palette::new(dark, accent.or_else(|| Color::parse(Look::OWN)).unwrap_or(Color::WHITE), 0.55)
+fn colours(dark: bool, accent: Color) -> Palette {
+    Palette::new(dark, accent, 0.55)
+}
+/// A small picture of the scene that the pictures for people go by.
+fn folds() -> Vec<u8> {
+    wallpaper(&Source::Scene("folds".into()), (256, 144), Fit::Fill, &Play::default()).map(|p| p.rgba()).unwrap_or_default()
+}
+/// The accent that goes with it.
+pub fn usual() -> Color {
+    color::theme(&folds())
 }
 
 /// Every widget at a size that fits a card, over nothing.
-pub fn cards(scale: f32) -> Result<Vec<(Kind, Pixels)>> {
+pub fn cards(scale: f32, accent: Color) -> Result<Vec<(Kind, Pixels)>> {
     apart(move || {
         let gfx = Gfx::new()?;
         let facts = sample();
@@ -189,7 +200,7 @@ pub fn cards(scale: f32) -> Result<Vec<(Kind, Pixels)>> {
                 let px = ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
                 let w = example(k);
                 let bgra = gfx.offscreen(px.0, px.1, scale, |p| {
-                    faces::draw(p, &w, colours(true, None), &facts);
+                    faces::draw(p, &w, colours(true, accent), &facts);
                 })?;
                 Ok((k, Pixels { w: px.0, h: px.1, bgra }))
             })
@@ -204,12 +215,12 @@ pub fn sheet(dark: bool) -> Result<Pixels> {
     let size = ((CELL.0 as usize * cols) as u32, (CELL.1 as usize * rows) as u32);
     apart(move || {
         let gfx = Gfx::new()?;
-        let facts = sample();
+        let (facts, accent) = (sample(), usual());
         let bgra = gfx.offscreen(size.0, size.1, 1.0, |p| {
             p.fill(p.area(), 0.0, if dark { color::rgb(0x3a3350) } else { color::rgb(0xcfd6e4) });
             for (i, k) in Kind::ALL.into_iter().enumerate() {
                 let cell = rect((i % cols) as f32 * CELL.0, (i / cols) as f32 * CELL.1, CELL.0, CELL.1);
-                p.inner(cell.center(k.size().0, k.size().1), |p| drop(faces::draw(p, &example(k), colours(dark, None), &facts)));
+                p.inner(cell.center(k.size().0, k.size().1), |p| drop(faces::draw(p, &example(k), colours(dark, accent), &facts)));
             }
         })?;
         Ok(Pixels { w: size.0, h: size.1, bgra })
@@ -220,7 +231,7 @@ pub fn sheet(dark: bool) -> Result<Pixels> {
 pub fn desktop(cfg: Desktop, size: (u32, u32), scale: f32, dark: bool) -> Result<Pixels> {
     apart(move || {
         let behind = wallpaper(&cfg.source(""), size, cfg.fit, &cfg.play)?;
-        let accent = color::accent(&behind.shrink(256, 256 * size.1 / size.0).rgba()).map(|c| color::readable(color::vivid(c)));
+        let accent = color::theme(&behind.shrink(256, 256 * size.1 / size.0).rgba());
         let behind = Bitmap::new(behind.w, behind.h, behind.bgra);
         let gfx = Gfx::new()?;
         let facts = sample();

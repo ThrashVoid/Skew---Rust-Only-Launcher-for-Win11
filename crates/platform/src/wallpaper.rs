@@ -65,6 +65,29 @@ fn plain() -> Picture {
     Picture::Colour(c as u8, (c >> 8) as u8, (c >> 16) as u8)
 }
 
+/// Where on the disk it is and when it was last written, to tell whether it is another one. A slide show of Windows
+/// keeps writing to the same file.
+pub fn mark(p: &Picture) -> String {
+    match p {
+        Picture::Colour(r, g, b) => format!("{r} {g} {b}"),
+        Picture::File(f) => {
+            let at = std::fs::metadata(f).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            format!("{f} {}", at.map_or(0, |d| d.as_millis()))
+        }
+    }
+}
+
+/// What every window hears once the file `accent` holds another colour.
+pub fn look_message() -> u32 {
+    unsafe { RegisterWindowMessageW(windows::core::w!("SkewLook")) }
+}
+/// Say so to all of them.
+pub fn tell_look() {
+    unsafe {
+        let _ = PostMessageW(Some(HWND_BROADCAST), look_message(), Default::default(), Default::default());
+    }
+}
+
 /// The desktop at `w`×`h`, cropped the way Windows fills the screen.
 pub fn pixels(p: &Picture, w: u32, h: u32) -> Pixels {
     let plain = |r: u8, g: u8, b: u8| Pixels { w, h, bgra: [b, g, r, 255].repeat((w * h) as usize) };

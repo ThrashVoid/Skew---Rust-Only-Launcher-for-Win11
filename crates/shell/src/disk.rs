@@ -1,6 +1,7 @@
 //! Writing what has changed. A disk can take half a second to say that a file is safe, so the interface only
 //! says what the files are to hold, and one thread writes them, in the order in which they came.
 use crate::app::Unsaved;
+use skew_core::color::Color;
 use skew_core::store::write_atomic;
 use skew_platform::util::thread;
 use std::path::PathBuf;
@@ -10,6 +11,8 @@ use std::time::Duration;
 enum Job {
     /// The files, and what they are should it not work.
     Write(Vec<(PathBuf, String)>, Unsaved),
+    /// The colour taken from the wallpaper.
+    Accent(PathBuf, String),
     /// Everything before this is done.
     Done(Sender<()>),
 }
@@ -29,6 +32,15 @@ impl Disk {
                             failed(what);
                         }
                     }
+                    // The windows look only when it is another one, and find it written.
+                    Job::Accent(path, hex) => {
+                        if std::fs::read_to_string(&path).is_ok_and(|old| old == hex) {
+                            continue;
+                        }
+                        if write_atomic(&path, hex.as_bytes()).is_ok() {
+                            skew_platform::wallpaper::tell_look();
+                        }
+                    }
                     Job::Done(tell) => {
                         let _ = tell.send(());
                     }
@@ -39,6 +51,10 @@ impl Disk {
     }
     pub fn write(&self, files: Vec<(PathBuf, String)>, what: Unsaved) {
         let _ = self.0.send(Job::Write(files, what));
+    }
+    /// Every window of Skew takes this one, and is told when it has changed.
+    pub fn accent(&self, path: PathBuf, c: Color) {
+        let _ = self.0.send(Job::Accent(path, c.hex()));
     }
     /// Wait until everything is written, before the program or the computer goes. A disk that never answers
     /// must not keep it forever.

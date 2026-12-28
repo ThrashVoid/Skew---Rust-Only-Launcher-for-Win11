@@ -162,9 +162,19 @@ pub enum Kind {
     Quote,
     Apps,
     Rates,
+    Day,
+    Search,
+    Colours,
+    Moon,
+    Charge,
+    Stopwatch,
+    Display,
+    Round,
+    Date,
+    Air,
 }
 impl Kind {
-    pub const ALL: [Kind; 46] = [
+    pub const ALL: [Kind; 56] = [
         Kind::Clock,
         Kind::Dial,
         Kind::Dots,
@@ -211,6 +221,16 @@ impl Kind {
         Kind::Quote,
         Kind::Apps,
         Kind::Rates,
+        Kind::Day,
+        Kind::Search,
+        Kind::Colours,
+        Kind::Moon,
+        Kind::Charge,
+        Kind::Stopwatch,
+        Kind::Display,
+        Kind::Round,
+        Kind::Date,
+        Kind::Air,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -260,11 +280,24 @@ impl Kind {
             Kind::Quote => "Quote",
             Kind::Apps => "App dock",
             Kind::Rates => "Exchange rates",
+            Kind::Day => "My day",
+            Kind::Search => "Search",
+            Kind::Colours => "Colours of the wallpaper",
+            Kind::Moon => "Moon",
+            Kind::Charge => "Battery ring",
+            Kind::Stopwatch => "Stopwatch",
+            Kind::Display => "Display",
+            Kind::Round => "Day ring",
+            Kind::Date => "Date",
+            Kind::Air => "Weather in detail",
         }
     }
     /// It looks best without a plate.
     pub fn bare(self) -> bool {
-        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics | Kind::Words | Kind::Quote)
+        matches!(
+            self,
+            Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics | Kind::Words | Kind::Quote | Kind::Round
+        )
     }
     /// In units of the design, before the size somebody has chosen.
     pub fn size(self) -> (f32, f32) {
@@ -315,6 +348,16 @@ impl Kind {
             Kind::Quote => (420.0, 170.0),
             Kind::Apps => (420.0, 92.0),
             Kind::Rates => (300.0, 200.0),
+            Kind::Day => (330.0, 200.0),
+            Kind::Search => (360.0, 72.0),
+            Kind::Colours => (320.0, 120.0),
+            Kind::Moon => (300.0, 130.0),
+            Kind::Charge => (170.0, 170.0),
+            Kind::Stopwatch => (270.0, 120.0),
+            Kind::Display => (270.0, 130.0),
+            Kind::Round => (210.0, 210.0),
+            Kind::Date => (190.0, 200.0),
+            Kind::Air => (300.0, 150.0),
         }
     }
 }
@@ -487,6 +530,13 @@ pub fn sun(day: Date, lat: f64, lon: f64) -> Option<(f64, f64)> {
 pub fn moon(utc: i64) -> f32 {
     // From a new moon on 6 January 2000, 18:14.
     (((utc - 947_182_440) as f64 / 86_400.0 / 29.530_588_853).rem_euclid(1.0)) as f32
+}
+
+/// In how many days it is new and full again.
+pub fn moons(utc: i64) -> (i64, i64) {
+    let at = moon(utc) as f64;
+    let wait = |to: f64| ((to - at).rem_euclid(1.0) * 29.530_588_853).round() as i64;
+    (wait(0.0), wait(0.5))
 }
 
 /// Let go here, it comes to lie in line with the others, the edges, the middle.
@@ -683,6 +733,14 @@ pub const SLEEP: Duration = Duration::from_secs(8);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_moon_comes_around() {
+        // A new moon on 6 January 2000, a full one on 21 January.
+        let new = 947_182_440;
+        assert_eq!(moons(new), (0, 15));
+        assert_eq!(moons(new + 10 * 86_400), (20, 5));
+        assert_eq!(moons(new + 20 * 86_400).0, 10);
+    }
     #[test]
     fn a_desktop_with_one_of_each_widget_keeps_them_all() {
         let mut d = Desktop { widgets: Kind::ALL.map(|kind| Widget { kind, ..Widget::default() }).into(), ..Desktop::default() };

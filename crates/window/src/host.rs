@@ -99,6 +99,8 @@ thread_local! {
     /// We are giving the mouse back ourselves, because the button is up.
     static LETTING_GO: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<bool> = const { Cell::new(false) };
+    /// The number Windows gave to the message about another accent.
+    static LOOK: Cell<u32> = const { Cell::new(0) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     /// The window covers its screen and has no frame.
     static FULL: Cell<bool> = const { Cell::new(false) };
@@ -349,6 +351,8 @@ struct Host<A: App> {
     c: Palette,
     motion: Motion,
     glass: bool,
+    /// What was set when it was last dressed.
+    worn: Look,
     ground: SpriteVisual,
     base: Plane<A::Act>,
     caret: SpriteVisual,
@@ -386,12 +390,15 @@ struct Host<A: App> {
 }
 
 /// Colours, language and movement as they are set for the dock.
+#[derive(Clone, PartialEq)]
 struct Look {
     c: Palette,
     motion: Motion,
     glass: bool,
     size: f32,
     font: String,
+    language: &'static str,
+    dark_icons: bool,
 }
 fn look(dark: Option<bool>) -> Look {
     let mut cfg = Config::load(&profile::settings(&util::data_dir()));
@@ -411,7 +418,6 @@ fn look(dark: Option<bool>) -> Look {
         Theme::Light => false,
         Theme::Auto => sys.dark,
     });
-    let own = || Color::parse(skew_core::config::Look::OWN).unwrap_or(Color::WHITE);
     // What the dock found in the wallpaper.
     let found = || std::fs::read_to_string(util::data_dir().join("accent")).ok().and_then(|c| Color::parse(&c));
     let accent = match cfg.look.accent.as_str() {
@@ -429,8 +435,18 @@ fn look(dark: Option<bool>) -> Look {
         reduced: !sys.animations,
     };
     // Text on a window has to be read for longer than that on the dock, so its glass is denser.
-    let c = cfg.look.palette(dark, accent.unwrap_or_else(own), 0.2);
-    Look { c, motion, glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass, size: cfg.general.size.factor(), font: cfg.look.font }
+    // Pictures have no wallpaper to go by.
+    let other = if drawn { skew_core::color::rgb(0x7aa2f7) } else { skew_core::color::PLAIN };
+    let c = cfg.look.palette(dark, accent.unwrap_or(other), 0.2);
+    Look {
+        c,
+        motion,
+        glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass,
+        size: cfg.general.size.factor(),
+        font: cfg.look.font,
+        language: i18n::tag(),
+        dark_icons: cfg.look.dark_icons,
+    }
 }
 
 /// In points of the screen, whole ones, as the painter draws it.
@@ -547,6 +563,7 @@ impl<A: App> Host<A> {
         self.gfx.shared.set_locale(i18n::tag());
         self.gfx.shared.set_skin(&l.c);
         (self.c, self.motion, self.glass) = (l.c, l.motion, l.glass);
+        self.worn = l.clone();
         self.scale = unsafe { GetDpiForWindow(hwnd(self.window)) } as f32 / 96.0 * l.size;
         let set = |k: DWMWINDOWATTRIBUTE, v: i32| unsafe { DwmSetWindowAttribute(hwnd(self.window), k, &v as *const _ as _, 4) };
         let _ = set(DWMWA_USE_IMMERSIVE_DARK_MODE, self.c.dark as i32);
@@ -1425,6 +1442,8 @@ impl<A: App> Host<A> {
                 self.shut_menu();
                 self.paint.push(Paint::All);
             }
+            // Windows says so for many things that do not concern us, and dressing anew closes an open menu.
+            Ev::Settings if look(None) == self.worn => {}
             Ev::Dpi | Ev::Settings => {
                 let _ = self.restyle();
                 self.measure();
@@ -1720,6 +1739,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Wake);
                 return LRESULT(0);
             }
+            // The dock has found another colour in the wallpaper.
+            _ if m == LOOK.get() && m != 0 => {
+                push(Ev::Settings);
+                return LRESULT(0);
+            }
             _ => {}
         }
         DefWindowProcW(h, m, w, l)
@@ -1775,6 +1799,9 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         let (w, t) = (((o.size.0 * k) as i32).min(rw - 24), ((o.size.1 * k) as i32).min(rh - 24));
         EDGE.with_borrow_mut(|e| e.least = (((o.least.0 * k) as i32).min(w), ((o.least.1 * k) as i32).min(t)));
         let _ = SetWindowPos(h, None, i.rcWork.left + (rw - w) / 2, i.rcWork.top + (rh - t) / 2, w, t, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        LOOK.set(skew_platform::wallpaper::look_message());
+        // One that runs as administrator hears nothing from the dock otherwise.
+        let _ = ChangeWindowMessageFilterEx(h, LOOK.get(), MSGFLT_ALLOW, None);
         // The whole window is glass, not just a frame.
         let _ = DwmExtendFrameIntoClientArea(h, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
         DragAcceptFiles(h, true);
@@ -1805,6 +1832,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             c: l.c,
             motion: l.motion,
             glass: l.glass,
+            worn: l.clone(),
             ground,
             base,
             caret,

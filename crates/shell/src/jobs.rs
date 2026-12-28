@@ -76,7 +76,7 @@ pub enum Msg {
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
-    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    Wallpaper(Pixels, Color, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
     /// A picture whose part is to be chosen, with its file and the part to begin with.
     Whole(Option<(String, Pixels, View)>),
@@ -616,7 +616,7 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, String, i32
             _ => os::wallpaper::current(x, y),
         };
         let small = os::wallpaper::pixels(&behind(main.0, main.1, true), 320, 180);
-        let accent = skew_core::color::accent(&small.rgba());
+        let accent = skew_core::color::theme(&small.rgba());
         let blurred = screens
             .into_iter()
             .map(|(id, name, x, y, w, h)| {

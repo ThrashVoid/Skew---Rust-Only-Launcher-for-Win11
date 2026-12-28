@@ -6,7 +6,7 @@ use crate::far;
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
 use skew_core::color::{self, Color, Palette};
-use skew_core::config::{Clock, Config, Edge, Look, Theme, Units};
+use skew_core::config::{Clock, Config, Edge, Theme, Units};
 use skew_core::date::Date;
 use skew_core::desktop::{pace, seen, snap, Desktop, Fit, Kind, Moment, Pace, Play, Source, SLIVER};
 use skew_core::lyrics::{self, Line};
@@ -15,7 +15,7 @@ use skew_core::{i18n, profile, rect, store, Rect};
 use skew_platform::clipboard::{self, Clip};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, id, Monitor};
-use skew_platform::{audio, media, net, power, stats, wins};
+use skew_platform::{audio, media, net, power, stats, wallpaper, wins};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -61,6 +61,10 @@ const SETTLE: usize = 7;
 const SECOND: usize = 8;
 /// The next line of a song.
 const LINE: usize = 9;
+/// The next second of the stopwatch.
+const TICK: usize = 10;
+/// Long enough to see which colour was copied.
+const TAKEN: usize = 11;
 /// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
 /// looked at every second for this many seconds, and built anew at most this often.
 const SETTLING: (u32, u32) = (40, 8);
@@ -74,7 +78,12 @@ enum Msg {
     /// Explorer ended.
     Lost,
     Windows,
-    Small(Arc<Pixels>),
+    /// The small picture of what we show on a screen.
+    Small(String, Arc<Pixels>),
+    /// The same for a screen with the wallpaper of Windows, and which one that is.
+    Behind(String, String, Arc<Pixels>),
+    /// All of those have been looked at.
+    Peeked,
     Track(Option<media::Track>),
     Weather(Option<skew_core::feeds::Weather>),
     Sound(audio::Sound),
@@ -131,10 +140,12 @@ struct Item {
     /// A record that goes round.
     spins: bool,
 }
+/// These show the weather.
+const SKY: [Kind; 4] = [Kind::Weather, Kind::Hours, Kind::Day, Kind::Air];
 /// These show how busy the computer is.
 const BUSY: [Kind; 6] = [Kind::System, Kind::Rings, Kind::Cores, Kind::Network, Kind::Disks, Kind::Programs];
 /// These change with the clock or with what the dock writes down.
-const CLOCKS: [Kind; 24] = [
+const CLOCKS: [Kind; 29] = [
     Kind::Clock,
     Kind::Dial,
     Kind::Dots,
@@ -159,6 +170,11 @@ const CLOCKS: [Kind; 24] = [
     Kind::Machine,
     Kind::Words,
     Kind::Quote,
+    Kind::Day,
+    Kind::Moon,
+    Kind::Charge,
+    Kind::Round,
+    Kind::Date,
 ];
 const MUSIC: [Kind; 4] = [Kind::Music, Kind::Record, Kind::Levels, Kind::Lyrics];
 const SOUND: [Kind; 4] = [Kind::Volume, Kind::Mixer, Kind::Outputs, Kind::Switches];
@@ -185,7 +201,14 @@ struct Host {
     items: Vec<Item>,
     drag: Option<Drag>,
     facts: Facts,
-    small: Option<Arc<Pixels>>,
+    /// What lies behind the widgets of a screen, small, by the name Windows has for it.
+    small: HashMap<String, Arc<Pixels>>,
+    /// Which wallpaper of Windows that was, on screens that show it.
+    marks: HashMap<String, String>,
+    /// Somebody looks at them right now, and has to do so once more.
+    peeking: (bool, bool),
+    /// The colour of what lies on the main screen.
+    found: Option<Color>,
     player: Option<Sender<media::Cmd>>,
     mixer: Option<Sender<audio::Cmd>>,
     /// The list of programs is kept fresh.
@@ -268,7 +291,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
         let l = link.clone();
         let behind = Behind::start(move || l.send(Msg::Lost))?;
         let l = link.clone();
-        let wall = Wall::start(move |p| l.send(Msg::Small(p)))?;
+        let wall = Wall::start(move |name, p| l.send(Msg::Small(name, p)))?;
         let mut host = Host {
             hub: id(h),
             link,
@@ -286,7 +309,10 @@ pub fn run(with: Option<u32>) -> Result<()> {
             items: vec![],
             drag: None,
             facts: Facts::default(),
-            small: None,
+            small: HashMap::new(),
+            marks: HashMap::new(),
+            peeking: (false, false),
+            found: None,
             player: None,
             mixer: None,
             watches: false,
@@ -498,6 +524,12 @@ impl Host {
                 WATCH => self.look(),
                 SETTLE => self.settle(),
                 SECOND => self.second(),
+                TICK => self.tick(),
+                TAKEN => {
+                    self.timer(TAKEN, None);
+                    self.facts.taken = None;
+                    self.repaint(&[Kind::Colours]);
+                }
                 LINE => {
                     self.repaint(&[Kind::Lyrics]);
                     self.sing();
@@ -530,11 +562,16 @@ impl Host {
             }
             Ev::Hub(WM_POWERBROADCAST, ..) => {
                 self.facts.battery = power::battery();
-                self.repaint(&[Kind::Battery]);
+                self.repaint(&[Kind::Battery, Kind::Charge]);
                 self.look();
             }
             Ev::Hub(WM_CLIPBOARDUPDATE, ..) => self.copied(),
-            Ev::Hub(WM_SETTINGCHANGE, what, _) if what as u32 != SPI_SETWORKAREA.0 => self.soon(),
+            Ev::Hub(WM_SETTINGCHANGE, what, _) if what as u32 != SPI_SETWORKAREA.0 => {
+                if what as u32 == SPI_SETDESKWALLPAPER.0 {
+                    self.peek();
+                }
+                self.soon();
+            }
             // A new resolution, a new screen, a new Explorer.
             Ev::Hub(..) => {
                 self.sheets.clear();
@@ -552,9 +589,26 @@ impl Host {
                 self.settling = SETTLING;
                 self.timer(RETRY, Some(500));
             }
-            Msg::Small(p) => {
-                self.small = Some(p);
-                self.repaint(&Kind::ALL);
+            Msg::Small(name, p) => {
+                // It may have been on its way when something else was chosen.
+                if self.source(&name) != Source::Windows {
+                    self.small.insert(name, p);
+                    self.colour();
+                    self.repaint(&Kind::ALL);
+                }
+            }
+            Msg::Behind(name, mark, p) => {
+                if self.source(&name) == Source::Windows {
+                    self.small.insert(name.clone(), p);
+                    self.marks.insert(name, mark);
+                    self.colour();
+                    self.repaint(&Kind::ALL);
+                }
+            }
+            Msg::Peeked => {
+                if std::mem::take(&mut self.peeking).1 {
+                    self.peek();
+                }
             }
             Msg::Track(t) => {
                 let art = |t: &Option<media::Track>| t.as_ref().and_then(|t| t.cover.as_ref()).map(Arc::as_ptr);
@@ -581,7 +635,7 @@ impl Host {
             Msg::Weather(w) => {
                 if w.is_some() {
                     self.facts.weather = w;
-                    self.repaint(&[Kind::Weather, Kind::Hours]);
+                    self.repaint(&SKY);
                 }
             }
             Msg::Sound(s) => {
@@ -680,6 +734,7 @@ impl Host {
             Clock::H12 => false,
         };
         f.monday = self.shell.general.week_starts_monday;
+        f.name = self.shell.general.name.clone();
         f.fahrenheit = self.shell.weather.units == Units::Fahrenheit;
         let town = self.shell.weather.town.as_ref().map_or(String::new(), |t| t.name.clone());
         if town != f.town {
@@ -756,7 +811,7 @@ impl Host {
             name: m.name.clone(),
             size: (m.w as u32, m.h as u32),
             sheets: *s,
-            source: Source::parse(self.cfg.screens.get(&m.name).unwrap_or(&self.now)),
+            source: self.source(&m.name),
             fit: self.cfg.fit,
             play: self.cfg.play,
             sound: self.cfg.sound,
@@ -764,6 +819,9 @@ impl Host {
         };
         self.wall.ask(Ask::Show(self.monitors.iter().zip(&self.sheets).map(spec).collect()));
         self.paces.clear();
+        self.facts.screens = far::screens(&self.monitors);
+        self.colour();
+        self.peek();
         self.look();
         if !widgets {
             return;
@@ -771,6 +829,47 @@ impl Host {
         if let Err(e) = self.place() {
             eprintln!("widgets: {e}");
         }
+    }
+    /// What belongs on a screen.
+    fn source(&self, screen: &str) -> Source {
+        Source::parse(self.cfg.screens.get(screen).unwrap_or(&self.now))
+    }
+    /// Take the colours from what lies on the main screen now. Until that is known the ones before it stay.
+    fn colour(&mut self) {
+        let main = self.monitors.iter().find(|m| m.primary).and_then(|m| self.small.get(&m.name)).map(|s| s.rgba());
+        if let Some(p) = main {
+            self.found = Some(color::theme(&p));
+            self.facts.swatches = color::swatches(&p, faces::SWATCHES);
+        }
+    }
+    /// Look at the wallpaper of Windows where that is shown, if it is another one than before. Large pictures take a
+    /// moment to read, so another thread does it.
+    fn peek(&mut self) {
+        let shown: Vec<_> = self.monitors.iter().filter(|m| self.source(&m.name) == Source::Windows).cloned().collect();
+        self.marks.retain(|n, _| shown.iter().any(|m| m.name == *n));
+        if shown.is_empty() || self.cfg.widgets.is_empty() {
+            return;
+        }
+        if self.peeking.0 {
+            self.peeking.1 = true;
+            return;
+        }
+        self.peeking.0 = true;
+        let (l, marks) = (self.link.clone(), self.marks.clone());
+        util::thread("behind", move || {
+            unsafe {
+                let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            }
+            for m in shown {
+                let p = wallpaper::current(m.x + m.w / 2, m.y + m.h / 2);
+                let mark = wallpaper::mark(&p);
+                if marks.get(&m.name) != Some(&mark) {
+                    let h = (320 * m.h / m.w.max(1)).max(1) as u32;
+                    l.send(Msg::Behind(m.name, mark, Arc::new(wallpaper::pixels(&p, 320, h))));
+                }
+            }
+            l.send(Msg::Peeked);
+        });
     }
     /// Nothing lies over the sheets, or no longer does.
     fn stands(&self) -> bool {
@@ -832,6 +931,9 @@ impl Host {
         self.music();
         if self.focus_end.is_some() {
             self.second();
+        }
+        if self.facts.watch.since.is_some() {
+            self.tick();
         }
         // While nobody sees it the change can wait.
         if self.watched() {
@@ -1196,6 +1298,27 @@ impl Host {
                 self.facts.another += 1;
                 self.repaint(&[Kind::Quote]);
             }
+            Tap::Search => {
+                crate::tell_dock(crate::SEARCH);
+            }
+            Tap::Swatch(i) => {
+                if let Some(c) = self.facts.swatches.get(i) {
+                    clipboard::write(self.hub, &Clip::Text(c.hex()));
+                    self.facts.taken = Some(i);
+                    self.timer(TAKEN, Some(1500));
+                    self.repaint(&[Kind::Colours]);
+                }
+            }
+            Tap::Watch => {
+                let w = &mut self.facts.watch;
+                *w = faces::Watch { before: w.total(), since: w.since.is_none().then(Instant::now) };
+                self.tick();
+            }
+            Tap::Zero => {
+                let w = &mut self.facts.watch;
+                *w = faces::Watch { before: Duration::ZERO, since: w.since.map(|_| Instant::now()) };
+                self.tick();
+            }
             Tap::Launch(i) => {
                 let Some(text) = self.cfg.widgets.get(self.items[n].n).map(|w| &w.text) else { return };
                 if let Some(id) = self.facts.apps.get(text).and_then(|l| l.get(i)).map(|a| a.0.clone()) {
@@ -1255,23 +1378,25 @@ impl Host {
         self.timer(SECOND, wait);
         self.repaint(&[Kind::Focus]);
     }
+    /// The stopwatch shows its next second. Where nobody sees it, it only counts.
+    fn tick(&mut self) {
+        let w = self.facts.watch;
+        let on = w.since.is_some() && self.watched() && self.has(&[Kind::Stopwatch]);
+        self.timer(TICK, on.then(|| 1000 - w.total().subsec_millis() + 5));
+        self.repaint(&[Kind::Stopwatch]);
+    }
     /// Colours for a place on the screen: light letters where the wallpaper is dark.
     fn palette(&self, i: &Item) -> Palette {
         let look = &self.shell.look;
         let sys = util::system_look();
-        let main = self.monitors.iter().find(|m| m.id == i.monitor).filter(|m| m.primary);
-        let small = self.small.as_ref().filter(|_| main.is_some());
-        let accent = match look.accent.as_str() {
-            "windows" => sys.accent.map(|c| color::readable(color::rgb(c))),
-            "" => small.and_then(|s| color::accent(&s.rgba())).map(|c| color::readable(color::vivid(c))),
-            c => Color::parse(c),
-        };
-        let accent = accent.or_else(|| Color::parse(Look::OWN)).unwrap_or(Color::WHITE);
+        let monitor = self.monitors.iter().find(|m| m.id == i.monitor);
+        let small = monitor.and_then(|m| self.small.get(&m.name));
+        let accent = crate::accent(look, self.found);
         let dark = match (self.cfg.widgets.get(i.n).is_some_and(|w| w.plate), look.theme) {
             (true, Theme::Dark) => true,
             (true, Theme::Light) => false,
             (true, Theme::Auto) => sys.dark,
-            (false, _) => match (small, main) {
+            (false, _) => match (small, monitor) {
                 (Some(s), Some(m)) => {
                     let r = i.r.offset(-m.x as f32, -m.y as f32).scale(s.w as f32 / m.w as f32);
                     let (x0, x1) = ((r.x.max(0.0) as u32).min(s.w - 1), (r.right().max(1.0) as u32).min(s.w));
@@ -1460,6 +1585,10 @@ impl Host {
         self.facts.battery = power::battery();
         self.read();
         self.repaint(&CLOCKS);
+        // Windows does not always say when its slide show goes on.
+        if self.watched() {
+            self.peek();
+        }
         if !self.stands() {
             self.arrange(true);
         }
@@ -1468,7 +1597,7 @@ impl Host {
     /// What others have written down.
     fn read(&mut self) {
         let file = |name: &str| store::read(&util::data_dir().join(name));
-        if self.has(&[Kind::Agenda]) {
+        if self.has(&[Kind::Agenda, Kind::Day]) {
             // As with the list below: what cannot be read is left alone.
             if let Some(v) = file("events.json").and_then(|t| serde_json::from_str(&t).ok()) {
                 self.facts.events = v;
@@ -1497,7 +1626,7 @@ impl Host {
             let l = self.link.clone();
             util::thread("machine", move || l.send(Msg::Machine(far::machine())));
         }
-        if self.cfg.widgets.iter().any(|w| w.kind == Kind::Todo) {
+        if self.has(&[Kind::Todo, Kind::Day]) {
             // The dock writes it, so a moment of trouble must not move it out of the way.
             let text = store::read(&util::data_dir().join("todos.json")).unwrap_or_default();
             if let Some(v) = crate::todos(&text) {
@@ -1546,7 +1675,7 @@ impl Host {
         }
         let due = self.weather_at.is_none_or(|t| t.elapsed() > Duration::from_secs(1800));
         let Some(t) = self.shell.weather.town.as_ref().filter(|_| due) else { return };
-        if !self.watched() || !self.has(&[Kind::Weather, Kind::Hours]) {
+        if !self.watched() || !self.has(&SKY) {
             return;
         }
         self.weather_at = Some(Instant::now());
@@ -1581,6 +1710,7 @@ impl Host {
         s += &format!("apps {}\n", self.facts.apps.values().map(Vec::len).sum::<usize>());
         s += &format!("rates {}\n", self.facts.rates.values().flatten().map(Vec::len).sum::<usize>());
         s += &format!("another {}\n", self.facts.another);
+        s += &format!("accent {}\nswatches {}\nwatch {}\n", crate::accent(&self.shell.look, self.found).hex(), self.facts.swatches.len(), self.facts.watch.total().as_secs());
         for t in &self.slow {
             s += &format!("slow {t}\n");
         }
