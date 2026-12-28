@@ -23,7 +23,8 @@ def icon(size):
     for i in range(BLADES):
         d.polygon([(n / 2 + x * r, n / 2 + y * r) for x, y in blade(i)], fill=(255, 107, 84, 255) if i == 0 else (245, 245, 248, 255))
     return im.resize((size, size), Image.LANCZOS)
-sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-all = [icon(s) for s in sizes]
-out = os.path.join(os.path.dirname(__file__), "..", "crates", "shell", "res", "skew.ico")
-all[-1].save(out, sizes=[(s, s) for s in sizes], append_images=all[:-1])
+if __name__ == "__main__":
+  sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+  all = [icon(s) for s in sizes]
+  out = os.path.join(os.path.dirname(__file__), "..", "crates", "shell", "res", "skew.ico")
+  all[-1].save(out, sizes=[(s, s) for s in sizes], append_images=all[:-1])

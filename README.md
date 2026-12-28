@@ -101,7 +101,8 @@ a build: every run of the [ci workflow](../../actions/workflows/ci.yml) has a `s
 
 Skew is made by [ThrashVoid](https://github.com/ThrashVoid).
 
-It is a modified version of [Smooth](https://github.com/fursonek/smooth) 0.6.0, changed since 27 December 2026 ([CHANGELOG.md](CHANGELOG.md)). The
+It is a modified version of [Smooth](https://github.com/fursonek/smooth) 0.6.0, changed since 27 December 2026 ([CHANGELOG.md](CHANGELOG.md)). Its
+file explorer is a modified version of [RustyFiles](https://github.com/gelenmedya/rustyfiles) 1.3.5 by Özer Güzel (MIT), see [explorer/VENDORED.md](explorer/VENDORED.md). The
 values the debloat tools change were learned from [Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT). Ideas, but no code, came from
 [lite-wallpaper](https://github.com/HM-dev3/lite-wallpaper), [LosslessCut](https://losslesscut.app) and [Drapeo](https://drapeo.dev). None of them has a part in Skew.
 The notices of everything built into it are in [licenses.txt](crates/shell/res/licenses.txt).

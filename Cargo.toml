@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["explorer"]
 
 [workspace.package]
 version = "0.1.2"
