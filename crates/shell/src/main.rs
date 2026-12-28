@@ -110,6 +110,9 @@ fn main() {
             std::process::exit(2);
         }
     }
+    if matches!(first, "--video" | "--view" | "--wallpaper" | "--desktop") {
+        util::end();
+    }
 }
 
 fn run(trial: bool, measure: Option<measure::Measure>) {

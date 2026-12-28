@@ -5,7 +5,7 @@ use skew_core::shortcut::{Chord, Place};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
-use windows::Win32::System::SystemInformation::{GetTickCount, GetTickCount64};
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -373,19 +373,7 @@ pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
-/// How long keys took to get to the hook and how long it took with them, the longest since the last note, in milliseconds.
-static LATE: AtomicU32 = AtomicU32::new(0);
-static TOOK: AtomicU32 = AtomicU32::new(0);
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let from = unsafe { GetTickCount() };
-    if code == HC_ACTION as i32 {
-        LATE.fetch_max(from.wrapping_sub(unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) }.time).min(1 << 20), Relaxed);
-    }
-    let r = unsafe { answer(code, w, l) };
-    TOOK.fetch_max(unsafe { GetTickCount() }.wrapping_sub(from), Relaxed);
-    r
-}
-unsafe fn answer(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
             CALLS.fetch_add(1, Relaxed);
@@ -471,10 +459,6 @@ unsafe fn look(before: &mut u32) {
         // Buttons of the mouse come before 8. Each has to be asked, as asking makes Windows forget the press.
         let pressed = (8..255).filter(|k| GetAsyncKeyState(*k) & 1 != 0).count();
         let calls = CALLS.load(Relaxed);
-        let (late, took) = (LATE.swap(0, Relaxed), TOOK.swap(0, Relaxed));
-        if late > 100 || took > 100 {
-            eprintln!("a key took {late} ms to the keyboard hook, which took {took} ms");
-        }
         // Programs that run as administrator keep their keys from the hook, so it may be there after all. That does no harm.
         let silent = std::mem::replace(before, calls) == calls;
         if pressed > 0 && silent {
