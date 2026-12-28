@@ -55,7 +55,8 @@ function Shot($name) {
 }
 function Until($what, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return $true }; Start-Sleep -Milliseconds 200 }; $false }
 # A new Windows 11 asks its first questions on a page over everything, and can come back with it at any time.
-function Calm { Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+# It also opens its own Start, which lies over everything else until somebody clicks beside it.
+function Calm { Get-Process StartMenuExperienceHost, SearchHost, WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 # With the real mouse. 1 is the button that goes on, 6 is yes, 7 is no.
 function Press($title, $id, $picture, $seconds = 20) {
   if (-not (Until { [Hand]::Button($title, $id) -ne [IntPtr]::Zero } $seconds)) { return $false }
@@ -92,7 +93,7 @@ Check "      and takes the taskbar's place" (Until { -not [Hand]::Taskbar() } 30
 Start-Sleep 3; Shot "2-installed"
 Check "nothing runs from the folder before" ((Copies $Exe).Count -eq 0)
 Check "Start and the desktop have it, and a way to remove it" ((Test-Path "$menu\Skew.lnk") -and (Test-Path "$desktop\Skew.lnk") -and (Test-Path "$menu\Skew extras\Uninstall Skew.lnk"))
-Check "Installed apps in Windows knows it: $(Said DisplayName) $(Said DisplayVersion), $(Said EstimatedSize) KB" ((Said UninstallString) -eq "`"$home0\Uninstall Skew.exe`"" -and (Said InstallLocation) -eq $home0 -and (Said EstimatedSize) -gt 1000)
+Check "Installed apps in Windows knows it: $(Said DisplayName) $(Said DisplayVersion), $(Said EstimatedSize) KB" ((Said UninstallString) -eq "`"$home0\Uninstall Skew.exe`"" -and (Said InstallLocation) -eq $home0 -and [Math]::Abs((Said EstimatedSize) - (Get-Item $Exe).Length / 1KB) -lt 1000)
 Check "Windows starts the installed one from now on" ((Get-ItemProperty $run).Skew -eq "`"$home0\skew.exe`"")
 Check "the settings are kept" ((Get-Content "$data\profiles\main\config.toml" -Raw) -match "welcomed = true")
 

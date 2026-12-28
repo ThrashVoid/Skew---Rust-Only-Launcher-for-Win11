@@ -79,7 +79,7 @@ Function .onVerifyInstDir
   !insertmacro Not "$WINDIR"
 FunctionEnd
 
-Section "Install"
+Section "Install" Main
   ReadRegStr $Before HKCU "${UNINST_KEY}" "InstallLocation"
   ; The new program ends the one that runs, wherever that was started from, and waits for its file.
   ; If that does not work it says why, and nothing has been changed.
@@ -113,7 +113,7 @@ Section "Install"
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\${REMOVER}" /S'
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
-  SectionGetSize 0 $0
+  SectionGetSize ${Main} $0
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
   ExecWait '"$INSTDIR\skew.exe" --set-up'
 
@@ -129,6 +129,13 @@ Section "Install"
     SetAutoClose true
   ${EndIf}
 SectionEnd
+
+; The program is in it once, but NSIS counts it twice: it is also unpacked to end the one that runs.
+Function .onInit
+  SectionGetSize ${Main} $0
+  IntOp $0 $0 / 2
+  SectionSetSize ${Main} $0
+FunctionEnd
 
 Section "Uninstall"
   ; Skew gives the taskbar, folders and everything else back to Windows, and asks about settings.
