@@ -1,5 +1,6 @@
 //! What is being cut, and what the buttons do to it. No windows, no files.
-use skew_cut::{Piece, Source};
+use skew_cut::{Exact, Piece, Source};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Shorter than this a piece cannot be taken with the mouse any more, nor is it of use.
@@ -14,6 +15,13 @@ const NEAREST: f64 = 1.0;
 pub struct Clip {
     pub source: usize,
     pub piece: Piece,
+}
+/// A piece as a key: what its new pictures are kept under.
+pub type Mark = (usize, u64, u64);
+impl Clip {
+    pub fn mark(&self) -> Mark {
+        (self.source, self.piece.from.to_bits(), self.piece.to.to_bits())
+    }
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 struct State {
@@ -42,11 +50,15 @@ pub struct Model {
     pub to: f64,
     /// All pieces in one file.
     pub joined: bool,
+    /// Pieces begin and end at any picture, for which a few are packed anew. Otherwise nothing ever is.
+    pub exact: bool,
+    /// What was packed anew so far, or `None` for a piece that does not need it or cannot have it.
+    pub fresh: HashMap<Mark, Option<Arc<Exact>>>,
 }
 
 impl Model {
     pub fn new() -> Model {
-        Model { joined: true, ..Default::default() }
+        Model { joined: true, exact: true, ..Default::default() }
     }
     pub fn clips(&self) -> &[Clip] {
         &self.now.clips
@@ -63,7 +75,7 @@ impl Model {
     }
     /// How long all pieces are together, as they will be saved.
     pub fn total(&self) -> f64 {
-        self.runs().iter().enumerate().filter_map(|(i, c)| self.sources[c.source].snap(c.piece, i == 0 || !self.joined)).map(|p| p.length()).sum()
+        self.runs().iter().enumerate().filter_map(|(i, c)| self.whole(c, i == 0 || !self.joined)).map(|p| p.length()).sum()
     }
 
     fn change(&mut self, f: impl FnOnce(&mut State)) {
@@ -293,6 +305,33 @@ impl Model {
         Some((self.now.clips[i].piece.to, (i + 1 < self.now.clips.len()).then_some(i + 1)))
     }
 
+    /// Whether anything here can begin at any picture.
+    pub fn exactly(&self) -> bool {
+        self.sources.iter().any(|s| s.exactly())
+    }
+    /// Pieces that need new pictures which are not there yet.
+    pub fn missing(&self) -> Vec<Clip> {
+        let mut v = self.runs();
+        v.retain(|c| self.exact && !self.fresh.contains_key(&c.mark()) && between(&self.sources[c.source], &c.piece) && self.sources[c.source].exactly());
+        v
+    }
+    /// Forget the new pictures of pieces that are gone.
+    pub fn tidy(&mut self) {
+        let runs: Vec<Mark> = self.runs().iter().map(|c| c.mark()).collect();
+        self.fresh.retain(|m, _| runs.contains(m));
+    }
+    /// What becomes of a run. New pictures that are still being packed are as good as there.
+    fn whole(&self, c: &Clip, opens: bool) -> Option<Piece> {
+        let s = &self.sources[c.source];
+        if self.exact && between(s, &c.piece) && s.exactly() {
+            match self.fresh.get(&c.mark()) {
+                Some(Some(e)) => return Some(e.piece),
+                None => return Some(c.piece),
+                Some(None) => {}
+            }
+        }
+        s.snap(c.piece, opens)
+    }
     /// Where a piece really begins and ends once it is saved.
     pub fn real(&self, i: usize) -> Option<Piece> {
         let c = self.now.clips.get(i)?;
@@ -301,7 +340,10 @@ impl Model {
             // It goes on from the last one, so nothing is needed in front of it.
             return self.sources[c.source].snap(c.piece, opens).map(|p| Piece { from: c.piece.from, ..p });
         }
-        self.sources[c.source].snap(c.piece, opens)
+        // It begins as the run does that it is the first one of.
+        let all = self.runs().into_iter().find(|r| r.source == c.source && r.piece.from == c.piece.from && r.piece.to >= c.piece.to).unwrap_or(*c);
+        let from = self.whole(&all, opens)?.from;
+        self.sources[c.source].snap(c.piece, opens).map(|p| Piece { from, to: if all == *c { self.whole(c, opens).map_or(p.to, |w| w.to) } else { p.to } })
     }
     /// What to save as one: pieces that follow each other in the source as well are one piece, without a seam.
     pub fn runs(&self) -> Vec<Clip> {
@@ -321,6 +363,10 @@ impl Model {
     pub fn joins(&self) -> bool {
         self.now.clips.iter().all(|c| self.sources[self.now.clips[0].source].fits(&self.sources[c.source]))
     }
+}
+/// It begins between two key pictures, or ends before the end.
+fn between(s: &Source, p: &Piece) -> bool {
+    s.keys().iter().all(|k| (k - p.from).abs() > 0.001) || p.to < s.length - 0.001
 }
 fn seamless(a: &Clip, b: &Clip) -> bool {
     a.source == b.source && (a.piece.to - b.piece.from).abs() < 0.001
@@ -350,6 +396,7 @@ mod tests {
     /// Three seconds, with key pictures at 0, 0.75, 1.5 and 2.25.
     fn model() -> Model {
         let mut m = Model::new();
+        m.exact = false;
         m.add(Arc::new(Source::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../cut/tests/small.mp4")).unwrap()));
         m
     }
@@ -395,6 +442,27 @@ mod tests {
         assert_eq!((times(&m), m.runs().len(), m.chosen()), (vec![(1.0, 3.0), (0.0, 1.0)], 2, Some(0)));
         m.place(0, 2);
         assert_eq!((times(&m), m.chosen()), (vec![(0.0, 1.0), (1.0, 3.0)], Some(1)));
+    }
+    #[test]
+    fn a_piece_that_can_be_exact_is_shown_so() {
+        let mut m = model();
+        m.exact = true;
+        assert!(m.exactly() && m.missing().is_empty());
+        m.go(1.0);
+        m.split();
+        // Together they are the whole video still.
+        assert!(m.missing().is_empty());
+        m.choose(0);
+        m.remove();
+        let c = m.missing()[0];
+        assert_eq!((c.piece.from, m.real(0).unwrap().from, m.total()), (1.0, 1.0, 2.0));
+        // Windows could not do it.
+        m.fresh.insert(c.mark(), None);
+        assert_eq!((m.missing(), m.real(0).unwrap().from, m.total()), (vec![], 0.75, 2.25));
+        m.fresh.clear();
+        m.exact = false;
+        assert_eq!((m.missing(), m.real(0).unwrap().from), (vec![], 0.75));
+        m.tidy();
     }
     #[test]
     fn marks_never_cross() {

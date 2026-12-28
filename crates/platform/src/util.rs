@@ -313,6 +313,16 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// End this program at once. The usual way ends all other threads first, wherever they are, and then asks every library
+/// to clean up. One of Windows' libraries for videos may then wait for ever for a thread that is gone.
+pub fn end() -> ! {
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    unsafe {
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::abort()
+}
+
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

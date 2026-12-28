@@ -1,10 +1,11 @@
 //! What must hold whatever the file is: nothing that exists is touched, nothing half done stays, and no file can bring
 //! the program down.
-use skew_cut::{export, free_name, Fault, Piece, Source};
+use skew_cut::{export, free_name, Cut, Fault, Piece, Source};
 use std::fs;
 use std::path::PathBuf;
 
 const SMALL: &[u8] = include_bytes!("small.mp4");
+const MATROSKA: &[u8] = include_bytes!("small.mkv");
 const ALL: Piece = Piece { from: 0.0, to: 99.0 };
 
 struct Folder(PathBuf);
@@ -55,11 +56,11 @@ fn nothing_that_exists_is_replaced() {
     fs::write(d.at("b.mp4"), "precious").unwrap();
     fs::create_dir(d.at("c.mp4")).unwrap();
     for n in ["a.mp4", "b.mp4", "c.mp4"] {
-        assert!(matches!(export(&[&s], &[(0, ALL)], &d.at(n), &mut |_| true), Err(Fault::Write(_))), "{n}");
+        assert!(matches!(export(&[&s], &[(0, ALL).into()], &d.at(n), &mut |_| true), Err(Fault::Write(_))), "{n}");
     }
     // Something of somebody else that looks like a file of ours in the making.
     fs::write(d.at("e.mp4.part"), "precious").unwrap();
-    assert!(export(&[&s], &[(0, ALL)], &d.at("e.mp4"), &mut |_| true).is_err());
+    assert!(export(&[&s], &[(0, ALL).into()], &d.at("e.mp4"), &mut |_| true).is_err());
     assert_eq!(fs::read(d.at("a.mp4")).unwrap(), SMALL);
     assert_eq!((fs::read(d.at("b.mp4")).unwrap(), fs::read(d.at("e.mp4.part")).unwrap()), (b"precious".to_vec(), b"precious".to_vec()));
     assert_eq!(d.names(), ["a.mp4", "b.mp4", "c.mp4", "e.mp4.part"]);
@@ -80,7 +81,7 @@ fn stopping_leaves_nothing_behind() {
     let d = Folder::new("stop");
     let s = Source::open(&d.at("a.mp4")).unwrap();
     let mut n = 0;
-    let r = export(&[&s], &[(0, ALL)], &d.at("out.mp4"), &mut |_| {
+    let r = export(&[&s], &[(0, ALL).into()], &d.at("out.mp4"), &mut |_| {
         n += 1;
         n < 3
     });
@@ -88,7 +89,7 @@ fn stopping_leaves_nothing_behind() {
     assert_eq!(d.names(), ["a.mp4"]);
     assert_eq!(export(&[&s], &[], &d.at("out.mp4"), &mut |_| true), Err(Fault::Nothing));
     fs::write(d.at("a.mp4"), &SMALL[..SMALL.len() - 1]).unwrap();
-    assert_eq!(export(&[&s], &[(0, ALL)], &d.at("out.mp4"), &mut |_| true), Err(Fault::Changed));
+    assert_eq!(export(&[&s], &[(0, ALL).into()], &d.at("out.mp4"), &mut |_| true), Err(Fault::Changed));
     assert_eq!(d.names(), ["a.mp4"]);
 }
 
@@ -96,13 +97,13 @@ fn stopping_leaves_nothing_behind() {
 fn a_cut_can_be_cut_again() {
     let d = Folder::new("again");
     let s = Source::open(&d.at("a.mp4")).unwrap();
-    let r = export(&[&s], &[(0, Piece { from: 1.6, to: 99.0 }), (0, Piece { from: 0.0, to: 0.7 })], &d.at("b.mp4"), &mut |_| true).unwrap();
+    let r = export(&[&s], &[(0, Piece { from: 1.6, to: 99.0 }).into(), (0, Piece { from: 0.0, to: 0.7 }).into()], &d.at("b.mp4"), &mut |_| true).unwrap();
     assert_eq!(r.length, 2.25);
     assert_eq!(r.bytes, fs::metadata(&r.path).unwrap().len());
     let b = Source::open(&r.path).unwrap();
     assert_eq!((b.length, b.keys()), (2.25, &[0.0, 0.75, 1.5][..]));
     assert!(s.fits(&b));
-    let r = export(&[&b, &s], &[(0, ALL), (1, ALL)], &d.at("c.mp4"), &mut |_| true).unwrap();
+    let r = export(&[&b, &s], &[(0, ALL).into(), (1, ALL).into()], &d.at("c.mp4"), &mut |_| true).unwrap();
     assert_eq!(Source::open(&r.path).unwrap().length, 5.25);
 }
 
@@ -112,7 +113,7 @@ fn other_files_are_refused_politely() {
     for (name, bytes, want) in [
         ("text", &b"Dear diary, today I cut a video."[..], Fault::Unknown),
         ("empty", b"", Fault::Unknown),
-        ("matroska", b"\x1a\x45\xdf\xa3\x01\x00\x00\x00\x00\x00\x00\x23", Fault::Unknown),
+        ("matroska", b"\x1a\x45\xdf\xa3\x01\x00\x00\x00\x00\x00\x00\x23", Fault::Broken),
         ("half", &SMALL[..SMALL.len() / 2], Fault::Broken),
     ] {
         fs::write(d.at(name), bytes).unwrap();
@@ -121,12 +122,10 @@ fn other_files_are_refused_politely() {
     assert!(matches!(Source::open(&d.at("missing")), Err(Fault::Read(_))));
 }
 
-#[test]
-fn no_file_brings_it_down() {
-    let d = Folder::new("garbage");
-    let moov = SMALL.windows(4).position(|w| w == b"moov").unwrap();
-    let mdat = SMALL.windows(4).position(|w| w == b"mdat").unwrap();
-    let table = if moov > mdat { moov..SMALL.len() } else { moov..mdat };
+/// Changes a few bytes of a file again and again, and does with it all that can be done.
+fn shake(name: &str, small: &[u8], table: std::ops::Range<usize>, rounds: usize) -> usize {
+    let d = Folder::new(name);
+    let (bad, out) = (d.at(name), d.at("out"));
     let mut seed = 7u64;
     let mut dice = |n: usize| {
         seed ^= seed << 13;
@@ -135,23 +134,65 @@ fn no_file_brings_it_down() {
         (seed % n as u64) as usize
     };
     let mut fine = 0;
-    for _ in 0..3000 {
-        let mut b = SMALL.to_vec();
+    for _ in 0..rounds {
+        let mut b = small.to_vec();
         for _ in 0..1 + dice(3) {
             let at = table.start + dice(table.len());
             b[at] = [0, 1, 0x7f, 0x80, 0xff, dice(256) as u8][dice(6)];
         }
-        fs::write(d.at("bad.mp4"), &b).unwrap();
-        if let Ok(s) = Source::open(&d.at("bad.mp4")) {
+        fs::write(&bad, &b).unwrap();
+        if let Ok(s) = Source::open(&bad) {
             fine += 1;
             for p in [ALL, Piece { from: 1.0, to: 2.0 }] {
                 let _ = s.snap(p, false);
-                let _ = export(&[&s], &[(0, p), (0, p)], &d.at("out.mp4"), &mut |_| true);
-                let _ = fs::remove_file(d.at("out.mp4"));
+                let _ = export(&[&s], &[(0, p).into(), (0, p).into()], &out, &mut |_| true);
+                let _ = fs::remove_file(&out);
+            }
+            // The pictures of the source itself, as if they had been packed anew.
+            let piece = Piece { from: 1.0, to: 2.0 };
+            if let Ok(Some(e)) = s.exact(piece, &|j| j.packets.get(..j.to.checked_sub(j.from)?).map(|p| p.to_vec())) {
+                let _ = export(&[&s], &[Cut { source: 0, piece, exact: Some(e.into()) }], &out, &mut |_| true);
+                let _ = fs::remove_file(&out);
             }
         }
-        assert_eq!(d.names(), ["a.mp4", "bad.mp4"]);
+        assert_eq!(d.names().len(), 2);
     }
+    fine
+}
+
+#[test]
+fn no_file_brings_it_down() {
+    let moov = SMALL.windows(4).position(|w| w == b"moov").unwrap();
+    let mdat = SMALL.windows(4).position(|w| w == b"mdat").unwrap();
+    let table = if moov > mdat { moov..SMALL.len() } else { moov..mdat };
+    let fine = shake("bad.mp4", SMALL, table, 3000);
     // Most changes are to sizes and times, which nobody can tell from right ones.
     assert!(fine > 300, "{fine}");
+}
+#[test]
+fn no_matroska_file_brings_it_down() {
+    let fine = shake("bad.mkv", MATROSKA, 0..MATROSKA.len(), 2000) + shake("head.mkv", MATROSKA, 0..900, 2000);
+    assert!(fine > 1000, "{fine}");
+    // Cut off anywhere, it is as long as what is there.
+    let d = Folder::new("short");
+    for n in (0..MATROSKA.len()).step_by(97) {
+        fs::write(d.at("b.mkv"), &MATROSKA[..n]).unwrap();
+        if let Ok(s) = Source::open(&d.at("b.mkv")) {
+            let _ = export(&[&s], &[(0, ALL).into()], &d.at("out.mkv"), &mut |_| true);
+            let _ = fs::remove_file(d.at("out.mkv"));
+        }
+    }
+}
+
+#[test]
+fn matroska_stays_matroska() {
+    let d = Folder::new("matroska");
+    fs::write(d.at("b.mkv"), MATROSKA).unwrap();
+    let s = Source::open(&d.at("b.mkv")).unwrap();
+    assert_eq!((s.keys(), s.video().unwrap().size), (&[0.0, 0.75, 1.5, 2.25][..], (96, 54)));
+    let r = export(&[&s], &[(0, Piece { from: 1.6, to: 99.0 }).into(), (0, Piece { from: 0.0, to: 0.7 }).into()], &d.at("c.mkv"), &mut |_| true).unwrap();
+    assert!((r.length - 2.25).abs() < 0.01 && r.bytes == fs::metadata(&r.path).unwrap().len(), "{r:?}");
+    let c = Source::open(&r.path).unwrap();
+    assert_eq!(c.keys(), [0.0, 0.75, 1.5]);
+    assert!(s.fits(&c) && !s.fits(&Source::open(&d.at("a.mp4")).unwrap()));
 }

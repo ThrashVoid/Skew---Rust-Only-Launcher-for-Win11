@@ -21,6 +21,7 @@ pub mod media;
 pub mod procs;
 pub mod profile;
 pub mod quickadd;
+pub mod quotes;
 pub mod release;
 pub mod removal;
 pub mod search;

@@ -17,7 +17,6 @@ $limits = [ordered]@{
   "memory.start" = 30    # MB that belong to Skew alone
   "memory"       = 45    # MB after every panel was opened many times
 }
-if ($env:GITHUB_EVENT_NAME -eq "pull_request") { $env:SKEW_IDLE_STORE = "1" }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
@@ -114,6 +113,15 @@ function Changed($a, $b) {
 function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
 function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps|video|view|debloat|desktop|wallpaper)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
+# Whether it ends within five seconds of being closed. If not, say what its threads do, and end it.
+function Closed($what, $p) {
+  Check $what ($p.WaitForExit(5000))
+  if ($p.HasExited) { return }
+  $p.Refresh()
+  Say "      it answers: $($p.Responding), windows: $([Desk]::Windows($p.Id)), threads: $(($p.Threads | ForEach-Object { "$($_.ThreadState)/$(if ($_.ThreadState -eq 'Wait') { $_.WaitReason })" } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', ')"
+  $p.Kill()
+  Say "      killed: $($p.WaitForExit(5000))"
+}
 # Run it with these options and wait for it to end, but never for ever.
 function Run($options, $file = $Exe) {
   $p = Start-Process $file $options -PassThru
@@ -167,6 +175,8 @@ foreach ($round in 1..5) {
   }
 }
 Say "in front: $([Desk]::Front())"
+# A new Explorer may open the Start of Windows by itself, and Skew steps aside for that.
+[Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Say "taskbar before: $(Taskbar)"
 Shot "0-before"
 if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing can be tested."; exit 3 }
@@ -226,7 +236,7 @@ if ($Part -in "", "shortcuts") {
 Say "Shortcuts that can be changed"
 $settings = "$env:SKEW_HOME\profiles\main\config.toml"
 Add-Content $settings "[shortcuts]`ntodo = `"win+t`"`nsettings = `"win+comma`""
-Start-Process $Exe
+Start-Process $Exe -RedirectStandardError "$Out\said.txt"
 Check "it comes up" ($null -ne (Until "hidden" 30))
 Start-Sleep 4
 [Desk]::Press($win, 0x54); Start-Sleep 1
@@ -254,6 +264,7 @@ Check "Settings close" ($null -eq (Named "Appearance" 1))
 Check "Win+J opens the search" ($null -ne (Named "Search apps, files and the web"))
 Shot "s-search"
 [Desk]::Press($esc); Start-Sleep 1
+Get-Content "$Out\said.txt" -ErrorAction SilentlyContinue | ForEach-Object { Say "      Skew said: $_" }
 Clean
 }
 
@@ -313,8 +324,7 @@ foreach ($w in "tasks", "files", "debloat") {
   Start-Sleep 3
   Shot "a-$w"
   $null = $p.CloseMainWindow()
-  Check "$w closes" ($p.WaitForExit(5000))
-  if (-not $p.HasExited) { $p.Kill() }
+  Closed "$w closes" $p
 }
 Clean
 Set-Content $settings $before
@@ -386,8 +396,7 @@ Say "      after $($t.ElapsedMilliseconds) ms"
 Start-Sleep 3
 Shot "9-video"
 $null = $p.CloseMainWindow()
-Check "it closes" ($p.WaitForExit(5000))
-if (-not $p.HasExited) { $p.Kill() }
+Closed "it closes" $p
 
 Say "Its own viewer"
 foreach ($file in "..\crates\view\tests\held.jpg", "..\crates\video\tests\valley.mp4") {
@@ -399,8 +408,7 @@ foreach ($file in "..\crates\view\tests\held.jpg", "..\crates\video\tests\valley
   Start-Sleep 3
   Shot "9-view-$((Split-Path $file -Leaf) -replace '\..*')"
   $null = $p.CloseMainWindow()
-  Check "it closes" ($p.WaitForExit(5000))
-  if (-not $p.HasExited) { $p.Kill() }
+  Closed "it closes" $p
 }
 
 Say "Its own debloat tools"
@@ -412,8 +420,7 @@ Say "      after $($t.ElapsedMilliseconds) ms"
 Start-Sleep 3
 Shot "9-debloat"
 $null = $p.CloseMainWindow()
-Check "they close" ($p.WaitForExit(5000))
-if (-not $p.HasExited) { $p.Kill() }
+Closed "they close" $p
 
 Say "Its own wallpaper"
 $p = Start-Process $Exe "--wallpaper" -PassThru
@@ -424,8 +431,7 @@ Say "      after $($t.ElapsedMilliseconds) ms"
 Start-Sleep 3
 Shot "9-wallpaper"
 $null = $p.CloseMainWindow()
-Check "it closes" ($p.WaitForExit(5000))
-if (-not $p.HasExited) { $p.Kill() }
+Closed "it closes" $p
 
 Say "Its own file manager"
 $t = [Diagnostics.Stopwatch]::StartNew()
@@ -436,8 +442,7 @@ Say "      after $($t.ElapsedMilliseconds) ms"
 Start-Sleep 2
 Shot "9-files"
 $null = $p.CloseMainWindow()
-Check "it closes" ($p.WaitForExit(5000))
-if (-not $p.HasExited) { $p.Kill() }
+Closed "it closes" $p
 Check "Skew is still there" ($null -ne (Main))
 
 Say "Its own task manager"
@@ -486,8 +491,7 @@ if (Test-Path $gallery) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh()
   Say ("      private memory {0} MB, at rest {1:n2} % of one core" -f [int]($p.PrivateMemorySize64 / 1MB), (($p.TotalProcessorTime.TotalMilliseconds - $a) / 100))
   $null = $p.CloseMainWindow()
-  Check "it closes" ($p.WaitForExit(5000))
-  if (-not $p.HasExited) { $p.Kill() }
+  Closed "it closes" $p
 }
 
 Say "A normal end"
@@ -499,7 +503,8 @@ $ms = Until "seen" 15
 Check "the taskbar is back after --quit" ($null -ne $ms)
 Say "      after $ms ms"
 Start-Sleep 3
-Check "no process is left" ((Copies).Count -eq 0)
+$left = Copies
+Check "no process is left $($left.CommandLine -join ", ")" ($left.Count -eq 0)
 Clean
 
 }
@@ -684,7 +689,8 @@ Start-Sleep 8
 $left = @(& $traces)
 Check "removed without a trace $left" ($left.Count -eq 0)
 Check "the taskbar is there" ((Taskbar) -eq "seen")
-Check "no process is left" ((Copies).Count -eq 0)
+$left = Copies
+Check "no process is left $($left.CommandLine -join ", ")" ($left.Count -eq 0)
 Shot "5-after"
 }
 

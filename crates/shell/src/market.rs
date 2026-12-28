@@ -1,6 +1,6 @@
 //! The store: fetching an installer, making sure that it is the one that was checked, and starting it. What is offered and
 //! what fits is decided in `core/market.rs`. Nothing here runs unless the store is open or something is being fetched.
-use crate::app::App;
+use crate::app::{App, Tick};
 use crate::jobs::{Link, Msg};
 use crate::state::*;
 use crate::views::topic;
@@ -175,18 +175,21 @@ impl App {
             m.steps.clear();
         }
         let ask = m.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(3600));
-        // For one test run: without its jobs, does the store still open slowly the first time?
-        let idle = std::env::var_os("SKEW_IDLE_STORE").is_some();
-        if ask && !idle {
-            m.asked = Some(Instant::now());
-            newer(&self.link);
-        }
-        if !idle {
-            installed(&self.link);
+        installed(&self.link);
+        if ask {
+            // Not while the panel comes up: the first request makes Windows load a lot, and everybody else waits.
+            self.later(Tick::Newer, 400);
         }
         self.st.drafts.insert(Field::Market, TextBox::default());
         self.set_field(self.st.market.open.is_none().then_some(Field::Market));
         self.dirty |= topic::MARKET;
+    }
+    /// Ask which versions there are, if somebody still looks at the store.
+    pub fn ask_newer(&mut self) {
+        if self.panel() == Some(&What::Market) {
+            self.st.market.asked = Some(Instant::now());
+            newer(&self.link);
+        }
     }
     pub fn shelf(&mut self, g: Option<Group>) {
         self.st.market.group = g;
