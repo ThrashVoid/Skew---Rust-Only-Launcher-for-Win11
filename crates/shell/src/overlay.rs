@@ -1040,7 +1040,7 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         let t = Instant::now();
         let mut told = String::new();
-        let mut done = |what: &str| told += &format!(" {what} {:.1}", t.elapsed().as_secs_f32() * 1000.0);
+        let mut done = |what: &str| told += &format!(" {what} {:.0}", t.elapsed().as_secs_f32() * 1000.0);
         self.thumbs.clear();
         done("thumbs");
         self.strip = None;

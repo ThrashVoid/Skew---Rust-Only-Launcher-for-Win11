@@ -185,8 +185,8 @@ impl App {
     pub fn took(&mut self, since: Instant, what: Option<String>) {
         let (Some(m), Some(what)) = (&mut self.measure, what) else { return };
         let ms = since.elapsed().as_secs_f64() * 1e3;
-        if m.notes.len() < 60 && (m.rest.is_some() || ms > SLOW && m.moving.load(Relaxed)) {
-            let what: String = what.chars().take(60).collect();
+        if m.notes.len() < 60 && (m.rest.is_some() && !what.starts_with(' ') || ms > SLOW && m.moving.load(Relaxed)) {
+            let what: String = what.chars().take(90).collect();
             m.notes.push(format!("# {} {ms:.1} {what}, {:?}", if m.rest.is_some() { "at rest" } else { "slow" }, m.step));
         }
     }

@@ -505,7 +505,9 @@ impl App {
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
+            let t = Instant::now();
             self.aside();
+            self.took(t, Some("  of it, which side it is on".into()));
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
         }
@@ -520,10 +522,11 @@ impl App {
     }
 
     fn refresh(&mut self, dirty: u32) {
-        let mut failed = false;
+        let (mut failed, t) = (false, Instant::now());
         for s in &mut self.screens {
             failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
         }
+        self.took(t, Some("  of it, the pictures".into()));
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
             for s in &mut self.screens {
@@ -554,9 +557,13 @@ impl App {
                 self.to.loader.load(k, window);
             }
         }
+        let t = Instant::now();
         self.check_focus();
         self.demand();
+        self.took(t, Some("  of it, what is needed now".into()));
+        let t = Instant::now();
         crate::uia::publish(self);
+        self.took(t, Some("  of it, for screen readers".into()));
     }
 
     /// Start and stop whatever costs something, depending on what is on show.
@@ -1386,7 +1393,7 @@ impl App {
     fn build(&mut self) -> Result<()> {
         let t = Instant::now();
         self.screens.clear();
-        self.took(t, Some(format!("taking the old windows away:{}", crate::overlay::GONE.take())));
+        self.took(t, Some(format!("old windows away:{}", crate::overlay::GONE.take())));
         for m in self.monitors() {
             let t = Instant::now();
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
