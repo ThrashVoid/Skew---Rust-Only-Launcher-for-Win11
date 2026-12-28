@@ -68,10 +68,21 @@ pub fn watch(pid: u32) {
     std::thread::sleep(second * 2);
     taskbar::settle();
     if again {
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = Command::new(exe).spawn();
+        let started = std::env::current_exe().and_then(|exe| Command::new(exe).spawn()).is_ok();
+        for _ in 0..100 {
+            if !started || running() {
+                break;
+            }
+            std::thread::sleep(second / 10);
         }
-        return;
+        // It has a guard of its own by now, or there is none and this is the last one.
+        if running() {
+            return;
+        }
+        explorer::back();
+        taskbar::restore();
+        std::thread::sleep(second * 2);
+        return taskbar::settle();
     }
     // Explorer itself may be down, or just starting. Wait until there is a taskbar to give back,
     // unless another copy has taken over.

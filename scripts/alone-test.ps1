@@ -1,7 +1,7 @@
 # Runs Skew without Explorer on a real desktop: what that saves, that everything goes on working, and above all that Explorer comes
 # back however Skew ends. It closes the desktop of whoever runs it, so it is meant for a build machine.
 #   pwsh scripts/alone-test.ps1 -Exe target\release\skew.exe -Out alone -Part memory
-# The parts are memory, use, kill, crash and leave.
+# The parts are memory, use, kill, crash, orphan and leave.
 param([Parameter(Mandatory)][string]$Exe, [string]$Out = "alone", [string]$Part = "memory")
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
@@ -211,6 +211,14 @@ if ($Part -eq "crash") {
   [Pc]::Crash((Main).ProcessId); Plain "a second crash right after"
   Alone; End-Of (Of "watch"); End-Of (Of "ground"); End-Of (Copies); Start-Sleep 1
   Ask "--restore"; Plain "--restore, with nothing of Skew left"
+}
+if ($Part -eq "orphan") {
+  # After a crash the next copy cannot be started, and what paints the desktop is gone too: the guard is the last one.
+  $dir = Join-Path ([IO.Path]::GetTempPath()) "skew-orphan"; New-Item -ItemType Directory -Force $dir | Out-Null
+  Copy-Item $Exe "$dir\skew.exe"; $Exe = "$dir\skew.exe"
+  Alone; Start-Sleep 62
+  Rename-Item $Exe "skew.gone.exe"; End-Of (Of "ground"); $m = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "skew*" -and $_.CommandLine -notmatch " --" })[0]
+  [Pc]::Crash($m.ProcessId); Plain "a crash, and Skew cannot be started again"
 }
 if ($Part -eq "leave") {
   Alone

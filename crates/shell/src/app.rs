@@ -279,9 +279,11 @@ impl App {
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
+        crate::measure::step("window");
         let (link, rx) = Link::new(host);
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
+        crate::measure::step("graphics");
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.profile = profile::home(&util::data_dir());
@@ -298,6 +300,7 @@ impl App {
             // Windows forgets it when the person signs out.
             util::thread("folders", skew_files::takeover::refresh);
         }
+        crate::measure::step("state");
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -373,6 +376,7 @@ impl App {
             pins_were: vec![],
             quit: false,
         };
+        crate::measure::step("services");
         a.tidy();
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
@@ -381,6 +385,7 @@ impl App {
         a.look();
         a.windows();
         a.build()?;
+        crate::measure::step("screens");
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.st.touchpad = os::pad::present();
@@ -388,6 +393,7 @@ impl App {
         a.look_for_voidpad();
         a.take_over();
         a.explorer_or_not();
+        crate::measure::step("taskbar");
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -407,6 +413,7 @@ impl App {
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
+        crate::measure::step("all");
         Ok(a)
     }
 
@@ -2617,6 +2624,7 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run, measure: Option<crate::measure::Measure>) -> Result<()> {
+    crate::measure::step("program");
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     util::stay_quick();
     // Animations need it for as long as the thread runs.

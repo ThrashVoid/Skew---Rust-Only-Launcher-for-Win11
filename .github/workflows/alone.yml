@@ -39,7 +39,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        part: [memory, use, kill, crash, leave]
+        part: [memory, use, kill, crash, orphan, leave]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
