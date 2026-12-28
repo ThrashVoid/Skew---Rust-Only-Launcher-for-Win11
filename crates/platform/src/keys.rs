@@ -375,7 +375,19 @@ pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
+/// How long keys took to get to the hook and how long it took with them, the longest since the last note, in milliseconds.
+static LATE: AtomicU32 = AtomicU32::new(0);
+static TOOK: AtomicU32 = AtomicU32::new(0);
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let from = unsafe { GetTickCount() };
+    if code == HC_ACTION as i32 {
+        LATE.fetch_max(from.wrapping_sub(unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) }.time).min(1 << 20), Relaxed);
+    }
+    let r = unsafe { answer(code, w, l) };
+    TOOK.fetch_max(unsafe { GetTickCount() }.wrapping_sub(from), Relaxed);
+    r
+}
+unsafe fn answer(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
             CALLED.store(GetTickCount(), Relaxed);
@@ -482,9 +494,15 @@ pub fn start(post: Post<Key>) {
         let _ = tx.send(());
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            if m.message == WM_INPUT {
+                let (late, took) = (LATE.swap(0, Relaxed), TOOK.swap(0, Relaxed));
+                if late > 60 || took > 60 {
+                    eprintln!("at {} a key took {late} ms to the hook, which took {took} ms", m.time);
+                }
+            }
             // Not more than once a second: a program that runs as administrator keeps its keys from the hook, always.
             if m.message == WM_INPUT && m.time.wrapping_sub(CALLED.load(Relaxed)) as i32 > 1000 {
-                eprintln!("the keyboard hook was gone after {} ms without a key", m.time.wrapping_sub(CALLED.load(Relaxed)));
+                eprintln!("at {} the keyboard hook was gone after {} ms without a key", m.time, m.time.wrapping_sub(CALLED.load(Relaxed)));
                 // What it knew of held keys is out of date.
                 STATE.with_borrow_mut(|s| s.0 = Machine::default());
                 hang();
