@@ -2018,14 +2018,7 @@ impl App {
         let all = [What::Start, What::Home, What::Quick(Quick::Main), What::Market, What::Settings(Page::General)];
         let Some(what) = all.get(self.warm) else {
             // Whoever asks the network first should not have to wait for this, and neither should the windows.
-            // For one test run: is it this that makes Windows take the keyboard hook away?
-            if std::env::var_os("SKEW_NOT_READY").is_none() {
-                util::thread("network", || {
-                    let t = Instant::now();
-                    os::web::ready();
-                    eprintln!("the network parts took {:?}", t.elapsed());
-                });
-            }
+            util::thread("network", os::web::ready);
             // What was painted is gone by now, and so is the need for the memory it took.
             return self.later(Tick::Trim, 150);
         };
