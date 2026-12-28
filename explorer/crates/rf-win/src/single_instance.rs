@@ -260,6 +260,17 @@ pub(crate) fn server_is_this_user(h: HANDLE) -> bool {
 
 /// Another process of this very program file, in this session, that runs elevated (or whose token this process may not read).
 fn same_program_runs_elevated() -> bool {
+    other_copy(|pid| elevation_of(Some(pid)).unwrap_or(true))
+}
+
+/// Whether another process of this very program file is still there, in this session. Its mutex is gone a moment before the process
+/// itself, and only then can its file be replaced.
+pub fn same_program_runs() -> bool {
+    other_copy(|_| true)
+}
+
+/// Another process of this very program file, in this session, that `is` what is asked for.
+fn other_copy(is: impl Fn(u32) -> bool) -> bool {
     use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows::Win32::System::Threading::{GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
@@ -292,7 +303,7 @@ fn same_program_runs_elevated() -> bool {
                 let mut s = u32::MAX;
                 let same_session = ProcessIdToSessionId(pid, &mut s).is_ok() && s == session;
                 let same_file = image_of(pid).is_some_and(|p| p.to_string_lossy().eq_ignore_ascii_case(&me.to_string_lossy()));
-                found = same_session && same_file && elevation_of(Some(pid)).unwrap_or(true);
+                found = same_session && same_file && is(pid);
             }
             more = Process32NextW(snap, &mut e).is_ok();
         }

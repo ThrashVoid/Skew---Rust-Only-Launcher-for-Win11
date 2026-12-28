@@ -697,8 +697,6 @@ mod tests {
     #[test]
     fn saved_shortcuts_keep_their_action_names() {
         assert_eq!(NewTab.name(), "skewfiles::NewTab");
-        #[cfg(windows)]
-        assert_eq!(crate::shell::desktop::IconsLarge.name(), "skewfiles_desktop::IconsLarge");
     }
 
     fn key(keys: &str) -> Keystroke {

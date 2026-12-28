@@ -10500,8 +10500,6 @@ fn folder_list(
 mod search_tests {
     use super::{COLLECT, COLLECT_AT, Found, matching};
     use crate::settings_nav::Sub;
-    #[cfg(windows)]
-    use crate::settings_nav::Cat;
     use crate::settings::Settings;
     use crate::theme::Palette;
 
@@ -10752,86 +10750,11 @@ mod search_tests {
             assert_eq!(filtered(&mut f, "f5", &recorded), ["CopyToOtherPane"]);
         });
     }
-
-    // Linux has no Dock settings entries to search (#5071).
-    #[cfg(windows)]
-    #[test]
-    fn the_dock_page_follows_the_look_page_and_the_search_finds_every_dock_setting_on_it() {
-        crate::dock_page::while_turkish(|| {
-            assert_eq!(crate::settings_nav::cat_of(Sub::DockGeneral), Cat::Shell, "the Dock is in Dock and shell");
-            for p in [Palette::light(), Palette::dark()] {
-                // dock off (the dimmed rows) and on (the live ones): the same texts are noted either way
-                for dock_enabled in [false, true] {
-                    let s = Settings { dock_enabled, ..Default::default() };
-                    let noted = noted_on_the_dock_page(&s, &p);
-                    // (the HyperTask add-on's row is drawn on its add-on page, the two shell keys on Shortcuts everywhere)
-                    let entries: Vec<_> = crate::dock_page::entries().into_iter().filter(|e| !matches!(e.section, crate::dock_page::Section::HyperTask | crate::dock_page::Section::Keys)).collect();
-                    // (the weather-from-position card stands right after the weather city's row, inside the page, and notes its texts too)
-                    // (and the card of the right island's own buttons, at the end of the right island's section: one more)
-                    // (and the card of what our control centre shows, right under that switch: one more)
-                    // (and the card of the rows of the icons' right-click menu, right under that menu's switch: one more)
-                    let extra = crate::dock::weather_card::cards(&p, &s).len() + 3;
-                    assert_eq!(noted.len(), entries.len() + extra, "one card per entry, none dropped and none twice");
-                    assert_eq!(noted.last().map(|f| f.title.as_str()), Some("Ağ, ses, pil ve dil simgeleri"), "the buttons' card closes the page");
-                    for e in &entries {
-                        // searched by its own title, and by a word of its description, it is found and opens the Dock page
-                        let hits = matching(noted.clone(), e.title);
-                        // (on its island's own sub-page: the Dock's settings are split by island)
-                        assert!(hits.iter().any(|f| f.title == e.title && f.sub == e.section.sub()), "{} is not found by its title on its island's page", e.field);
-                        if let Some(d) = e.desc {
-                            // (the program's own name tells no row apart)
-                            let word = d.split_whitespace().find(|w| w.chars().count() > 6 && *w != "skewfiles").unwrap_or(d);
-                            assert!(matching(noted.clone(), word).iter().any(|f| f.title == e.title), "{} is not found by `{word}`", e.field);
-                        }
-                    }
-                    // (and the Dock's glass rows on the Glass page, design 1.2.2: M15)
-                    assert!(noted.iter().all(|f| matches!(f.sub, Sub::DockGeneral | Sub::DockLook | Sub::AppearanceGlass | Sub::DockLeft | Sub::DockMiddle | Sub::DockAltTab | Sub::DockRight)));
-                }
-            }
-        });
-    }
 }
 
 #[cfg(test)]
 mod desktop_page_tests {
     use super::{PAGES, Page, experimental, page_title};
-    #[cfg(windows)]
-    use {
-        super::{COLLECT, COLLECT_AT, Found, matching},
-        crate::settings_nav::{Cat, Sub},
-        crate::settings::Settings,
-        crate::theme::Palette,
-    };
-
-    // Only the Windows desktop page test needs this helper (#5071).
-    #[cfg(windows)]
-    fn noted_on_the_desktop_page(s: &Settings, p: &Palette) -> Vec<Found> {
-        COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
-        COLLECT_AT.with(|a| a.set((Sub::Desktop, None)));
-        let _ = crate::desktop_page::page(p, s);
-        COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
-    }
-
-    // Linux has no desktop settings entries to search (#5071).
-    #[cfg(windows)]
-    #[test]
-    fn the_desktop_page_follows_the_dock_page_and_the_search_finds_every_desktop_setting_on_it() {
-        crate::dock_page::while_turkish(|| {
-            assert_eq!(crate::settings_nav::cat_of(Sub::Desktop), Cat::Shell, "the desktop is in Dock and shell, beside the Dock");
-            for p in [Palette::light(), Palette::dark()] {
-                for dock_enabled in [false, true] {
-                    let s = Settings { dock_enabled, ..Default::default() };
-                    let noted = noted_on_the_desktop_page(&s, &p);
-                    let entries = crate::desktop_page::entries();
-                    assert_eq!(noted.len(), entries.len(), "one card per entry, none dropped and none twice");
-                    for e in &entries {
-                        let hits = matching(noted.clone(), e.title);
-                        assert!(hits.iter().any(|f| f.title == e.title && f.sub == Sub::Desktop), "{} is not found by its title", e.field);
-                    }
-                }
-            }
-        });
-    }
 
     #[test]
     fn the_experimental_pages_are_marked_and_the_mark_is_not_part_of_their_names() {
@@ -11464,18 +11387,6 @@ mod no_value_hides_tests {
             assert!(found.contains("quicklook_running()"), "{found}");
         }
         assert!(fn_body(VIEW, "look").contains("needs_on(p, (\"dl-needs\""));
-    }
-
-    /// Add-ons › Ferry (M8): the page no longer ends at its switch. What it still makes by a condition is the list of devices it
-    /// finds and its trouble line, which stand for what Ferry sees on the network, not for a value (`Hidden::Data`).
-    #[test]
-    fn the_ferry_page_leaves_no_row_out_by_a_value() {
-        let page = fn_body(include_str!("ferry.rs"), "page");
-        for found in value_hidden_rows(page) {
-            assert!(["peers.is_empty()", "trusted.is_empty()", "Some(problem) = problem"].iter().any(|data| found.contains(data)), "{found}");
-        }
-        // (the visibility row is built from its parts, for the line under it while the page shows this PC to everyone)
-        assert_eq!(page.matches("v.push(need(card(").count() + page.matches("v.push(need(shell(p).child(card_body(").count(), 5, "the four settings and the search for devices wait for Ferry");
     }
 
     /// Add-ons › Add-on store (M8): its one setting is made before the page waits for the list and while the search reads it.

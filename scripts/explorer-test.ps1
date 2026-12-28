@@ -130,6 +130,7 @@ Say "      what it wrote: $((Get-ChildItem $env:SKEWFILES_CONFIG_DIR -Recurse -F
 
 Start-Process $Exe "`"$dir\work`""; $null = Wait 15 { (OurTitles).Count -gt 0 }
 $q = Start-Process $Exe "--quit" -PassThru -Wait
+Say "      --quit answered $($q.ExitCode), processes left: $((Ours).Count)"
 Check "--quit ends it, and says so" ($q.ExitCode -eq 0 -and (Ours).Count -eq 0)
 $v = & $Exe --version | Out-String
 Check "--version answers: $($v.Trim())" ($v -match "^Skew Files \d+\.\d+\.\d+\s*$")

@@ -128,15 +128,15 @@ pub fn command(arg: Option<&str>) -> Option<i32> {
 }
 #[cfg(windows)]
 fn quit() -> i32 {
-    use rf_win::single_instance::{instance_name, runs, send_to};
+    use rf_win::single_instance::{instance_name, runs, same_program_runs, send_to};
     let (main, preview) = (instance_name(), crate::look::ipc::app_name());
-    if runs(&main) {
-        send_to(&main, LEAVE_MSG);
-    } else {
-        send_to(&preview, &crate::look::ipc::Msg::Quit.encode());
-    }
+    let mut told = false;
     for _ in 0..80 {
-        if !runs(&main) && !runs(&preview) {
+        // (a copy that only just started may not listen yet: it is told again)
+        if !told {
+            told = if runs(&main) { send_to(&main, LEAVE_MSG) } else { send_to(&preview, &crate::look::ipc::Msg::Quit.encode()) };
+        }
+        if !runs(&main) && !runs(&preview) && !same_program_runs() {
             return 0;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));

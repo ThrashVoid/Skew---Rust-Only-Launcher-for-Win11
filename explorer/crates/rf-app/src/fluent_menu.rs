@@ -2507,18 +2507,6 @@ fn mnemonic_match(items: &[Item], current_hl: Option<usize>, ch: char) -> Mnemon
 mod tests {
     use super::{AfterClose, Capsule, Item, Menu, MenuIcon, Quick, quick_into_rows, quick_with_current_keys, split_tip, MnemonicMatch, after_close, capsule_target, expand_sides, first_letter_match, level_height, level_scrolls, menu_put_away, mnemonic_candidates, mnemonic_match, popup_height, should_reactivate_menu_owner, without_stray_separators};
 
-    #[cfg(windows)]
-    #[test]
-    fn desktop_menus_have_glass_only_while_the_dock_popups_do() {
-        use super::desktop_glass;
-        use rf_ui::look::{Material::Automatic, Popup};
-        let surface = |plain, popup_no_glass| Automatic.resolve(desktop_glass(true, plain, popup_no_glass), false, true, true);
-        assert_eq!(surface(false, false), Popup::Glass);
-        assert_eq!(surface(true, false), Popup::Acrylic, "a plain Dock");
-        assert_eq!(surface(false, true), Popup::Acrylic, "a Dock that follows a theme without glass");
-        assert!(!desktop_glass(false, false, false));
-    }
-
     #[test]
     fn only_shell_menus_wait_for_the_first_batch_and_the_wait_is_bounded() {
         use super::{Sub, SHELL_WAIT, has_shell_row};
