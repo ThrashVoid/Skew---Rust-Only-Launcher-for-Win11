@@ -34,26 +34,31 @@ pub fn make_room(file: &Path) -> std::io::Result<()> {
 }
 
 pub fn sum(file: &Path) -> Option<String> {
-    let (mut f, mut s, mut b) = (std::fs::File::open(file).ok()?, Sum::new().ok()?, vec![0u8; 1 << 16]);
+    read_sum(file).ok()
+}
+fn read_sum(file: &Path) -> std::io::Result<String> {
+    let (mut f, mut s, mut b) = (std::fs::File::open(file)?, Sum::new()?, vec![0u8; 1 << 16]);
     loop {
-        match f.read(&mut b).ok()? {
-            0 => return s.end().ok(),
-            n => s.add(&b[..n]).ok()?,
+        match f.read(&mut b)? {
+            0 => return Ok(s.end()?),
+            n => s.add(&b[..n])?,
         }
     }
 }
-/// Take the explorer out of an unpacked setup, if it is the one that belongs to this program. Says whether it did.
-pub fn take(from: &Path, skew: &Path) -> bool {
+/// Take the explorer out of an unpacked setup, if it is the one that belongs to this program. Says whether there was one.
+pub fn take(from: &Path, skew: &Path) -> std::io::Result<bool> {
     let new = beside(&from.join("skew.exe"));
-    new.exists() && SUM.is_some_and(|s| sum(&new).as_deref() == Some(s)) && put(&new, &beside(skew))
+    let Some(want) = SUM.filter(|_| new.exists()) else { return Ok(false) };
+    if read_sum(&new)? != want {
+        return Ok(false);
+    }
+    put(&new, &beside(skew)).map(|_| true)
 }
 /// In place of the one before, which stays if that does not work.
-fn put(new: &Path, file: &Path) -> bool {
-    if make_room(file).is_err() {
-        return false;
-    }
-    let done = std::fs::rename(new, file).is_ok();
-    if !done && !file.exists() {
+fn put(new: &Path, file: &Path) -> std::io::Result<()> {
+    make_room(file)?;
+    let done = std::fs::rename(new, file);
+    if done.is_err() && !file.exists() {
         let _ = std::fs::rename(before(file), file);
     }
     done
@@ -74,16 +79,16 @@ mod tests {
         assert_eq!(sum(&new).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         // As with a program that runs: it can be renamed, but neither written nor deleted.
         let runs = std::fs::OpenOptions::new().read(true).share_mode(1).open(&file).unwrap();
-        assert!(!put(&new, &file), "not even renamed while somebody holds it for good");
+        assert!(put(&new, &file).is_err(), "not even renamed while somebody holds it for good");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "before");
         drop(runs);
-        assert!(put(&new, &file));
+        put(&new, &file).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "abc");
         assert!(!new.exists() && !old.exists());
         // What is not the one this program was built with stays where it is.
         std::fs::create_dir_all(dir.join("room")).unwrap();
         std::fs::write(beside(&dir.join("room").join("skew.exe")), "another").unwrap();
-        assert!(!take(&dir.join("room"), &dir.join("skew.exe")));
+        assert!(!take(&dir.join("room"), &dir.join("skew.exe")).unwrap());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "abc");
         let _ = std::fs::remove_dir_all(dir);
     }

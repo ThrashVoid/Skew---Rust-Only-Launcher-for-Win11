@@ -218,7 +218,7 @@ jobs:
       - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 desktop
-        if: ${{ always() && contains(fromJSON('["blocks", "shortcuts", "lyrics"]'), matrix.part) }}
+        if: ${{ always() && contains(fromJSON('["basics", "blocks", "shortcuts", "lyrics"]'), matrix.part) }}
         shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -284,7 +284,7 @@ jobs:
       matrix:
         os: [windows-11-arm, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

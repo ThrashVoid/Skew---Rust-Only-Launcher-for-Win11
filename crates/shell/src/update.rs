@@ -46,13 +46,31 @@ fn room(exe: &Path) -> PathBuf {
 /// takes its place, and what is left of the update goes.
 pub fn settle() {
     thread("update", || {
-        let _one = ROOM.lock().unwrap_or_else(|e| e.into_inner());
         let exe = exe();
-        if explorer::take(&room(&exe), &exe) {
-            crate::install::refresh();
+        // Whoever looks for viruses, or translates programs for another processor, can hold a file for a while.
+        for wait in [0, 2, 5, 10, 20, 30, 60, 120] {
+            std::thread::sleep(Duration::from_secs(wait));
+            let next = ROOM.lock().unwrap_or_else(|e| e.into_inner());
+            if *next {
+                return;
+            }
+            match explorer::take(&room(&exe), &exe) {
+                Ok(new) => {
+                    if new {
+                        crate::install::refresh();
+                    }
+                    let _ = std::fs::remove_file(trouble());
+                    return clean_beside(&exe);
+                }
+                Err(e) => drop(std::fs::write(trouble(), format!("{}: {e}\n", explorer::beside(&exe).display()))),
+            }
         }
-        clean_beside(&exe);
+        // It stays where it was unpacked, and the next start tries again.
     });
+}
+/// Why the file explorer could not be replaced, for whoever looks into it.
+fn trouble() -> PathBuf {
+    crate::app::file("update.txt")
 }
 pub fn clean_beside(exe: &Path) {
     for f in [new(exe), old(exe), explorer::before(&explorer::beside(exe))] {
@@ -83,16 +101,18 @@ pub fn look(link: &Link) {
     });
 }
 
-/// Only one at a time writes to the folder a setup is unpacked to, or deletes it.
-static ROOM: Mutex<()> = Mutex::new(());
+/// Only one at a time writes to the folder a setup is unpacked to, or deletes it. `true`: what is in it is for the
+/// next version, which is about to start.
+static ROOM: Mutex<bool> = Mutex::new(false);
 
 /// Fetch the setup, unpack it and put the program in it in place. When that has worked, this program only has to end.
 pub fn fetch(link: &Link, r: Release, trial: bool) {
     let link = link.clone();
     thread("update", move || {
-        let _one = ROOM.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = ROOM.lock().unwrap_or_else(|e| e.into_inner());
         let (exe, room) = (exe(), room(&exe()));
         let done = bring(&link, &r, &room).and_then(|_| replace(&exe, &room.join("skew.exe"), &r, trial));
+        *next = done.is_ok();
         if done.is_err() {
             let _ = std::fs::remove_dir_all(&room);
         }

@@ -115,7 +115,14 @@ Start-Sleep 4
 Say "Again, over the one that runs"
 New-Item -ItemType Directory -Force $home0 | Out-Null
 Set-Content "$home0\mine.txt" "somebody's own"
+$since = Get-Date
 Check "it ends well" ((Ends $Setup "/S") -eq 0)
+Start-Sleep 1
+if ((Copies).Count -and (Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-Shell-Core/Operational"; Id = 9707; StartTime = $since } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "skew" })) {
+  # Explorer gets to what starts with Windows only minutes after signing in, and that was just now.
+  Say "      Windows itself has started it, so once more"
+  Check "it ends well again" ((Ends $Setup "/S") -eq 0)
+}
 Check "nothing was opened" ((Copies).Count -eq 0)
 Check "the file explorer has ended, and is there" ((Explorers).Count -eq 0 -and (Get-FileHash "$home0\skewfiles.exe").Hash -eq (Get-FileHash $Files).Hash)
 Check "the taskbar is back meanwhile" (Until { [Hand]::Taskbar() } 15)

@@ -57,7 +57,9 @@ try {
   }
   Check "the program is the new one" (Wait 180 { (Hash $exe) -eq $new })
   Check "and it runs" (Wait 60 { $d = Dock; $d -and $d -ne $dock }); Start-Sleep 5; Shot "5-updated"
-  Check "the file explorer is the new one a little later" (Wait 90 { (Hash $explorer) -eq $want })
+  Check "the file explorer is the new one a little later" (Wait 330 { (Hash $explorer) -eq $want })
+  if (Test-Path "$data\update.txt") { Say "      what stood in the way: $(Get-Content "$data\update.txt" -Raw)" }
+  if ((Hash $explorer) -ne $want) { Get-ChildItem $there -Recurse | ForEach-Object { Say "      $($_.FullName) $($_.Length)" }; Get-Process skewfiles, skew -ErrorAction SilentlyContinue | ForEach-Object { Say "      runs: $($_.Path) since $($_.StartTime.ToString('T'))" } }
   Check "nothing is left of the update" (Wait 20 { @(Get-ChildItem $there).Count -eq 3 })
   Say "      there: $((Get-ChildItem $there).Name -join ', ')"
   Check "Windows knows the new version" (Wait 10 { (Get-ItemProperty $key).DisplayVersion -eq $Version })

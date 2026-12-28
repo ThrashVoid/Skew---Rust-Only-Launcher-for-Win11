@@ -56,6 +56,15 @@ public static class Desk {
     Array.Reverse(keys);
     foreach (var k in keys) { keybd_event(k, 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public static string[] All(uint of) {
+    var v = new List<string>();
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid); if (pid != of || !IsWindowVisible(h)) return true;
+      var c = new StringBuilder(128); GetClassName(h, c, 128); var t = new StringBuilder(128); GetWindowText(h, t, 128); v.Add(h + " " + c + " '" + t + "'"); return true;
+    }, IntPtr.Zero);
+    return v.ToArray();
+  }
   public static int Windows(uint of) {
     int n = 0;
     EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == of && IsWindowVisible(h)) n++; return true; }, IntPtr.Zero);
@@ -123,7 +132,8 @@ function Explorer($folder) {
 function Closed($what, $p) {
   Check $what ($p.WaitForExit(5000))
   if ($p.HasExited) { return }
-  $p.Refresh()
+  $p.Refresh(); Shot "stays-$($p.Id)"
+  Say "      its windows: $([Desk]::All($p.Id) -join ' | '); asked: $($p.MainWindowHandle)"
   Say "      it answers: $($p.Responding), windows: $([Desk]::Windows($p.Id)), threads: $(($p.Threads | ForEach-Object { "$($_.ThreadState)/$(if ($_.ThreadState -eq 'Wait') { $_.WaitReason })" } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', ')"
   $p.Kill()
   Say "      killed: $($p.WaitForExit(5000))"
