@@ -104,7 +104,10 @@ foreach ($page in $pages) {
     }
     $was = @(Switches | ForEach-Object { "$($_.Name) $($_.Y)" }) -join "|"
     $c = Where-Is $dock "Close" 1; if (-not $c) { Settings $page; continue }
-    [Hand]::Wheel($c[0] - 200, $c[1] + 250, -2); Start-Sleep -Milliseconds 500
+    [Hand]::Wheel($c[0] - 200, $c[1] + 250, -2)
+    # Until the page has come to rest: what is read on the way is somewhere else by the time of the click.
+    $before = ""
+    foreach ($i in 1..15) { Start-Sleep -Milliseconds 400; $now = @(Switches | ForEach-Object { "$($_.Name) $($_.Y)" }) -join "|"; if ($now -eq $before) { break }; $before = $now }
     if ($was -eq (@(Switches | ForEach-Object { "$($_.Name) $($_.Y)" }) -join "|") -and $turn -gt 3) { break }
   }
   Check "${page}: $($done.Count) switches $(if ($bad) { "- $($bad -join ', ')" })" (-not $bad)

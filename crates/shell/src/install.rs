@@ -69,9 +69,13 @@ fn shortcut() -> PathBuf {
 fn stop(file: &Path) -> Done {
     call(Call::Quit);
     // The guard is the same file, and it may have to wait for Explorer.
-    for _ in 0..200 {
+    for n in 1..=200 {
         if !file.exists() || std::fs::OpenOptions::new().write(true).open(file).is_ok() {
             return Ok(());
+        }
+        // Somebody may have started it again meanwhile, as Windows does a few minutes after signing in.
+        if n % 40 == 0 {
+            leave();
         }
         std::thread::sleep(Duration::from_millis(100));
     }
