@@ -5,6 +5,7 @@ param([Parameter(Mandatory)][string]$Exe, [string]$Out = "view-test")
 $limits = @{ open = 1200; memory = 160; idle = 0.5; answer = 200 }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
+. "$PSScriptRoot\threads.ps1"
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -75,8 +76,10 @@ function Until($what, $seconds) {
   $null
 }
 function Load($p, $seconds) {
-  $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
-  ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
+  $p.Refresh(); $was = [Threads]::Used($p.Id); $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $p.Refresh()
+  $l = ($p.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10
+  $script:busy = [Threads]::Since($p.Id, $was)
+  $l
 }
 function Ours {
   $w = Get-Process wsl -ErrorAction SilentlyContinue
@@ -148,7 +151,7 @@ $whole = Shot "9-view"
 Start-Sleep 4
 $null = Shot "9-view-rest"
 $l = Load $p 30
-Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow)
+Check ("at rest it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); if ($l -gt $limits.idle * $slow) { $busy | ForEach-Object { Say "      $_" } }
 # After half a minute something of a new machine may have taken the keyboard, and the first key with it.
 foreach ($i in 1..3) {
   Keys "=" ; Keys "=" 1500
@@ -174,7 +177,7 @@ Keys "{RIGHT}"
 [Asking]::Began = [Environment]::TickCount64
 Keys "{DEL}" 100
 Check "deleting takes it away after $(Until { -not (Test-Path "$work\holiday 1.png") } 10) ms" (-not (Test-Path "$work\holiday 1.png"))
-Slow
+if (Test-Path "$work\holiday 1.png") { Say "      gone after $(Until { -not (Test-Path "$work\holiday 1.png") } 30) ms more"; Start-Sleep 1; Slow }
 Check "the next one is shown" (Shows "holiday 2 ü.jpg")
 Start-Sleep 1
 $null = Shot "9-view-deleted"
@@ -249,7 +252,7 @@ Start-Sleep 2
 $null = Shot "9-view-peek"
 $null = [Win]::SetCursorPos(5, 5); Start-Sleep 1
 $l = Load $p 20
-Check ("while it stands still it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow)
+Check ("while it stands still it takes {0:n2} % of one core, at most {1}" -f $l, ($limits.idle * $slow)) ($l -le $limits.idle * $slow); if ($l -gt $limits.idle * $slow) { $busy | ForEach-Object { Say "      $_" } }
 Keys "{RIGHT}" 1500
 Check "five seconds on" ((Differ $b (Shot)) -gt 5)
 Keys "f" 1000; Keys " " 4000
