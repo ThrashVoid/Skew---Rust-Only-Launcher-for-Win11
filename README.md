@@ -2,7 +2,7 @@
 
 A desktop shell for Windows 11, written entirely in Rust. No Electron, no Chromium, no browser engine.
 
-> **[Download Skew 0.1.0](../../releases/latest)**, the first release. It passed every test on Windows 11 build machines, but has not been tried on
+> **[Download Skew 0.1.1](../../releases/latest)**. It passed every test on Windows 11 build machines, but has not been tried on
 > many real computers yet. The file is not signed, so Windows may warn before it opens.
 
 ![The dock on a desktop](docs/images/scene-dark.jpg)

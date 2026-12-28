@@ -2,7 +2,7 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
-## Not released yet
+## 0.1.1
 
 - Clicks in Skew's own windows count again: letting go of the button had cancelled every one of them, except on the button that maximizes. This was so in the file manager, the task manager, the video editor, the viewer, Debloat and Wallpaper.
 - In the file manager Tab goes to the places at the side, the arrows choose one and Enter opens it.
