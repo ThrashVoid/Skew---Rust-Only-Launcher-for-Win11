@@ -27,3 +27,139 @@ pub fn note<T>(what: impl FnOnce() -> String, f: impl FnOnce() -> T) -> T {
     }
     r
 }
+
+/// Ask a window in its first seconds, over and over, whether it answers. While it does not, look at where every thread is,
+/// also in the middle of what Windows does by itself, and note that afterwards.
+#[cfg(target_arch = "x86_64")]
+pub fn watch(window: isize) {
+    use std::time::{Duration, Instant};
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, SMTO_NORMAL};
+    let Some(mut file) = file() else { return };
+    crate::util::thread("watch", move || {
+        let begun = Instant::now();
+        let mut seen = vec![];
+        while begun.elapsed() < Duration::from_secs(4) {
+            let answers = unsafe { SendMessageTimeoutW(crate::util::hwnd(window), 0, WPARAM(0), LPARAM(0), SMTO_NORMAL, 100, None) }.0 != 0;
+            if !answers {
+                if seen.len() < 4 {
+                    seen.push((unsafe { GetTickCount64() }, stack::all()));
+                }
+                continue;
+            }
+            for (at, threads) in seen.drain(..) {
+                for (name, s) in threads {
+                    let _ = file.write_all(format!("{at} 0 {name} is in {}\n", stack::names(&s)).as_bytes());
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+}
+#[cfg(not(target_arch = "x86_64"))]
+pub fn watch(_window: isize) {}
+
+#[cfg(target_arch = "x86_64")]
+mod stack {
+    use std::ffi::c_void;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::Diagnostics::Debug::*;
+    use windows::Win32::System::Diagnostics::ToolHelp::*;
+    use windows::Win32::System::Threading::*;
+
+    #[repr(align(16))]
+    struct Aligned(CONTEXT);
+
+    fn read(at: u64, to: &mut [u8]) -> usize {
+        let mut n = 0;
+        let _ = unsafe { ReadProcessMemory(GetCurrentProcess(), at as *const c_void, to.as_mut_ptr() as _, to.len(), Some(&mut n)) };
+        n
+    }
+    /// Every thread but this one, by its name.
+    pub fn all() -> Vec<(String, Vec<u64>)> {
+        let mut r = vec![];
+        unsafe {
+            let (process, me) = (GetCurrentProcessId(), GetCurrentThreadId());
+            let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) else { return r };
+            let mut e = THREADENTRY32 { dwSize: size_of::<THREADENTRY32>() as u32, ..Default::default() };
+            let mut more = Thread32First(list, &mut e).is_ok();
+            while more {
+                if e.th32OwnerProcessID == process && e.th32ThreadID != me {
+                    if let Ok(t) = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, false, e.th32ThreadID) {
+                        let name = GetThreadDescription(t).ok().and_then(|n| n.to_string().ok()).unwrap_or_default();
+                        r.push((format!("{} {name}", e.th32ThreadID), of(t)));
+                        let _ = CloseHandle(t);
+                    }
+                }
+                more = Thread32Next(list, &mut e).is_ok();
+            }
+            let _ = CloseHandle(list);
+        }
+        r
+    }
+    /// Where a thread is, and everything on its stack that may be a place it returns to. Nothing in here may wait for
+    /// anything while the thread stands still, because the thread could be what it waits for.
+    fn of(thread: HANDLE) -> Vec<u64> {
+        let mut all = vec![0u8; 16 * 1024];
+        let mut c = Aligned(CONTEXT { ContextFlags: CONTEXT_CONTROL_AMD64, ..Default::default() });
+        let mut n = 0;
+        unsafe {
+            if SuspendThread(thread) == u32::MAX {
+                return vec![];
+            }
+            if GetThreadContext(thread, &mut c.0).is_ok() {
+                // Page by page, since the stack may end before.
+                while n < all.len() {
+                    let at = c.0.Rsp + n as u64;
+                    let to = (4096 - at as usize % 4096).min(all.len() - n);
+                    let got = read(at, &mut all[n..n + to]);
+                    n += got;
+                    if got < to {
+                        break;
+                    }
+                }
+            }
+            ResumeThread(thread);
+        }
+        std::iter::once(c.0.Rip).chain(all[..n].as_chunks().0.iter().map(|b| u64::from_le_bytes(*b))).collect()
+    }
+    /// Is there a call just before it?
+    fn after_call(at: u64) -> bool {
+        let mut b = [0u8; 7];
+        at > 0x10000 && read(at - 7, &mut b) == 7 && (b[2] == 0xe8 || b[1..3] == [0xff, 0x15] || (b[5] == 0xff && b[6] & 0xf8 == 0xd0) || (b[4] == 0xff && b[5] & 0xf8 == 0x50))
+    }
+    pub fn names(all: &[u64]) -> String {
+        static READY: std::sync::Once = std::sync::Once::new();
+        let me = unsafe { GetCurrentProcess() };
+        READY.call_once(|| drop(unsafe { SymInitializeW(me, None, true) }));
+        let mut r: Vec<String> = vec![];
+        for (i, at) in all.iter().enumerate() {
+            if i > 0 && !after_call(*at) {
+                continue;
+            }
+            let mut m = IMAGEHLP_MODULE64 { SizeOfStruct: size_of::<IMAGEHLP_MODULE64>() as u32, ..Default::default() };
+            if unsafe { SymGetModuleInfo64(me, *at, &mut m) }.is_err() {
+                continue;
+            }
+            let module: String = m.ModuleName.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect();
+            // The name follows the description of the symbol.
+            let mut room = [0u64; 64];
+            let s = room.as_mut_ptr() as *mut SYMBOL_INFO;
+            let mut off = 0;
+            let name = unsafe {
+                (*s).SizeOfStruct = size_of::<SYMBOL_INFO>() as u32;
+                (*s).MaxNameLen = 256;
+                if SymFromAddr(me, *at, Some(&mut off), s).is_ok() {
+                    std::ffi::CStr::from_ptr(&raw const (*s).Name as _).to_string_lossy().into_owned()
+                } else {
+                    String::new()
+                }
+            };
+            r.push(format!("{module}!{name}+{off:x}"));
+            if r.len() == 40 {
+                break;
+            }
+        }
+        r.join(" < ")
+    }
+}

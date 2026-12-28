@@ -14,7 +14,7 @@ use skew_core::{i18n, profile, rect, Rect};
 use skew_motion::{Animated, Motion, Speed, Style};
 use skew_platform::clipboard::{self, Clip};
 use skew_platform::image::Pixels;
-use skew_platform::slow::note;
+use skew_platform::slow::{self, note};
 use skew_platform::util::{self, hwnd};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -1797,6 +1797,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
                 }
             }
         };
+        slow::watch(window);
         note(|| "the first picture".into(), &pump);
         PUMP.set(Some(Rc::new(pump)));
         // Painted is not on screen yet: that is when the compositor has taken it.
