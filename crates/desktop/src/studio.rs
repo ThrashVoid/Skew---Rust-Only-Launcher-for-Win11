@@ -252,7 +252,7 @@ impl Studio {
             let kind = self.cfg.widgets.get(self.picked).map(|w| w.kind);
             let more = match kind {
                 Some(Kind::Until) => 84.0,
-                Some(Kind::Note | Kind::Habit | Kind::Photo | Kind::World | Kind::Folder) => 42.0,
+                Some(Kind::Note | Kind::Habit | Kind::Photo | Kind::World | Kind::Folder | Kind::Apps | Kind::Rates) => 42.0,
                 _ => 0.0,
             };
             let foot = a.cut_bottom(136.0 + more);
@@ -272,6 +272,8 @@ impl Studio {
                     Kind::Note => line(ui, TEXT, tr("What the note says")),
                     Kind::Habit => line(ui, TEXT, tr("Name of the habit")),
                     Kind::World => line(ui, TEXT, tr("Cities, with commas between them")),
+                    Kind::Apps => line(ui, TEXT, tr("Apps, with commas between them")),
+                    Kind::Rates => line(ui, TEXT, tr("Currencies, such as USD, EUR, INR")),
                     Kind::Folder => {
                         ui.button(a.cut_top(34.0), Some('\u{E8B7}'), tr("Choose a folder"), skew_window::Kind::Normal, Act::Photo);
                         a.cut_top(8.0);

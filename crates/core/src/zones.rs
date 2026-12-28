@@ -75,6 +75,18 @@ pub fn cities(text: &str) -> impl Iterator<Item = &str> {
     text.split([',', ';', '\n', '、', '，']).map(str::trim).filter(|c| !c.is_empty())
 }
 
+/// Which apps somebody means by `firefox, word`: the same name, else one that begins with it, else one that has it
+/// somewhere. The flag marks those that nobody looks for, which are only taken by their full name.
+pub fn named(text: &str, all: &[(&str, bool)]) -> Vec<usize> {
+    let mut out = vec![];
+    for want in cities(text).map(str::to_lowercase) {
+        let find = |fits: &dyn Fn(&str) -> bool, extra: bool| all.iter().position(|a| a.1 <= extra && fits(&a.0.to_lowercase()));
+        let hit = find(&|n| n == want, true).or_else(|| find(&|n| n.starts_with(&want), false)).or_else(|| find(&|n| n.contains(&want), false));
+        out.extend(hit.filter(|i| !out.contains(i)));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +101,11 @@ mod tests {
         assert_eq!(zone("東京"), Some("Tokyo Standard Time"));
         assert_eq!(zone("Atlantis"), None);
         assert_eq!(cities("London, Tokyo,, ").collect::<Vec<_>>(), ["London", "Tokyo"]);
+    }
+    #[test]
+    fn apps_are_found_by_what_people_call_them() {
+        let all = [("Uninstall Firefox", true), ("Firefox Private Browsing", false), ("Firefox", false), ("Microsoft Word", false), ("WordPad", true)];
+        assert_eq!(named("firefox, word, word, nothing", &all), [2, 3]);
+        assert_eq!(named("wordpad", &all), [4]);
     }
 }
