@@ -3,7 +3,7 @@ use crate::far::{self, Machine};
 use skew_compose::{Align, Bitmap, Painter, TextStyle};
 use skew_core::color::{Color, Palette};
 use skew_core::date::{clock, minutes, Date};
-use skew_core::desktop::{moon, sun, Kind, Widget};
+use skew_core::desktop::{moon, moons, sun, Kind, Widget};
 use skew_core::feeds::{Rate, Sky, Weather};
 use skew_core::i18n::{self, tr};
 use skew_core::lyrics::{current, Line};
@@ -17,6 +17,7 @@ use skew_platform::power::Battery;
 use skew_platform::stats::{Process, Stats};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// All that a widget can know.
 #[derive(Default)]
@@ -71,6 +72,31 @@ pub struct Facts {
     pub apps: HashMap<String, Vec<Launch>>,
     /// By what the widget says as well. `None` if they could not be had.
     pub rates: HashMap<String, Option<Vec<Rate>>>,
+    /// What to call the user, if that is known.
+    pub name: String,
+    /// The colours of the wallpaper, and the one that has just been copied.
+    pub swatches: Vec<Color>,
+    pub taken: Option<usize>,
+    pub watch: Watch,
+    pub screens: Vec<Display>,
+}
+/// A stopwatch: what it had counted before, and since when it runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Watch {
+    pub before: Duration,
+    pub since: Option<Instant>,
+}
+impl Watch {
+    pub fn total(&self) -> Duration {
+        self.before + self.since.map_or(Duration::ZERO, |s| s.elapsed())
+    }
+}
+/// A screen: its size in pixels, how often in a second it shows something new, and how large Windows draws on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Display {
+    pub size: (i32, i32),
+    pub hertz: u32,
+    pub scale: f32,
 }
 /// The name Windows has for an app, the one people know, and its icon.
 pub type Launch = (String, String, Option<Rc<Bitmap>>);
@@ -127,6 +153,12 @@ pub enum Tap {
     /// Another quote.
     Another,
     Launch(usize),
+    Search,
+    /// Copy a colour of the wallpaper.
+    Swatch(usize),
+    Watch,
+    /// The stopwatch back to nothing.
+    Zero,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -196,7 +228,7 @@ impl Pen<'_, '_> {
 pub fn draw(p: &mut Painter, w: &Widget, c: Palette, f: &Facts) -> Vec<(Rect, Tap)> {
     let whole = p.area();
     // These have a shape of their own.
-    let plate = w.plate && !matches!(w.kind, Kind::Record | Kind::Photo);
+    let plate = w.plate && !matches!(w.kind, Kind::Record | Kind::Photo | Kind::Search);
     if plate {
         p.fill(whole.inset(0.5, 0.5), 26.0, c.tint.0);
         p.stroke(whole.inset(0.5, 0.5), 26.0, 1.0, c.rim.alpha(c.rim.a * 0.6));
@@ -250,6 +282,16 @@ pub fn draw(p: &mut Painter, w: &Widget, c: Palette, f: &Facts) -> Vec<(Rect, Ta
         Kind::Quote => return quote(&pen, a, f),
         Kind::Apps => return launcher(&pen, a, f, w),
         Kind::Rates => rates(&pen, a, f, w),
+        Kind::Day => day(&pen, a, f),
+        Kind::Search => return search(&pen, whole),
+        Kind::Colours => return colours(&pen, a, f),
+        Kind::Moon => night(&pen, a, f),
+        Kind::Charge => charge(&pen, a, f),
+        Kind::Stopwatch => return stopwatch(&pen, a, f),
+        Kind::Display => display(&pen, a, f),
+        Kind::Round => round(&pen, a, f),
+        Kind::Date => date(&pen, a, f),
+        Kind::Air => air(&pen, a, f),
     }
     vec![]
 }
@@ -378,13 +420,17 @@ fn sky(s: Sky, day: bool) -> &'static str {
         Sky::Storm => "⛈️",
     }
 }
+/// `21°`
+fn degrees(f: &Facts, t: f32) -> String {
+    format!("{:.0}°", if f.fahrenheit { t * 1.8 + 32.0 } else { t })
+}
 fn weather(p: &Pen, mut a: Rect, f: &Facts) {
     let Some(w) = &f.weather else {
         let t = if f.town.is_empty() { tr("Choose a town in the settings of Skew") } else { tr("No weather right now") };
         p.p.text(t, a, TextStyle { size: 14.0, weight: 500, align: Align::Center, color: p.c.dim, wrap: true });
         return;
     };
-    let deg = |t: f32| format!("{:.0}°", if f.fahrenheit { t * 1.8 + 32.0 } else { t });
+    let deg = |t| degrees(f, t);
     let foot = a.cut_bottom(62.0);
     let icon = a.cut_right(64.0);
     p.center(sky(w.sky, w.day), icon, 44.0, 400, p.c.text);
@@ -620,18 +666,23 @@ fn shares(p: &Pen, a: Rect, rows: &[(String, f32, String)], warn: f32) {
     }
 }
 
+/// When the sun rises and sets today, in minutes on the clock of the user. `None` without a town, or where it does
+/// not do so.
+fn daylight(f: &Facts) -> Option<(f64, f64)> {
+    let (lat, lon) = f.place?;
+    let ahead = ((skew_platform::util::local_now() - skew_platform::util::now()) as f64 / 900.0).round() * 15.0;
+    sun(Date::of(f.now), lat, lon).map(|(r, s)| (r + ahead, s + ahead))
+}
 /// The way of the sun over the day with the sun on it, and the moon as it looks tonight.
 fn heaven(p: &Pen, mut a: Rect, f: &Facts) {
-    let Some((lat, lon)) = f.place else { return p.say(tr("Choose a town in the settings of Skew"), a) };
-    let today = Date::of(f.now);
-    // What the clock of the user is ahead of UTC.
-    let ahead = ((skew_platform::util::local_now() - skew_platform::util::now()) as f64 / 900.0).round() * 15.0;
+    let Some((lat, _)) = f.place else { return p.say(tr("Choose a town in the settings of Skew"), a) };
     let mut m = a.cut_right(86.0);
     a.cut_right(14.0);
     let foot = a.cut_bottom(20.0);
     let now = minutes(f.now) as f64;
     let ground = a.bottom() - a.h * 0.22;
-    let (rise, set) = sun(today, lat, lon).map_or((360.0, 1080.0), |(r, s)| (r + ahead, s + ahead));
+    let light = daylight(f);
+    let (rise, set) = light.unwrap_or((360.0, 1080.0));
     // A wave that crosses the ground when the sun does.
     let high = |t: f64| {
         let (noon, half) = ((rise + set) / 2.0, (set - rise) / 2.0);
@@ -650,7 +701,7 @@ fn heaven(p: &Pen, mut a: Rect, f: &Facts) {
         p.p.circle(x, y, 11.0, p.c.accent.alpha(0.28));
     }
     p.p.circle(x, y, 6.5, if y < ground { p.c.accent } else { p.c.dim });
-    if sun(today, lat, lon).is_some() {
+    if light.is_some() {
         let t = |m: f64| clock((m.round() as i64).rem_euclid(1440), f.h24);
         p.left(&format!("↑ {}", t(rise)), foot, 13.0, 600, p.c.text);
         p.right(&format!("↓ {}", t(set)), foot, 13.0, 600, p.c.text);
@@ -685,7 +736,7 @@ fn hours(p: &Pen, mut a: Rect, f: &Facts) {
     let Some(w) = f.weather.as_ref().filter(|w| !w.hours.is_empty()) else {
         return p.say(if f.town.is_empty() { tr("Choose a town in the settings of Skew") } else { tr("No weather right now") }, a);
     };
-    let deg = |t: f32| format!("{:.0}°", if f.fahrenheit { t * 1.8 + 32.0 } else { t });
+    let deg = |t| degrees(f, t);
     // What was read a while ago begins before now.
     let hour = (minutes(f.now) / 60) as u8;
     let skip = w.hours.iter().position(|h| h.0 == hour).unwrap_or(0);
@@ -1283,5 +1334,216 @@ fn rates(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) {
         p.right(&point(format!("{now:.digits$}")), l.cut_right(76.0), 15.5, 600, p.c.text);
         l.cut_right(10.0);
         p.p.chart(l.center(l.w, 16.0), &r.line(), 1.6, p.c.accent, false);
+    }
+}
+
+/// What the day holds: a greeting, the weather, what comes next, and what is still to be done.
+fn day(p: &Pen, mut a: Rect, f: &Facts) {
+    let m = minutes(f.now);
+    let hello = match m / 60 {
+        5..=11 => tr("Good morning"),
+        12..=17 => tr("Good afternoon"),
+        18..=22 => tr("Good evening"),
+        _ => tr("Good night"),
+    };
+    let hello = if f.name.is_empty() { hello.to_string() } else { format!("{hello}, {}", f.name) };
+    p.left(&hello, a.cut_top(32.0), 22.0, 600, p.c.text);
+    let today = Date::of(f.now);
+    p.left(&i18n::capital(&i18n::long_date(today)), a.cut_top(22.0), 13.5, 500, p.c.accent);
+    a.cut_top(6.0);
+    let next = f.events.iter().filter(|e| Date::of(e.start) == today && (e.start >= f.now - 900 || minutes(e.start) == 0)).min_by_key(|e| e.start);
+    let next = match next {
+        Some(e) if minutes(e.start) > 0 => format!("{}  {}", clock(minutes(e.start), f.h24), e.title),
+        Some(e) => e.title.clone(),
+        None => tr("Nothing planned").into(),
+    };
+    let left: Vec<_> = f.todos.iter().filter(|t| !t.done).collect();
+    let todo = match left.as_slice() {
+        [] => tr("All done").to_string(),
+        [one] => one.text.clone(),
+        [first, rest @ ..] => format!("{}  +{}", first.text, rest.len()),
+    };
+    let weather = f.weather.as_ref().map(|w| {
+        let range = w.days.first().map_or(String::new(), |d| format!("   ↑ {}  ↓ {}", degrees(f, d.2), degrees(f, d.1)));
+        (sky(w.sky, w.day), format!("{}{range}", degrees(f, w.temp)))
+    });
+    let rows: Vec<(Option<char>, String)> = [weather.as_ref().map(|w| (None, w.1.clone())), Some((Some('\u{E787}'), next)), Some((Some('\u{E73E}'), todo))].into_iter().flatten().collect();
+    let h = a.h / rows.len() as f32;
+    for (glyph, text) in rows {
+        let mut r = a.cut_top(h);
+        let mark = r.cut_left(20.0);
+        match glyph {
+            Some(g) => p.p.icon(g, mark, 14.0, p.c.accent),
+            None => p.center(weather.as_ref().map_or("", |w| w.0), mark, 15.0, 400, p.c.text),
+        }
+        r.cut_left(12.0);
+        p.left(&text, r, 14.0, 500, p.c.text);
+    }
+}
+
+/// It looks like a field, and brings the one of Start.
+fn search(p: &Pen, a: Rect) -> Vec<(Rect, Tap)> {
+    let a = a.inset(1.0, 8.0);
+    let round = a.h / 2.0;
+    p.p.fill(a, round, p.c.tint.0);
+    p.p.stroke(a, round, 1.0, p.c.rim.alpha(p.c.rim.a * 0.6));
+    let mut r = a;
+    let mark = r.cut_left(a.h).center(a.h - 16.0, a.h - 16.0);
+    p.p.fill(mark, mark.h / 2.0, p.c.accent);
+    p.p.icon('\u{E721}', mark, 16.0, p.c.on_accent);
+    r.cut_right(18.0);
+    p.p.text(tr("Search apps, files and the web"), r, TextStyle { size: 15.0, weight: 500, align: Align::Left, color: p.c.dim, wrap: false });
+    vec![(a, Tap::Search)]
+}
+
+/// So many of them are looked for.
+pub const SWATCHES: usize = 5;
+fn colours(p: &Pen, mut a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    if f.swatches.is_empty() {
+        p.say(tr("Nothing here yet"), a);
+        return vec![];
+    }
+    let names = a.cut_bottom(22.0);
+    let n = f.swatches.len();
+    let cells = a.columns(n, 8.0);
+    let mut out = vec![];
+    for (i, (c, r)) in f.swatches.iter().zip(cells).enumerate() {
+        let round = (r.w.min(r.h) / 2.0).min(20.0);
+        p.p.fill(r, round, *c);
+        p.p.stroke(r.inset(0.5, 0.5), round, 1.0, p.c.rim);
+        if f.taken == Some(i) {
+            p.p.icon('\u{E73E}', r, 18.0, if c.contrast(Color::WHITE) >= 3.0 { Color::WHITE } else { Color::BLACK });
+        }
+        let hex = c.hex();
+        p.center(&hex[1..].to_uppercase(), rect(r.x - 4.0, names.y + 4.0, r.w + 8.0, names.h - 4.0), 11.5, 600, p.c.dim);
+        out.push((Rect { h: r.h + names.h, ..r }, Tap::Swatch(i)));
+    }
+    out
+}
+
+/// The moon as it looks tonight, and when it is full and new again.
+fn night(p: &Pen, mut a: Rect, f: &Facts) {
+    let now = skew_platform::util::now();
+    let share = moon(now);
+    let r = (a.h / 2.0).min(44.0);
+    let left = a.cut_left(r * 2.0);
+    disc(p, left.cx(), left.cy(), r, share, f.place.is_some_and(|w| w.0 < 0.0));
+    a.cut_left(20.0);
+    let mut a = a.center(a.w, 78.0);
+    p.left(&i18n::percent(((1.0 - (share * std::f32::consts::TAU).cos()) * 50.0).round()), a.cut_top(34.0), 26.0, 600, p.c.text);
+    let (new, full) = moons(now);
+    let mut rows = [(full, tr("Full moon")), (new, tr("New moon"))];
+    rows.sort_by_key(|r| r.0);
+    for (days, name) in rows {
+        let mut r = a.cut_top(22.0);
+        let when = if days == 0 { tr("Today").to_string() } else { i18n::plural(days as u64, "day", "days") };
+        let w = p.p.measure(&when, 13.0, 600) + 6.0;
+        p.right(&when, r.cut_right(w), 13.0, 600, if days == 0 { p.c.accent } else { p.c.text });
+        p.left(name, r, 13.0, 500, p.c.dim);
+    }
+}
+
+fn charge(p: &Pen, a: Rect, f: &Facts) {
+    let Some(b) = f.battery else { return p.say(tr("No battery"), a) };
+    let (x, y, r) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0 - 6.0);
+    let col = if b.percent <= 15 && !b.plugged { p.c.bad } else { p.c.accent };
+    p.p.ring(x, y, r, 11.0, b.percent as f32 / 100.0, col, p.c.track);
+    p.center(&i18n::percent(b.percent), rect(x - r, y - 24.0, r * 2.0, 38.0), 29.0, 600, p.c.text);
+    let low = rect(x - r, y + 14.0, r * 2.0, 20.0);
+    match b.minutes {
+        _ if b.plugged => p.p.icon('\u{E945}', low, 14.0, p.c.accent),
+        Some(m) => p.center(&i18n::span(m as i64 * 60), low, 12.5, 500, p.c.dim),
+        None => {}
+    }
+}
+
+fn stopwatch(p: &Pen, mut a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let runs = f.watch.since.is_some();
+    let secs = f.watch.total().as_secs() as i64;
+    let mut keys = a.cut_right(88.0).center(88.0, 40.0);
+    let (go, zero) = (keys.cut_left(40.0), keys.cut_right(40.0));
+    a.cut_right(10.0);
+    let t = skew_core::date::countdown(secs);
+    let size = (46.0 * a.w / p.p.measure(&t, 46.0, 600).max(1.0)).min(46.0);
+    p.left(&t, a, size, 600, p.c.text);
+    p.p.fill(go, 20.0, p.c.accent);
+    p.p.icon(if runs { '\u{E769}' } else { '\u{E768}' }, go, 15.0, p.c.on_accent);
+    p.p.fill(zero, 20.0, p.c.track);
+    p.p.icon('\u{E72C}', zero, 14.0, if secs > 0 { p.c.text } else { p.c.faint });
+    vec![(go, Tap::Watch), (zero, Tap::Zero)]
+}
+
+fn display(p: &Pen, mut a: Rect, f: &Facts) {
+    let h = a.h / f.screens.len().clamp(1, 3) as f32;
+    // One alone has room for large numbers.
+    let big = if f.screens.len() == 1 { 24.0 } else { 15.0 };
+    for s in f.screens.iter().take(3) {
+        let mut r = a.cut_top(h);
+        let mark = r.cut_left(24.0);
+        p.p.icon('\u{E7F4}', mark, 18.0, p.c.accent);
+        r.cut_left(14.0);
+        let mut r = r.center(r.w, big * 1.4 + 20.0);
+        p.left(&format!("{} × {}", s.size.0, s.size.1), r.cut_top(big * 1.4), big, 600, p.c.text);
+        let scale = i18n::percent((s.scale * 100.0).round());
+        p.left(&if s.hertz > 1 { format!("{} Hz  ·  {scale}", s.hertz) } else { scale }, r, 13.0, 500, p.c.dim);
+    }
+}
+
+/// All 24 hours around, noon at the top, and the part of them that is light.
+fn round(p: &Pen, a: Rect, f: &Facts) {
+    let m = minutes(f.now);
+    let (x, y, r) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0 - 8.0);
+    let share = |m: f64| (m / 1440.0 - 0.5) as f32;
+    let at = |m: f64, r: f32| {
+        let (s, c) = (share(m) * std::f32::consts::TAU).sin_cos();
+        (x + r * s, y - r * c)
+    };
+    p.p.circle(x, y, r + 7.0, if p.c.dark { Color::BLACK.alpha(0.26) } else { Color::WHITE.alpha(0.42) });
+    p.p.arc(x, y, r - 4.0, 10.0, 0.0, 1.0, p.c.track);
+    if let Some((rise, set)) = daylight(f) {
+        p.p.arc(x, y, r - 4.0, 10.0, share(rise), share(set), p.c.accent.alpha(0.55));
+    }
+    for h in 0..24 {
+        let (tx, ty) = at(h as f64 * 60.0, r - 18.0);
+        p.p.circle(tx, ty, if h % 6 == 0 { 1.9 } else { 0.9 }, if h % 6 == 0 { p.c.dim } else { p.c.faint });
+    }
+    let (hx, hy) = at(m as f64, r - 4.0);
+    p.p.circle(hx, hy, 9.0, p.c.accent);
+    p.p.circle(hx, hy, 3.6, p.c.on_accent);
+    let t = clock(m, f.h24);
+    let (big, small) = t.split_once(' ').unwrap_or((&t, ""));
+    p.center(big, rect(x - r, y - 27.0, r * 2.0, 44.0), 36.0, 600, p.c.text);
+    let low = if small.is_empty() { i18n::capital(i18n::weekday(Date::of(f.now).weekday())) } else { small.to_string() };
+    p.center(&low, rect(x - r, y + 16.0, r * 2.0, 20.0), 13.0, 500, p.c.dim);
+}
+
+fn date(p: &Pen, mut a: Rect, f: &Facts) {
+    let d = Date::of(f.now);
+    p.center(&i18n::capital(i18n::weekday(d.weekday())), a.cut_top(24.0), 16.0, 600, p.c.accent);
+    p.center(&i18n::capital(&i18n::month_year(d)), a.cut_bottom(22.0), 13.5, 500, p.c.dim);
+    p.center(&d.d.to_string(), a, 96.0, 700, p.c.text);
+}
+
+/// What it feels like, wind, humidity, and whether it will rain within the hour.
+fn air(p: &Pen, a: Rect, f: &Facts) {
+    let Some(w) = &f.weather else {
+        return p.say(if f.town.is_empty() { tr("Choose a town in the settings of Skew") } else { tr("No weather right now") }, a);
+    };
+    let hour = (minutes(f.now) / 60) as u8;
+    let rain = w.hours.iter().find(|h| h.0 == hour).or(w.hours.first()).map_or(0.0, |h| h.3);
+    let all = [
+        (tr("Feels like"), degrees(f, w.feels)),
+        (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))),
+        (tr("Humidity"), i18n::percent(w.humidity.round())),
+        (tr("Rain"), i18n::percent((rain * 100.0).round())),
+    ];
+    let cols = a.columns(2, 16.0);
+    for (i, (name, v)) in all.iter().enumerate() {
+        let c = cols[i % 2];
+        let mut r = rect(c.x, a.y + (i / 2) as f32 * a.h / 2.0, c.w, a.h / 2.0).center(c.w, 46.0);
+        p.mark(r.x, r.cy(), 34.0);
+        r.cut_left(18.0);
+        p.left(name, r.cut_top(18.0), 12.5, 500, p.c.dim);
+        p.left(v, r, 20.0, 600, p.c.text);
     }
 }

@@ -1,10 +1,12 @@
 //! The window where wallpapers and widgets are chosen. Every change is on the desktop at once.
 use crate::{host, shots};
 use skew_compose::Bitmap;
+use skew_core::color::Color;
+use skew_core::config::Config;
 use skew_core::date::Date;
 use skew_core::desktop::{day, Desktop, Fit, Kind, OnBattery, Play, Source, Turns, PICTURES, SCENES, VIDEOS};
 use skew_core::i18n::tr;
-use skew_core::{rect, Rect};
+use skew_core::{profile, rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, Monitor};
 use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui, TOP};
@@ -88,6 +90,8 @@ pub struct Studio {
     thumbs: HashMap<String, Option<Rc<Bitmap>>>,
     asked: Vec<String>,
     cards: HashMap<Kind, Rc<Bitmap>>,
+    /// The colour they were drawn in.
+    cards_in: Option<Color>,
     /// Where the sliders were drawn.
     rails: RefCell<HashMap<Rail, Rect>>,
     sliding: Option<Rail>,
@@ -108,6 +112,7 @@ impl Studio {
             thumbs: HashMap::new(),
             asked: vec![],
             cards: HashMap::new(),
+            cards_in: None,
             rails: RefCell::default(),
             sliding: None,
             sent: Instant::now(),
@@ -118,6 +123,18 @@ impl Studio {
     fn choices(&self) -> Vec<String> {
         let own = SCENES.iter().map(|s| format!("scene:{}", s.0));
         own.chain([String::new()]).chain(self.cfg.library.iter().cloned()).collect()
+    }
+    /// Draw the widgets that can be chosen, in the colour of now.
+    fn dress(&mut self, l: Link<Msg>) {
+        let accent = crate::accent(&Config::load(&profile::settings(&util::data_dir())).look, None);
+        if self.widgets && self.cards_in != Some(accent) {
+            self.cards_in = Some(accent);
+            l.work(move |l| {
+                if let Ok(v) = shots::cards(0.75, accent) {
+                    l.send(Msg::Cards(v));
+                }
+            });
+        }
     }
     /// Get pictures of what has none yet, one after the other on a thread of its own.
     fn look(&mut self, l: Link<Msg>) {
@@ -491,13 +508,7 @@ impl App for Studio {
         match act {
             Act::Page(w) => {
                 self.widgets = w;
-                if w && self.cards.is_empty() {
-                    cx.link().work(|l| {
-                        if let Ok(v) = shots::cards(0.75) {
-                            l.send(Msg::Cards(v));
-                        }
-                    });
-                }
+                self.dress(cx.link());
                 self.fields(cx);
                 return;
             }
@@ -706,6 +717,7 @@ impl App for Studio {
             self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
             self.monitors = util::monitors();
             self.look(cx.link());
+            self.dress(cx.link());
             self.fields(cx);
         }
     }
@@ -778,13 +790,7 @@ pub fn open(args: &[String]) -> Result<()> {
         run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 520.0) }, move |l| {
             let mut s = Studio::new(Desktop::load(&Desktop::path(&util::data_dir())), widgets, false);
             s.look(l.clone());
-            if widgets {
-                l.work(|l| {
-                    if let Ok(v) = shots::cards(0.75) {
-                        l.send(Msg::Cards(v));
-                    }
-                });
-            }
+            s.dress(l.clone());
             l.work(move |l| while WaitForSingleObject(HANDLE(front as _), INFINITE) == WAIT_OBJECT_0 && l.send(Msg::Front) {});
             s
         })
@@ -800,7 +806,7 @@ pub fn picture(widgets: bool, tab: Tab, dark: bool) -> Result<Pixels> {
         s.cfg.dark = "scene:ink".into();
     }
     if widgets {
-        s.cards = shots::cards(1.0)?.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
+        s.cards = shots::cards(1.0, shots::usual())?.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
     }
     for c in s.choices() {
         let of = c.clone();

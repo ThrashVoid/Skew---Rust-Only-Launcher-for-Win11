@@ -239,14 +239,14 @@ jobs:
         if: always()
         shell: pwsh
 
-  # The top of every window with coloured title bars turned on in Windows, at three sizes; and every switch in the settings.
+  # The top of every window with coloured title bars turned on in Windows, at three sizes; every switch in the settings; and that all follows the wallpaper.
   looks:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        test: [top, switches, music, memory]
+        test: [top, switches, music, memory, colour]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

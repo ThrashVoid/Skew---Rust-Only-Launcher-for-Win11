@@ -7,7 +7,7 @@ on:
         description: A release, such as v0.1.0, or the number of a run of ci whose files are ready
         required: true
       test:
-        description: What is tried, mouse, top, switches, memory or music, or tour for pictures of everything
+        description: What is tried, mouse, top, switches, memory, music or colour, or tour for pictures of everything
         default: mouse
 
 permissions:

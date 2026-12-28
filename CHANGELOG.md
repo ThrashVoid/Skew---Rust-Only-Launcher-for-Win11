@@ -6,6 +6,8 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 
 - Settings, About names who makes Skew and has "Open-source licenses", which opens the notices of everything that is built in. The credits to other projects are on the page of the project.
 - Opening a newer `skew.exe` while an older one runs starts the newer one. Before, it only opened the settings of the old one.
+- One colour everywhere, taken from the wallpaper: dock, Start, panels, widgets and every open window change together when the wallpaper does, that of Windows or a living one, on every screen. Before, widgets on the wallpaper of Windows stayed orange, and open windows kept the colour they had started with. A grey wallpaper gives a light grey. A colour chosen in Settings, Appearance still comes first.
+- Ten more widgets, 56 in all: my day, a search field that opens Start, the colours of the wallpaper to copy, the moon, a battery ring, a stopwatch, the screens, a ring of 24 hours with the daylight on it, the date, and the weather in detail.
 
 ## 0.1.2
 

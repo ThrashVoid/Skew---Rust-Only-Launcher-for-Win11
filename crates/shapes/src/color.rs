@@ -101,6 +101,53 @@ pub fn accent(rgba: &[u8]) -> Option<Color> {
     Some(vivid(c))
 }
 
+/// What stands for a picture without colours: a light grey, cool enough that the glass does not turn brown.
+pub const PLAIN: Color = rgb(0xc3c9d6);
+/// The accent that goes with a wallpaper, whatever it shows. All of Skew asks here, so that it has one colour.
+pub fn theme(rgba: &[u8]) -> Color {
+    accent(rgba).unwrap_or(PLAIN)
+}
+/// The colours a picture is made of, the most important one first. Those that are much alike count once.
+pub fn swatches(rgba: &[u8], most: usize) -> Vec<Color> {
+    // By the upper four bits of each part.
+    let mut bins = vec![(0u32, [0u32; 3]); 4096];
+    for p in rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 128) {
+        let b = &mut bins[(p[0] as usize >> 4) << 8 | (p[1] as usize >> 4) << 4 | p[2] as usize >> 4];
+        b.0 += 1;
+        for (sum, v) in b.1.iter_mut().zip(p) {
+            *sum += *v as u32;
+        }
+    }
+    let all: Vec<(f32, Color)> = bins
+        .iter()
+        .filter(|b| b.0 > 0)
+        .map(|(n, s)| {
+            let part = |v: u32| v as f32 / *n as f32 / 255.0;
+            let c = Color { r: part(s[0]), g: part(s[1]), b: part(s[2]), a: 1.0 };
+            let most = c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b);
+            // A little of a strong colour is seen before a lot of grey.
+            ((*n as f32).sqrt() * (0.35 + most), c)
+        })
+        .collect();
+    let far = |a: Color, b: Color| ((a.r - b.r).powi(2) + (a.g - b.g).powi(2) + (a.b - b.b).powi(2)).sqrt();
+    let mut out: Vec<Color> = vec![];
+    while out.len() < most {
+        let score = |x: &(f32, Color)| {
+            let near = out.iter().map(|o| far(*o, x.1)).fold(1.0, f32::min);
+            if near < 0.12 {
+                0.0
+            } else {
+                x.0 * near
+            }
+        };
+        match all.iter().map(|x| (score(x), x.1)).max_by(|a, b| a.0.total_cmp(&b.0)) {
+            Some((s, c)) if s > 0.0 => out.push(c),
+            _ => break,
+        }
+    }
+    out
+}
+
 /// Same hue, in the range where it works as an accent on dark and light glass.
 pub fn vivid(c: Color) -> Color {
     let (h, s, l) = c.hsl();
@@ -224,6 +271,22 @@ mod tests {
         assert!(c.contrast(rgb(0x131318)) >= 5.0);
         assert!(c.hsl().1 < 0.1, "grey stays grey");
         assert_eq!(readable(Color::WHITE), Color::WHITE);
+    }
+    #[test]
+    fn every_picture_has_a_theme() {
+        let img = |hex: u32| [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255].repeat(500);
+        assert_eq!(theme(&img(0x808080)), PLAIN);
+        assert_eq!(theme(&[]), PLAIN);
+        assert_eq!(readable(PLAIN), PLAIN);
+        assert_eq!(Some(theme(&img(0x2050c0))), accent(&img(0x2050c0)));
+    }
+    #[test]
+    fn swatches_are_the_colours_of_the_picture() {
+        let part = |hex: u32, n: usize| [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255].repeat(n);
+        let v = swatches(&[part(0x203040, 600), part(0x223242, 300), part(0xe04020, 100)].concat(), 5);
+        assert_eq!(v.len(), 2, "two that are alike are one: {v:?}");
+        assert!(v.iter().any(|c| c.hex() == "#e04020"));
+        assert!(swatches(&[], 5).is_empty());
     }
     #[test]
     fn accent_follows_the_image() {

@@ -263,13 +263,13 @@ Check "the screen follows" ($b.text -match [regex]::Escape($names[1].Substring(6
 Say "Every widget"
 Clear-Desk
 $n = 0
-$all = ("clock dial dots calendar weather music todo year battery system hands tall binary week gone sky hours record levels volume mixer outputs focus until note habit rings cores network disks programs agenda screen photo code flip world lyrics folder machine words clips switches quote apps rates" -split " " | ForEach-Object {
-  "[[widgets]]`nkind = '$_'`nx = $(($n % 7) / 6)`ny = $([Math]::Floor($n / 7) / 6)`nscale = 0.5`nplate = true`ntext = '$(switch ($_) { photo { "$env:SKEW_HOME\green.png" } folder { "$env:SystemRoot\Media" } world { "Tokyo, New York, Atlantis" } apps { "Microsoft Edge, is not there" } rates { "EUR, USD, INR" } default { "Read" } })'`nuntil = '2030-01-01'"; $n++ }) -join "`n"
+$all = ("clock dial dots calendar weather music todo year battery system hands tall binary week gone sky hours record levels volume mixer outputs focus until note habit rings cores network disks programs agenda screen photo code flip world lyrics folder machine words clips switches quote apps rates day search colours moon charge stopwatch display round date air" -split " " | ForEach-Object {
+  "[[widgets]]`nkind = '$_'`nx = $(($n % 7) / 6)`ny = $([Math]::Floor($n / 7) / 7)`nscale = 0.5`nplate = true`ntext = '$(switch ($_) { photo { "$env:SKEW_HOME\green.png" } folder { "$env:SystemRoot\Media" } world { "Tokyo, New York, Atlantis" } apps { "Microsoft Edge, is not there" } rates { "EUR, USD, INR" } default { "Read" } })'`nuntil = '2030-01-01'"; $n++ }) -join "`n"
 Settings "scene:folds" $all; Change
-$null = Until { ([regex]::Matches((Ask).text, "widget Some")).Count -eq 46 } 15
+$null = Until { ([regex]::Matches((Ask).text, "widget Some")).Count -eq 56 } 15
 Start-Sleep 7; $r = Ask
 $drawn = ([regex]::Matches($r.text, "widget Some.* old false")).Count
-Check "all 46 are there and drawn: $drawn" ($drawn -eq 46)
+Check "all 56 are there and drawn: $drawn" ($drawn -eq 56)
 $l = Load 10; Say ("      with all of them: {0:n1} MB, and {1:n1} % of one core together with the wallpaper" -f (Memory), $l)
 Set-Clipboard "copied for the test"; Start-Sleep 1; Shot "9-wallpaper-widgets"
 Check "an app is found by its name" ((Ask).text -match "apps 1\b")

@@ -15,18 +15,36 @@ pub mod sound;
 pub mod studio;
 pub mod wall;
 
+use skew_core::color::{self, Color};
 use skew_core::store::Todo;
 
 /// What the dock hears as `SkewShellCall` when the small picture of the wallpaper is another one, or gone.
 pub const STILL: isize = 3;
-pub(crate) fn tell_dock() {
+/// The same for somebody who wants to search.
+pub const SEARCH: isize = 4;
+/// `false` when there is no dock.
+pub(crate) fn tell_dock(what: isize) -> bool {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, RegisterWindowMessageW};
+    use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW};
     unsafe {
-        if let Ok(h) = FindWindowW(windows::core::w!("SkewShell"), None) {
-            let _ = PostMessageW(Some(h), RegisterWindowMessageW(windows::core::w!("SkewShellCall")), WPARAM(STILL as usize), LPARAM(0));
-        }
+        let Ok(h) = FindWindowW(windows::core::w!("SkewShell"), None) else { return false };
+        // The click was ours, so only we can let the dock come to the front.
+        let mut dock = 0;
+        GetWindowThreadProcessId(h, Some(&mut dock));
+        let _ = AllowSetForegroundWindow(dock);
+        PostMessageW(Some(h), RegisterWindowMessageW(windows::core::w!("SkewShellCall")), WPARAM(what as usize), LPARAM(0)).is_ok()
     }
+}
+
+/// The colour for everything, as somebody has chosen it or as the dock has found it in the wallpaper.
+pub(crate) fn accent(look: &skew_core::config::Look, found: Option<Color>) -> Color {
+    let written = || std::fs::read_to_string(skew_platform::util::data_dir().join("accent")).ok().and_then(|c| Color::parse(&c));
+    let c = match look.accent.as_str() {
+        "windows" => skew_platform::util::system_look().accent.map(|c| color::readable(color::rgb(c))),
+        "" => found.or_else(written),
+        c => Color::parse(c),
+    };
+    c.unwrap_or(color::PLAIN)
 }
 
 pub(crate) fn todos(text: &str) -> Option<Vec<Todo>> {

@@ -956,6 +956,8 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Still) => self.wallpaper(),
+            Ev::Call(Call::Search) if self.panel() == Some(&What::Start) => {}
+            Ev::Call(Call::Search) => self.open(What::Start, None, None),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1338,14 +1340,13 @@ impl App {
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
-                let accent = accent.unwrap_or(skew_core::color::rgb(0x7aa2f7));
                 let glass = !self.walls.is_empty();
+                if !self.run.hands_off {
+                    // The windows of Skew take the same colour, and have not looked at the wallpaper.
+                    self.to.disk.accent(file("accent"), accent);
+                }
                 if accent != st.accent || glass {
                     st.accent = accent;
-                    if !self.run.hands_off {
-                        // The windows of Skew take the same colour, and have not looked at the wallpaper.
-                        self.to.disk.write(vec![(file("accent"), accent.hex())], Unsaved::default());
-                    }
                     self.look();
                     self.restyle();
                 }

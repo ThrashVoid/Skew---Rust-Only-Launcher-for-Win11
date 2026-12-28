@@ -75,6 +75,8 @@ pub enum Call {
     Quit = 2,
     /// There is another wallpaper of ours. `skew_desktop` says so.
     Still = skew_desktop::STILL,
+    /// Open Start to search. The widget for that says so.
+    Search = skew_desktop::SEARCH,
 }
 
 thread_local! {
@@ -284,6 +286,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             _ if m == call && call != 0 => push(Ev::Call(match w.0 {
                 n if n == Call::Quit as usize => Call::Quit,
                 n if n == Call::Still as usize => Call::Still,
+                n if n == Call::Search as usize => Call::Search,
                 _ => Call::Show,
             })),
             _ => return DefWindowProcW(h, m, w, l),

@@ -83,8 +83,8 @@ struct Shared {
 #[derive(Clone)]
 pub struct Wall(Arc<Shared>);
 impl Wall {
-    /// `changed` is called when the small picture is a new one.
-    pub fn start(changed: impl Fn(Arc<Pixels>) + Send + 'static) -> Result<Wall> {
+    /// `changed` is called with the name of a screen when the small picture of it is a new one.
+    pub fn start(changed: impl Fn(String, Arc<Pixels>) + Send + 'static) -> Result<Wall> {
         let bell = unsafe { CreateEventW(None, false, false, None)? };
         let s = Arc::new(Shared { speaker: Speaker::default(), asks: Default::default(), told: Default::default(), bell: bell.0 as isize });
         let mine = s.clone();
@@ -148,7 +148,7 @@ struct Painter {
     shared: Arc<Shared>,
     screens: Vec<Screen>,
     gpu: Weak<Gpu>,
-    changed: Box<dyn Fn(Arc<Pixels>) + Send>,
+    changed: Box<dyn Fn(String, Arc<Pixels>) + Send>,
     /// There is only the processor to draw with, so nothing moves.
     weak: bool,
 }
@@ -384,9 +384,7 @@ impl Painter {
         };
         match next {
             Some(Ok((first, live))) => {
-                if s.spec.main {
-                    self.small(&first);
-                }
+                self.small(&s.spec, &first);
                 if let Err(e) = lay(s.spec.sheets.cover, &first, 0) {
                     s.error = format!("{:08x} {}", e.code().0, e.message());
                 }
@@ -407,7 +405,7 @@ impl Painter {
                     s.coming = Some((Instant::now(), None, None));
                 }
                 if s.spec.main && std::fs::remove_file(Desktop::still(&util::data_dir())).is_ok() {
-                    crate::tell_dock();
+                    crate::tell_dock(crate::STILL);
                 }
             }
         }
@@ -545,15 +543,18 @@ impl Painter {
         next
     }
     /// For the glass of the dock and the colours of the widgets.
-    fn small(&self, p: &Pixels) {
+    fn small(&self, of: &Spec, p: &Pixels) {
         let k = SMALL as f32 / p.w.max(p.h) as f32;
         let s = p.shrink((p.w as f32 * k) as u32, (p.h as f32 * k) as u32);
-        let to = Desktop::still(&util::data_dir());
-        let part = to.with_extension("part");
-        if save_png(&part, &s).is_ok() && std::fs::rename(&part, &to).is_ok() {
-            crate::tell_dock();
+        // The dock takes its colour from the main screen.
+        if of.main {
+            let to = Desktop::still(&util::data_dir());
+            let part = to.with_extension("part");
+            if save_png(&part, &s).is_ok() && std::fs::rename(&part, &to).is_ok() {
+                crate::tell_dock(crate::STILL);
+            }
         }
-        (self.changed)(Arc::new(s));
+        (self.changed)(of.name.clone(), Arc::new(s));
     }
 }
 impl Live {

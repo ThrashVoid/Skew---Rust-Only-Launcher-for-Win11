@@ -567,7 +567,7 @@ impl State {
         }
     }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
-        let accent = skew_core::color::rgb(0x7aa2f7);
+        let accent = skew_core::color::PLAIN;
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
