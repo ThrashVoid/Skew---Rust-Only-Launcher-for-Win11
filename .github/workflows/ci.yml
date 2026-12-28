@@ -36,6 +36,7 @@ jobs:
         env: { SKEW_SHOW: 1 }
       # Fetches something small from GitHub.
       - run: cargo test --locked -p skew-shell only_the_file -- --ignored
+      - run: cargo test --locked -p skew-platform the_first_request -- --ignored --nocapture
 
   build:
     runs-on: windows-latest

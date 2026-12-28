@@ -17,7 +17,6 @@ $limits = [ordered]@{
   "memory.start" = 30    # MB that belong to Skew alone
   "memory"       = 45    # MB after every panel was opened many times
 }
-if ($env:GITHUB_EVENT_NAME -eq "pull_request") { $env:SKEW_IDLE_STORE = "1" }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path
