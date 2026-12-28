@@ -134,8 +134,23 @@ Check "installed" ((Ends $Setup "/S") -eq 0 -and (Test-Path "$home0\skew.exe"))
 $null = Ends "$home0\skew.exe" "--uninstall --quiet --purge"
 Check "everything is gone, settings too" (Until { @(Traces).Count -eq 0 -and -not (Test-Path $data) } 60)
 Say "      left: $(Traces) $(if (Test-Path $data) { $data })"
+# Explorer writes down what it starts after signing in, and it can take minutes to get there.
+function Begun { Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-Shell-Core/Operational"; Id = 9707 } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "skew" } | ForEach-Object { Say "      Windows itself, $($_.TimeCreated.ToString('T')): $($_.Message)" } }
+Begun
 Get-CimInstance Win32_Process | Where-Object { $_.Name -match "skew|explorer|^Un" } | ForEach-Object { $id = $_.ParentProcessId; Say "      runs: $($_.CommandLine), since $($_.CreationDate.ToString('T')), started by $((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName) ($id)" }
 Check "the taskbar is there" ([Hand]::Taskbar())
+
+Say "While somebody starts it again"
+Check "installed" ((Ends $Setup "/S") -eq 0 -and (Test-Path "$home0\skew.exe"))
+$null = Ends "$home0\skew.exe" "--uninstall --quiet --purge"
+# Its file is there for a second and a half longer, while what ran before ends.
+Start-Sleep -Milliseconds 700
+$began = try { [bool](Start-Process "$home0\skew.exe" -PassThru) } catch { $false }
+Check "it was started" $began
+Check "everything is gone, settings too" (Until { @(Traces).Count -eq 0 -and -not (Test-Path $data) } 60)
+Say "      left: $(Traces) $(if (Test-Path $data) { $data })"
+Check "the taskbar is there" (Until { [Hand]::Taskbar() } 15)
+Check "no process is left" (Until { (Copies).Count -eq 0 } 15)
 
 Say "$($failed.Count) failed"
 exit [int]($failed.Count -gt 0)

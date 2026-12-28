@@ -166,6 +166,16 @@ Section "Uninstall"
     ${EndIf}
     Sleep 250
     IntOp $0 $0 + 1
+    ; Longer than that means that somebody has started Skew meanwhile, as Windows does a while after signing in.
+    ${If} $0 == 30
+    ${OrIf} $0 == 60
+      StrCpy $3 $1
+      ${IfNot} ${Silent}
+        ; The questions have been answered.
+        StrCpy $3 " --quiet"
+      ${EndIf}
+      ExecWait '"$INSTDIR\skew.exe" --uninstall --setup$3'
+    ${EndIf}
   ${LoopUntil} $0 > 80
   Delete /REBOOTOK "$INSTDIR\skew.exe"
   Delete "$INSTDIR\${REMOVER}"
