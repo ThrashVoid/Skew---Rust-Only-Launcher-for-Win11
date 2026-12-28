@@ -710,26 +710,36 @@ fn heaven(p: &Pen, mut a: Rect, f: &Facts) {
     p.center(&i18n::percent(((1.0 - (share * std::f32::consts::TAU).cos()) * 50.0).round()), m.cut_bottom(20.0), 13.0, 600, p.c.text);
     disc(p, m.cx(), m.cy(), 31.0, share, lat < 0.0);
 }
-/// The moon, line by line. South of the equator it is lit from the other side.
+/// The moon, made of the pixels of the screen so that its edge is smooth. South of the equator it is lit from the other side.
 fn disc(p: &Pen, x: f32, y: f32, r: f32, share: f32, south: bool) {
     // On a light plate the dark side makes the edge of the lit one.
     p.p.circle(x, y, r, if p.c.dark { p.c.track } else { p.c.dim });
     let r = if p.c.dark { r } else { r - 1.5 };
+    let col = if p.c.dark { p.c.text } else { Color::WHITE };
+    let side = (r * 2.0 * p.p.scale).ceil().max(1.0) as u32;
+    let size = side as f32 / p.p.scale;
+    p.p.image_fit(&Bitmap::new(side, side, lit(side, share, south, col)), rect(x - size / 2.0, y - size / 2.0, size, size), 1.0);
+}
+/// The lit part of the moon in a square of so many pixels, looked at in 16 places each.
+fn lit(side: u32, share: f32, south: bool, col: Color) -> Vec<u8> {
     let edge = (share * std::f32::consts::TAU).cos();
-    let n = 44;
-    let h = 2.0 * r / n as f32;
-    for i in 0..n {
-        let dy = -r + (i as f32 + 0.5) * h;
-        let w = (r * r - dy * dy).max(0.0).sqrt();
+    let at = |i: u32| (i as f32 + 0.5) / (side * 4) as f32 * 2.0 - 1.0;
+    let inside = |x: f32, y: f32| {
+        let x = if south { -x } else { x };
+        let w = (1.0 - y * y).max(0.0).sqrt();
         // Growing it is lit on the right from the shadow line on, waning on the left up to it.
-        let (mut from, mut to) = if share < 0.5 { (edge * w, w) } else { (-w, -edge * w) };
-        if south {
-            (from, to) = (-to, -from);
-        }
-        if to - from > 0.3 {
-            p.p.fill(rect(x + from, y + dy - h / 2.0, to - from, h + 1.0), 0.0, if p.c.dark { p.c.text } else { Color::WHITE });
+        let (from, to) = if share < 0.5 { (edge * w, w) } else { (-w, -edge * w) };
+        from < x && x < to
+    };
+    let mut out = Vec::with_capacity((side * side * 4) as usize);
+    for y in 0..side {
+        for x in 0..side {
+            let n = (0..16).filter(|i| inside(at(x * 4 + i % 4), at(y * 4 + i / 4))).count();
+            let a = n as f32 / 16.0 * col.a;
+            out.extend([col.b * a, col.g * a, col.r * a, a].map(|v| (v * 255.0).round() as u8));
         }
     }
+    out
 }
 
 fn hours(p: &Pen, mut a: Rect, f: &Facts) {
