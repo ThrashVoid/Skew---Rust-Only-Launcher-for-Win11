@@ -54,10 +54,12 @@ function Shot($name) {
   } catch { Say "no picture of ${name}: $_" }
 }
 function Until($what, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return $true }; Start-Sleep -Milliseconds 200 }; $false }
+# A new Windows 11 asks its first questions on a page over everything, and can come back with it at any time.
+function Calm { Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 # With the real mouse. 1 is the button that goes on, 6 is yes, 7 is no.
 function Press($title, $id, $picture, $seconds = 20) {
   if (-not (Until { [Hand]::Button($title, $id) -ne [IntPtr]::Zero } $seconds)) { return $false }
-  Start-Sleep -Milliseconds 600
+  Calm; Start-Sleep -Milliseconds 600
   if ($picture) { Shot $picture }
   [Hand]::Click([Hand]::Button($title, $id)); $true
 }
@@ -69,7 +71,9 @@ $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"; $desktop = [Enviro
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Skew"; $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 function Said($name) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).$name }
 function Traces { @($home0, $other, "$menu\Skew.lnk", "$menu\Skew extras", "$desktop\Skew.lnk", $key, "HKCU:\Software\Classes\Directory\shell\skewfiles") | Where-Object { Test-Path $_ } }
-if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 10 }
+foreach ($i in 1..3) { Calm; Start-Sleep 4 }
+if (-not (Until { [Hand]::Taskbar() } 20)) { Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 5; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }; $null = Until { [Hand]::Taskbar() } 40 }
+if (-not (Test-Path $run)) { $null = New-Item $run -Force }
 Check "nothing is there before: $(Traces)" (@(Traces).Count -eq 0 -and -not (Test-Path $data))
 
 Say "Clicking through it, while Skew runs from another folder"
@@ -93,6 +97,7 @@ Check "Windows starts the installed one from now on" ((Get-ItemProperty $run).Sk
 Check "the settings are kept" ((Get-Content "$data\profiles\main\config.toml" -Raw) -match "welcomed = true")
 
 Say "Again, over the one that runs"
+New-Item -ItemType Directory -Force $home0 | Out-Null
 Set-Content "$home0\mine.txt" "somebody's own"
 Check "it ends well" ((Ends $Setup "/S") -eq 0)
 Check "nothing was opened" ((Copies).Count -eq 0)
