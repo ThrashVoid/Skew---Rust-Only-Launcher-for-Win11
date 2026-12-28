@@ -200,6 +200,7 @@ impl Player {
         let s = shared.clone();
         thread("player", move || {
             first();
+            crate::warm::warm();
             let mut i = Inside { player: note(|| "making the player".into(), || make(&s, film)).ok(), surface: None, shared: s, film };
             for job in todo {
                 note(|| "a job of the player".into(), || job(&mut i));

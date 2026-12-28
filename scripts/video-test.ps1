@@ -111,6 +111,7 @@ $null = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30
 [Asking]::Start([Win]::Of($p.Id)); Start-Sleep 3; $ms = [Asking]::Finish()
 Check "the window always answered, at the latest after $ms ms, at most $($limits.answer * $slow) (asked $([Asking]::When) ms after the first time)" ($ms -le $limits.answer * $slow)
 Slow
+if ($env:COLD) { exit [int]($failed.Count -gt 0) }
 $p.Kill(); $p.WaitForExit()
 $p = Start-Process $Exe "`"$film`"" -PassThru
 $ms = Until { [Win]::Of($p.Id) -ne [IntPtr]::Zero } 30

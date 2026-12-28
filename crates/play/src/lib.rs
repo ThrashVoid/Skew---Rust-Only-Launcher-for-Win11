@@ -6,6 +6,7 @@
 #![cfg(windows)]
 mod player;
 mod still;
+mod warm;
 
 pub use player::{News, Player};
 pub use still::pictures;

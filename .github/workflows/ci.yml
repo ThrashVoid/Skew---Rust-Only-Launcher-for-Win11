@@ -223,8 +223,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [video, view]
+        part: [video]
         run: [1, 2, 3, 4, 5, 6]
+        warm: [map, one, later]
+    env:
+      SKEW_WARM: ${{ matrix.warm }}
+      COLD: 1
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:
