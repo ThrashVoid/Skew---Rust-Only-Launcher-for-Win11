@@ -208,6 +208,8 @@ pub struct App {
     /// Parts of a wheel step not used yet.
     pub turned: i32,
     pub grab: crate::input::Grab,
+    /// A press during which the pointer was taken away, and when.
+    pub held: Option<(crate::input::Grab, Instant)>,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
     /// What the place with the focus is called.
@@ -349,6 +351,7 @@ impl App {
             key_used: false,
             turned: 0,
             grab: crate::input::Grab::None,
+            held: None,
             focus_tray: false,
             focus: None,
             focus_name: String::new(),

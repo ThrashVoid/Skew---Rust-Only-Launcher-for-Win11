@@ -45,6 +45,11 @@ public static class Hand {
     Real(); var h = WindowFromPoint(new Spot { X = x, Y = y }); uint pid; GetWindowThreadProcessId(h, out pid);
     var c = new StringBuilder(128); GetClassName(h, c, 128); return pid + " " + c;
   }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  public static string Front() {
+    var h = GetForegroundWindow(); uint pid; GetWindowThreadProcessId(h, out pid);
+    var c = new StringBuilder(128); GetClassName(h, c, 128); return pid + " " + c;
+  }
   public static IntPtr Window(uint of) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {

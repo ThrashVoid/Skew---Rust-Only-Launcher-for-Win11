@@ -52,8 +52,12 @@ function Is($name) { (Switches | Where-Object Name -eq $name | Select-Object -Fi
 function Flip($name) {
   $s = Switches | Where-Object Name -eq $name | Select-Object -First 1
   if (-not $s) { return $false }
+  $front = [Hand]::Front(); $under = [Hand]::Under($s.X, $s.Y)
   [Hand]::Click($s.X, $s.Y)
-  Wait 4 { $now = Is $name; $null -ne $now -and $now -ne $s.On }
+  $after = [Hand]::Front()
+  if (Wait 4 { $now = Is $name; $null -ne $now -and $now -ne $s.On }) { return $true }
+  Say "      ${name} at $($s.X), $($s.Y) did not change. Under the pointer $under; in front $front, then $after; now at $((Switches | Where-Object Name -eq $name | Select-Object -First 1).Y)"
+  $false
 }
 
 Say "Start and search"

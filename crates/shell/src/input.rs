@@ -51,6 +51,8 @@ pub enum Grab {
 const APP_DRAG: f32 = 5.0;
 const ISLAND_DRAG: f32 = 9.0;
 const TAKE_DRAG: f32 = 6.0;
+/// For so long a button that was pressed can still be let go after the pointer was taken away.
+const STILL_CLICK: Duration = Duration::from_millis(600);
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
@@ -75,7 +77,15 @@ impl App {
             Ev::Press(h, b, x, y) => self.press(h, b, x, y),
             Ev::Release(h, b, x, y) => self.release(h, b, x, y),
             // Letting go ourselves also reports this, perhaps after the next press.
-            Ev::Lost if !win::captured() => self.let_go(),
+            Ev::Lost if !win::captured() => {
+                // Another program that comes to the front takes the pointer away for a moment, but the button may still be let go
+                // right here. Then it was a click after all.
+                if matches!(self.grab, Grab::Press { .. }) {
+                    self.squeezed_out();
+                } else {
+                    self.let_go();
+                }
+            }
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
             Ev::Key(k) => self.key_down(k),
             Ev::Char(c) => self.typed(c),
@@ -346,6 +356,7 @@ impl App {
     }
 
     fn press(&mut self, h: isize, button: Button, sx: i32, sy: i32) {
+        self.held = None;
         let Some(n) = self.index(h) else { return };
         if matches!(self.grab, Grab::Window) {
             // Any other button means "never mind".
@@ -438,7 +449,10 @@ impl App {
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let monitor = self.screens[n].m.id;
-        let grab = std::mem::replace(&mut self.grab, Grab::None);
+        let mut grab = std::mem::replace(&mut self.grab, Grab::None);
+        if let Some((held, _)) = self.held.take().filter(|(_, t)| matches!(grab, Grab::None) && t.elapsed() < STILL_CLICK) {
+            grab = held;
+        }
         win::capture(None);
         match grab {
             Grab::Press { win, slot, place, label, button: b, x: x0, y: y0, .. } if win == h && b == button => {
@@ -498,6 +512,17 @@ impl App {
         // What was pressed may have taken the bar off this screen.
         if let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) {
             self.point(n, Some((x, y)));
+        }
+    }
+    /// The pointer was taken away during a press. It looks let go, but is remembered for a moment.
+    fn squeezed_out(&mut self) {
+        if let Grab::Press { win, slot, place, .. } = &self.grab {
+            let (win, slot, place) = (*win, *slot, *place);
+            self.held = Some((std::mem::replace(&mut self.grab, Grab::None), Instant::now()));
+            if let Some(n) = self.index(win) {
+                self.squeeze(n, slot, false);
+                self.feel(n, slot, place, None);
+            }
         }
     }
     /// The button was released where we could not see it.
