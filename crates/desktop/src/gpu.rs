@@ -32,6 +32,8 @@ pub struct Now {
     pub look: [f32; 4],
     /// Seconds, width by height, width, height.
     pub at: [f32; 4],
+    /// How often a picture is turned to the right, and its sharpness.
+    pub more: [f32; 4],
 }
 
 pub struct Gpu {

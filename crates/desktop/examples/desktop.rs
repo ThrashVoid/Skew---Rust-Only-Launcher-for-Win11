@@ -1,5 +1,5 @@
 //! The desktop on its own, without the dock: `desktop`, or what comes after `skew`, `--desktop` and `--wallpaper`.
-//! `desktop --picture out.png folds|ridges|snow|ink|choose|sound|turns|widgets|sheet [light] [de]` draws how it looks.
+//! `desktop --picture out.png folds|ridges|snow|ink|choose|sound|turns|pauses|widgets|sheet [light] [de]` draws how it looks.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 fn main() -> windows::core::Result<()> {
@@ -22,6 +22,7 @@ fn main() -> windows::core::Result<()> {
                 "choose" => studio::picture(false, studio::Tab::Look, dark)?,
                 "sound" => studio::picture(false, studio::Tab::Sound, dark)?,
                 "turns" => studio::picture(false, studio::Tab::Turns, dark)?,
+                "pauses" => studio::picture(false, studio::Tab::Rests, dark)?,
                 "widgets" => studio::picture(true, studio::Tab::Look, dark)?,
                 "sheet" => shots::sheet(dark)?,
                 scene => shots::desktop(shots::full(scene), (1920, 1080), 1.25, dark)?,

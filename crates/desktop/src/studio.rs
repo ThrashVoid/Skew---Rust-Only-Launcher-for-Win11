@@ -4,11 +4,12 @@ use skew_compose::Bitmap;
 use skew_core::color::Color;
 use skew_core::config::Config;
 use skew_core::date::Date;
-use skew_core::desktop::{day, Desktop, Fit, Kind, OnBattery, Play, Source, Turns, PICTURES, SCENES, VIDEOS};
+use skew_core::desktop::{day, Desktop, Fit, Kind, OnBattery, Play, Rest, Source, Turns, PICTURES, SCENES, VIDEOS};
 use skew_core::i18n::tr;
 use skew_core::{profile, rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, Monitor};
+use skew_platform::wins;
 use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui, TOP};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
@@ -35,6 +37,7 @@ pub enum Rail {
     Contrast,
     Saturation,
     Hue,
+    Sharpness,
     Size,
     Volume,
 }
@@ -44,6 +47,7 @@ pub enum Tab {
     Look,
     Sound,
     Turns,
+    Rests,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -69,6 +73,12 @@ pub enum Act {
     Skip,
     Dark(String),
     Photo,
+    Turn,
+    /// Ask which app the wallpaper should make room for.
+    Apps,
+    Rest(Rest),
+    Program,
+    Unrest(usize),
 }
 pub enum Msg {
     Thumb(String, Option<Pixels>),
@@ -78,6 +88,11 @@ pub enum Msg {
     /// Nothing was typed since: write it down.
     Typed(u32),
     Photo(String),
+    /// Windows may have another wallpaper.
+    Another,
+    /// What is open, and where somebody asked.
+    Open((f32, f32), Vec<Rest>),
+    Program(Rest),
 }
 pub struct Studio {
     cfg: Desktop,
@@ -182,6 +197,7 @@ impl Studio {
             Rail::Contrast => p.contrast / 2.0 + 0.5,
             Rail::Saturation => p.saturation / 2.0 + 0.5,
             Rail::Hue => p.hue / 2.0 + 0.5,
+            Rail::Sharpness => p.sharpness / 2.0 + 0.5,
             Rail::Volume => self.cfg.sound.volume,
             Rail::Size => self.cfg.widgets.get(self.picked).map_or(0.5, |w| (w.scale - 0.5) / 1.5),
         }
@@ -199,6 +215,7 @@ impl Studio {
             Rail::Contrast => p.contrast = v * 2.0 - 1.0,
             Rail::Saturation => p.saturation = v * 2.0 - 1.0,
             Rail::Hue => p.hue = v * 2.0 - 1.0,
+            Rail::Sharpness => p.sharpness = v * 2.0 - 1.0,
             Rail::Volume => self.cfg.sound.volume = (v * 50.0).round() / 50.0,
             Rail::Size => {
                 if let Some(w) = self.cfg.widgets.get_mut(self.picked) {
@@ -207,6 +224,12 @@ impl Studio {
                 }
             }
         }
+    }
+    /// Something is shown that is not one of ours, which are soft and fill every screen as they are.
+    fn files(&self) -> bool {
+        let c = &self.cfg;
+        let turns = c.turns.items.iter().filter(|_| c.turns.every > 0);
+        [&c.wallpaper, &c.dark].into_iter().chain(c.screens.values()).chain(turns).any(|w| !matches!(Source::parse(w), Source::Windows | Source::Scene(_)))
     }
     /// The free part of the main screen, in units of the design.
     fn room(&self) -> Rect {
@@ -313,9 +336,14 @@ impl Studio {
             return;
         }
         let mut row = a.cut_top(30.0);
-        for (t, n) in [(Tab::Look, "Look"), (Tab::Sound, "Sound"), (Tab::Turns, "Taking turns")] {
+        for (t, n) in [(Tab::Look, "Look"), (Tab::Sound, "Sound"), (Tab::Turns, "Taking turns"), (Tab::Rests, "Pauses")] {
             let (n, on) = (tr(n), self.tab == t);
-            let r = row.cut_left((ui.p.measure(n, 12.5, 600) + 22.0).min(row.w));
+            let w = ui.p.measure(n, 12.5, 600) + 22.0;
+            if w > row.w {
+                a.cut_top(2.0);
+                row = a.cut_top(30.0);
+            }
+            let r = row.cut_left(w.min(row.w));
             row.cut_left(3.0);
             if on {
                 ui.p.fill(r, 15.0, ui.c.track);
@@ -357,11 +385,28 @@ impl Studio {
                 self.hint(ui, a, tr("Click the wallpapers that should take turns."));
                 return;
             }
+            Tab::Rests => {
+                let b = [(OnBattery::Pause, "Stand still"), (OnBattery::Less, "Fewer frames"), (OnBattery::Go, "Go on")].map(|(b, n)| (tr(n), Act::Battery(b), self.cfg.play.on_battery == b));
+                self.pick(ui, &mut a, tr("On battery"), &b);
+                ui.text(tr("Stand still while these are open"), a.cut_top(22.0), 12.5, 500, ui.c.dim);
+                let n = self.cfg.rests.len();
+                if n > 0 {
+                    ui.list("rests", rect(a.x - 8.0, a.y, a.w + 16.0, (n as f32 * 34.0).min(a.h - 160.0)), 34.0, n);
+                    a.cut_top((n as f32 * 34.0).min(a.h - 160.0));
+                }
+                a.cut_top(6.0);
+                ui.button(a.cut_top(32.0), Some('\u{E710}'), tr("Add an app"), skew_window::Kind::Normal, Act::Apps);
+                a.cut_top(14.0);
+                self.hint(ui, a, tr("It also stands still behind windows, next to full-screen apps and while the PC is locked."));
+                return;
+            }
+        }
+        let files = self.files();
+        if files {
+            ui.icon_button(rect(a.right() - 28.0, a.y - 5.0, 28.0, 28.0), '\u{E7AD}', tr("Turn"), Act::Turn);
         }
         let fits = [(Fit::Fill, "Fill"), (Fit::Fit, "Fit"), (Fit::Stretch, "Stretch"), (Fit::Center, "Center")].map(|(f, n)| (tr(n), Act::Fit(f), self.cfg.fit == f));
         self.pick(ui, &mut a, tr("Pictures and videos"), &fits);
-        let b = [(OnBattery::Pause, "Stand still"), (OnBattery::Less, "Fewer frames"), (OnBattery::Go, "Go on")].map(|(b, n)| (tr(n), Act::Battery(b), self.cfg.play.on_battery == b));
-        self.pick(ui, &mut a, tr("On battery"), &b);
         let p = self.cfg.play;
         let part = |v: f32| format!("{:+.0}", v * 100.0).replace("+0", "0").replace("-0", "0");
         self.slider(ui, &mut a, tr("Speed"), &format!("{:.1}×", p.speed), Rail::Speed);
@@ -369,6 +414,9 @@ impl Studio {
         self.slider(ui, &mut a, tr("Contrast"), &part(p.contrast), Rail::Contrast);
         self.slider(ui, &mut a, tr("Saturation"), &part(p.saturation), Rail::Saturation);
         self.slider(ui, &mut a, tr("Hue"), &part(p.hue), Rail::Hue);
+        if files {
+            self.slider(ui, &mut a, tr("Sharpness"), &part(p.sharpness), Rail::Sharpness);
+        }
         if p != (Play { on_battery: p.on_battery, frames: p.frames, ..Play::default() }) {
             a.cut_top(6.0);
             ui.button(a.cut_top(30.0), None, tr("Back to normal"), skew_window::Kind::Normal, Act::Plain);
@@ -449,6 +497,13 @@ impl App for Studio {
             }
             ui.text(tr(w.kind.name()), q.inset(16.0, 0.0), 13.0, if i == self.picked { 600 } else { 500 }, ui.c.text);
             ui.spot(q, tr(w.kind.name()), Some(11.0), Act::Pick(i));
+            return;
+        }
+        if list == "rests" {
+            let Some(e) = self.cfg.rests.get(i) else { return };
+            let mut q = r.inset(8.0, 1.0);
+            ui.icon_button(q.cut_right(32.0), '\u{E711}', &format!("{} {}", tr("Remove"), e.name), Act::Unrest(i));
+            ui.text(&e.name, q, 13.0, 500, ui.c.text);
             return;
         }
         let cells = r.inset(8.0, 0.0).columns(COLS, 16.0);
@@ -636,6 +691,30 @@ impl App for Studio {
                 }
             }
             Act::Lock => self.cfg.locked = !self.cfg.locked,
+            Act::Turn => self.cfg.play.turn = (self.cfg.play.turn + 1) % 4,
+            Act::Apps => {
+                // Names come from the files of the programs, which can take a moment.
+                let has = self.cfg.rests.clone();
+                cx.link().work(move |l| {
+                    l.send(Msg::Open(how.at, open_apps(&has)));
+                });
+                return;
+            }
+            Act::Program => {
+                let owner = cx.window();
+                cx.link().work(move |l| {
+                    if let Some(f) = files(owner, Pick::Program).pop() {
+                        l.send(Msg::Program(rest(&f)));
+                    }
+                });
+                return;
+            }
+            Act::Rest(r) => self.cfg.rests.push(r),
+            Act::Unrest(i) => {
+                if i < self.cfg.rests.len() {
+                    self.cfg.rests.remove(i);
+                }
+            }
         }
         self.save();
     }
@@ -704,6 +783,24 @@ impl App for Studio {
                     self.save();
                 }
             }
+            Msg::Another => {
+                self.asked.retain(|c| !c.is_empty());
+                self.look(cx.link());
+            }
+            Msg::Open(at, apps) => {
+                let mut items: Vec<_> = apps.into_iter().map(|r| Item::new('\u{E737}', &r.name.clone(), Act::Rest(r))).collect();
+                if !items.is_empty() {
+                    items.push(Item::Line);
+                }
+                items.push(Item::new('\u{E8B7}', tr("Choose a program"), Act::Program));
+                cx.menu(at, items);
+            }
+            Msg::Program(r) => {
+                if !self.cfg.rests.iter().any(|o| o.is(&r.exe)) {
+                    self.cfg.rests.push(r);
+                    self.save();
+                }
+            }
             Msg::Front => {
                 util::foreground(hwnd(cx.window()));
                 cx.still();
@@ -748,14 +845,47 @@ impl Studio {
     }
 }
 
-/// Let somebody choose files. Blocks.
+fn rest(path: &str) -> Rest {
+    Rest { exe: path.rsplit('\\').next().unwrap_or(path).into(), name: wins::describe(path) }
+}
+/// The programs with a window, without ours and those in `has`, by name.
+fn open_apps(has: &[Rest]) -> Vec<Rest> {
+    let own = std::env::current_exe().map_or(String::new(), |p| p.to_string_lossy().to_lowercase());
+    let mut v: Vec<Rest> = vec![];
+    for w in wins::Lister::default().list() {
+        if !w.exe.is_empty() && w.exe.to_lowercase() != own && !has.iter().chain(&v).any(|r| r.is(&w.exe)) {
+            v.push(rest(&w.exe));
+        }
+    }
+    v.sort_by_key(|r| r.name.to_lowercase());
+    v
+}
+/// Call back whenever Windows has written down another wallpaper or colour. Blocks until `f` says that is enough.
+fn wallpapers(f: impl Fn() -> bool) {
+    unsafe {
+        let mut key = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, w!("Control Panel"), None, KEY_NOTIFY, &mut key).is_err() {
+            return;
+        }
+        while RegNotifyChangeKeyValue(key, true, REG_NOTIFY_CHANGE_LAST_SET, None, false).is_ok() {
+            // It writes several things, and then makes its own copy of the picture.
+            std::thread::sleep(Duration::from_millis(700));
+            if !f() {
+                return;
+            }
+        }
+    }
+}
+
 /// What somebody is asked to choose.
 #[derive(Clone, Copy, PartialEq)]
 enum Pick {
     Walls,
     Photo,
     Folder,
+    Program,
 }
+/// Let somebody choose files. Blocks.
 fn files(owner: isize, what: Pick) -> Vec<String> {
     let ask = || -> Result<Vec<String>> {
         unsafe {
@@ -763,6 +893,12 @@ fn files(owner: isize, what: Pick) -> Vec<String> {
             let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
             if what == Pick::Folder {
                 d.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)?;
+                d.Show(Some(hwnd(owner)))?;
+                return Ok(vec![util::take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?)]);
+            }
+            if what == Pick::Program {
+                d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("*.exe"), pszSpec: w!("*.exe") }])?;
+                d.SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
                 d.Show(Some(hwnd(owner)))?;
                 return Ok(vec![util::take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?)]);
             }
@@ -789,10 +925,11 @@ pub fn open(args: &[String]) -> Result<()> {
             return SetEvent(front);
         }
         let front = front.0 as isize;
-        run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 520.0) }, move |l| {
+        run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 570.0) }, move |l| {
             let mut s = Studio::new(Desktop::load(&Desktop::path(&util::data_dir())), widgets, false);
             s.look(l.clone());
             s.dress(l.clone());
+            l.work(|l| wallpapers(|| l.send(Msg::Another)));
             l.work(move |l| while WaitForSingleObject(HANDLE(front as _), INFINITE) == WAIT_OBJECT_0 && l.send(Msg::Front) {});
             s
         })
@@ -802,7 +939,11 @@ pub fn open(args: &[String]) -> Result<()> {
 pub fn picture(widgets: bool, tab: Tab, dark: bool) -> Result<Pixels> {
     let mut s = Studio::new(shots::full("folds"), widgets, true);
     s.tab = tab;
-    if tab != Tab::Look {
+    if tab == Tab::Look {
+        // With what is there for files.
+        s.cfg.dark = "beach.jpg".into();
+    } else {
+        s.cfg.rests = [("blender.exe", "Blender"), ("obs64.exe", "OBS Studio")].map(|(e, n)| Rest { exe: e.into(), name: n.into() }).to_vec();
         s.cfg.sound.volume = 0.4;
         s.cfg.turns = Turns { every: 60, shuffle: true, items: vec!["scene:folds".into(), "scene:snow".into(), "scene:ink".into()] };
         s.cfg.dark = "scene:ink".into();
