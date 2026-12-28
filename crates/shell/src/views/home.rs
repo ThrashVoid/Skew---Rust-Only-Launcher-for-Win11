@@ -1,16 +1,22 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{degrees, music_color};
+use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
-use skew_compose::Align;
+use skew_compose::{Align, Rippled};
+use skew_core::color::Color;
+use skew_core::config::Skin;
 use skew_core::date::{clock, countdown, minutes};
 use skew_core::i18n::{capital, long_date, tr, weekday_short};
 use skew_core::stash::StashKind;
 use skew_core::{rect, Rect};
 
-const W: f32 = 412.0;
-const PAD: f32 = 22.0;
-const LIST: f32 = 168.0;
+const W: f32 = 456.0;
+const PAD: f32 = 18.0;
+const LIST: f32 = 186.0;
+/// The line that is sung and the one after it.
+const WORDS: f32 = 44.0;
+/// From one crest of the progress to the next, how far it swings, and how thick it is.
+const WAVE: (f32, f32, f32) = (26.0, 2.6, 4.0);
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -38,67 +44,62 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
-const HEAD: f32 = 88.0;
-const MEDIA: f32 = 92.0;
-/// The line that is sung and the one after it.
-const WORDS: f32 = 44.0;
-const TIMER: f32 = 52.0;
-/// Between the parts. There are no cards: the space holds them together.
-const GAP: f32 = 16.0;
-const TABS: f32 = 36.0 + 8.0;
-
-fn calendar_height(st: &State) -> f32 {
-    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 6.0 + agenda_height(st) + 6.0 + 38.0
-}
-
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
-    let parts = [(h.media && st.track.is_some(), MEDIA), (h.media && !st.words().is_empty(), WORDS), (h.calendar, calendar_height(st)), (h.timer, TIMER), (tab(st).is_some(), TABS + LIST)];
-    let y = PAD * 2.0 + HEAD + parts.iter().filter(|p| p.0).map(|p| p.1 + GAP).sum::<f32>();
-    (W, y.min(ctx.h - super::super::layout::STRIP - 24.0))
+    let mut y = PAD + 50.0 + 12.0;
+    if h.media && st.track.is_some() {
+        y += 116.0 + 10.0;
+        if !st.words().is_empty() {
+            y += WORDS + 10.0;
+        }
+    }
+    if h.timer {
+        y += 52.0 + 10.0;
+    }
+    if tab(st).is_some() {
+        y += 36.0 + 10.0 + LIST + 10.0;
+    }
+    if h.calendar {
+        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+    }
+    (W, y.min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
-    let mut head = a.cut_top(HEAD);
-    let mut keys = head.cut_right(80.0);
-    keys.h = 34.0;
-    let set = keys.cut_right(36.0);
+    let mut head = a.cut_top(50.0);
+    a.cut_top(12.0);
+    let set = head.cut_right(36.0);
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     if let Some(r) = st.update.newer() {
-        let b = keys.cut_right(36.0).center(30.0, 30.0);
+        let b = head.cut_right(36.0).center(30.0, 30.0);
         ui.p.fill(b, 15.0, c.accent.alpha(0.18));
         ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
         ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
+        head.cut_right(8.0);
     }
-    ui.text(&st.clock(minutes(st.now)), rect(head.x - 2.0, head.y - 4.0, head.w, 62.0), 54.0, 600, c.text);
-    let mut day = capital(&long_date(st.today()));
-    if let Some(w) = &st.weather {
-        day = format!("{day}, {}", degrees(st, w.temp));
-    }
-    ui.text(&day, rect(head.x, head.y + 62.0, head.w + 80.0, 20.0), 14.0, 400, c.dim);
+    let time = st.clock(minutes(st.now));
+    let w = ui.p.measure(&time, 30.0, 600) + 6.0;
+    ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
+    head.cut_right(10.0);
+    ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
+    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if h.media && st.track.is_some() {
-        a.cut_top(GAP);
-        media(ui, a.cut_top(MEDIA));
+        media(ui, a.cut_top(116.0));
+        a.cut_top(10.0);
         if !st.words().is_empty() {
-            a.cut_top(GAP);
-            words(ui, a.cut_top(WORDS));
+            words(ui, a.cut_top(WORDS).inset(12.0, 0.0));
+            a.cut_top(10.0);
         }
     }
-    if h.calendar {
-        a.cut_top(GAP);
-        calendar(ui, a.cut_top(calendar_height(st)));
-    }
     if h.timer {
-        a.cut_top(GAP);
-        timer(ui, a.cut_top(TIMER));
+        timer(ui, a.cut_top(52.0));
+        a.cut_top(10.0);
     }
-    // On a low screen the lists take what is left, or nothing.
-    if let Some(on) = tab(st).filter(|_| a.h >= GAP + TABS + 90.0) {
-        a.cut_top(GAP);
+    if let Some(on) = tab(st) {
         let items: Vec<_> = tabs(st)
             .into_iter()
             .map(|t| {
@@ -111,32 +112,32 @@ pub fn draw(ui: &mut Ui) {
             })
             .collect();
         ui.segments(a.cut_top(36.0), &items);
-        a.cut_top(8.0);
-        lists(ui, a, on);
-    }
-}
-
-fn lists(ui: &mut Ui, mut list: Rect, on: Tab) {
-    let st = ui.st;
-    if on == Tab::Todo {
-        ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
-        list.cut_bottom(6.0);
-    }
-    let rows = rows(st, on);
-    if rows == 0 {
-        match on {
-            Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
-            Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
-            Tab::Notes if st.notes_denied => {
-                ui.empty(rect(list.x, list.y, list.w, list.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
-                let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
-                ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
-            }
-            Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+        a.cut_top(10.0);
+        let mut list = a.cut_top(LIST);
+        a.cut_top(10.0);
+        if on == Tab::Todo {
+            ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
+            list.cut_bottom(6.0);
         }
-    } else {
-        let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
-        ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+        let rows = rows(st, on);
+        if rows == 0 {
+            match on {
+                Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
+                Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
+                Tab::Notes if st.notes_denied => {
+                    ui.empty(rect(list.x, list.y, list.w, list.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
+                    let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
+                    ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
+                }
+                Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+            }
+        } else {
+            let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
+            ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+        }
+    }
+    if h.calendar {
+        calendar(ui, a);
     }
 }
 
@@ -158,7 +159,8 @@ fn media(ui: &mut Ui, r: Rect) {
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
     let open = player_target(st, &t.app);
-    let mut a = r;
+    ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
+    let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
     match &st.cover {
         Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
@@ -190,12 +192,21 @@ fn media(ui: &mut Ui, r: Rect) {
     let now = t.now();
     if t.duration > 0.0 {
         let line = rect(a.x, a.y + 3.0, a.w, 14.0);
-        let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
         let v = (now / t.duration) as f32;
-        ui.p.fill(bar, 2.0, c.track);
-        ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
+        let thumb = tint.mix(c.text, 0.3);
+        if st.pal.skin == Skin::Pixel {
+            let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+            ui.p.fill(bar, 2.0, c.track);
+            ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
+            if t.can_seek {
+                ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, thumb);
+            }
+        } else {
+            let left = t.playing.then(|| (t.duration - now).max(0.0) as f32);
+            let (length, swing, thick) = WAVE;
+            ui.out.ripple = Some(Rippled { r: line, value: v, left, calm: st.laptop.light, length, swing, thick, colors: [tint, c.track, if t.can_seek { thumb } else { Color::WHITE.alpha(0.0) }] });
+        }
         if t.can_seek {
-            ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, tint.mix(c.text, 0.3));
             let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
             s.role = Role::Slider;
             s.glow = None;
@@ -227,10 +238,10 @@ pub(super) fn transport_keys(ui: &mut Ui, keys: Rect, playing: bool, prev: Optio
         ui.icon_button(p, g::PREV, tr("Previous"), Act::Media(cmd));
     }
     if let Some(cmd) = toggle {
-        ui.p.fill(k.center(44.0, 32.0), 16.0, c.text);
+        ui.p.circle(k.cx(), k.cy(), 16.0, c.text);
         let ink = if c.dark { skew_core::color::rgb(0x111114) } else { skew_core::color::Color::WHITE };
         ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, k, 14.0, ink);
-        ui.spot(k.center(40.0, 32.0), if playing { tr("Pause") } else { tr("Play") }, 16.0, Act::Media(cmd));
+        ui.spot(k, if playing { tr("Pause") } else { tr("Play") }, 16.0, Act::Media(cmd));
     }
     if let Some(cmd) = next {
         ui.icon_button(n, g::NEXT, tr("Next"), Act::Media(cmd));
@@ -394,9 +405,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
             if on {
-                ui.p.fill(q, 18.0, c.accent);
+                ui.p.fill(q, 12.0, c.accent);
             } else if d == today {
-                ui.p.stroke(q, 18.0, 1.5, c.accent);
+                ui.p.stroke(q, 12.0, 1.5, c.accent);
             }
             let col = if on {
                 c.on_accent
@@ -410,20 +421,21 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
                 let n = st.agenda(d).len().min(3) as f32;
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
             }
-            ui.spot(q, &long_date(d), 18.0, Act::Day(d)).role = Role::Radio(on);
+            ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
         }
     }
-    a.cut_top(6.0);
+    a.cut_top(8.0);
     let list = st.agenda(st.day);
     if list.is_empty() {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
     }
     for (i, (start, end, title, place, own)) in list.iter().take(4).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
+        ui.p.fill(r, 11.0, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
-        ui.p.fill(rect(r.x + 2.0, r.y + 9.0, 4.0, r.h - 18.0), 2.0, if past { c.faint } else { c.accent });
-        r.cut_left(20.0);
+        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
+        r.cut_left(18.0);
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
         if let Some(k) = own {
@@ -438,7 +450,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 12.0, 400, c.faint);
         }
     }
-    a.cut_top(6.0);
+    a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
-    ui.field(a.cut_top(38.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+    ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
 }

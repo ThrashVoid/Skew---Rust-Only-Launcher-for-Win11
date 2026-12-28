@@ -361,6 +361,7 @@ impl Player {
             sprite.SetSize(Vector2 { X: w, Y: h })?;
             sprite.SetOffset(Vector3 { X: ((room.0 - w) / 2.0).round(), Y: ((room.1 - h) / 2.0).round(), Z: 0.0 })?;
             let r = Vector2 { X: radius, Y: radius };
+            sprite.SetBorderMode(windows::UI::Composition::CompositionBorderMode::Soft)?;
             sprite.SetClip(&compositor.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, r, r, r, r)?)?;
         }
         Ok(())

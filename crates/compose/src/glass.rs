@@ -192,6 +192,8 @@ impl Glass {
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+        // Otherwise a point of the screen is either inside or outside the round corners, and they get steps.
+        body.SetBorderMode(CompositionBorderMode::Soft)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
             v.StartAnimation(h!("Offset"), &place)?;

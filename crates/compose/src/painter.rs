@@ -464,6 +464,12 @@ impl<'a> Painter<'a> {
             Some(g)
         }
     }
+    /// A line of any form, with round ends.
+    pub(crate) fn line(&self, col: Color, width: f32, build: impl FnOnce(&ID2D1GeometrySink)) {
+        if let (Some(g), Some(b)) = (self.path(build), self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+        }
+    }
     /// The mark of Skew, as large as `a`: the first blade in one colour, the others in another.
     pub fn swirl(&self, a: Rect, first: Color, others: Color) {
         let (x, y, k) = (a.cx(), a.cy(), a.w.min(a.h) / 2.0);

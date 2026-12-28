@@ -33,7 +33,7 @@ $null = Point $dock "Start"; Look "start"
 $null = Point $dock "Quick settings*"; Look "quick"
 foreach ($t in "Sound", "Wi-Fi", "Bluetooth", "Power") { if (There $dock $t 0) { $null = Point $dock $t; Look "quick-$t" } }
 $null = Point $dock "Quick settings*"
-$null = Point $dock "Start" "Right"; Look "menu"
+$null = Point $dock "Start" "Right"; Look "menu"; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 $null = Point $dock "Quick settings*" "Right"; $null = Point $dock "Settings"; Look "settings-General"
 foreach ($t in "Appearance", "Bar", "Home panel", "Start and search", "Notifications", "Shortcuts", "VoidPad", "AI limits", "Weather and accounts", "Privacy", "About") { $null = Point $dock $t; [Hand]::Away(); Look "settings-$t" }
 $null = Point $dock "Close"

@@ -405,14 +405,18 @@ fn look(dark: Option<bool>) -> Look {
     if dark.is_none() {
         i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
     }
+    let drawn = dark.is_some();
     let dark = dark.unwrap_or(match cfg.look.theme {
         Theme::Dark => true,
         Theme::Light => false,
         Theme::Auto => sys.dark,
     });
     let own = || Color::parse(skew_core::config::Look::OWN).unwrap_or(Color::WHITE);
+    // What the dock found in the wallpaper.
+    let found = || std::fs::read_to_string(util::data_dir().join("accent")).ok().and_then(|c| Color::parse(&c));
     let accent = match cfg.look.accent.as_str() {
         "windows" => sys.accent.map(|c| skew_core::color::readable(skew_core::color::rgb(c))),
+        "" if !drawn => found(),
         c => Color::parse(c),
     };
     let motion = Motion {
@@ -682,6 +686,7 @@ impl<A: App> Host<A> {
                 p.all.SetSize(size)?;
                 let r = if square { 0.0 } else { radius * k };
                 let r = Vector2 { X: r, Y: r };
+                p.all.SetBorderMode(windows::UI::Composition::CompositionBorderMode::Soft)?;
                 p.all.SetClip(&self.gfx.compositor.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, r, r, r, r)?)?;
             }
             if let (Some(f), Some(to)) = (&mut l.float, float) {

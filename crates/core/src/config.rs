@@ -218,7 +218,7 @@ pub struct Look {
     pub album_colour: bool,
     /// The icons of apps in black and white on dark.
     pub dark_icons: bool,
-    /// 0 before the movement of Smooth was the usual one again.
+    /// Which of our own beginnings these settings come from: 0 for 0.1.0, 1 for 0.1.1, whose dock was not yet the one of Smooth.
     #[serde(default)]
     pub movement: u8,
 }
@@ -267,9 +267,9 @@ impl Bar {
 
 impl Bar {
     /// Only what the bar cannot do without.
-    pub const SIMPLE: &'static [Island] = &[Island::Apps, Island::Pill, Island::Status];
+    pub const SIMPLE: &'static [Island] = &[Island::Status, Island::Pill, Island::Apps];
     /// The meters too.
-    pub const FULL: &'static [Island] = &[Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Pill, Island::Network, Island::Status];
+    pub const FULL: &'static [Island] = &[Island::Disk, Island::Memory, Island::Cpu, Island::Status, Island::Pill, Island::Apps, Island::Ai];
     pub fn simple(&self) -> bool {
         self.order.iter().all(|i| i.fixed() || *i == Island::Tray)
     }
@@ -473,6 +473,7 @@ impl Default for General {
     }
 }
 impl Look {
+    const MOVEMENT: u8 = 2;
     /// The colour of Skew itself.
     pub const OWN: &'static str = "#ff6b57";
     /// What stands for it in the blocky look.
@@ -482,7 +483,7 @@ impl Look {
         match self.skin {
             Skin::Glass if more == 0.0 => Palette::new(dark, accent, self.tint),
             Skin::Glass => Palette::new(dark, accent, (self.tint + more).min(0.9)),
-            Skin::Pixel => Palette::pixel(dark, if self.accent == Look::OWN { Color::parse(Look::GRASS).unwrap_or(accent) } else { accent }),
+            Skin::Pixel => Palette::pixel(dark, if self.accent == Look::OWN || self.accent.is_empty() { Color::parse(Look::GRASS).unwrap_or(accent) } else { accent }),
         }
     }
 }
@@ -492,15 +493,15 @@ impl Default for Look {
             skin: Skin::Glass,
             theme: Theme::Auto,
             glass: Glass::Live,
-            tint: 0.55,
-            accent: Look::OWN.into(),
+            tint: 0.62,
+            accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
             dark_icons: false,
-            movement: 1,
+            movement: Look::MOVEMENT,
         }
     }
 }
@@ -508,13 +509,13 @@ impl Default for Bar {
     fn default() -> Self {
         Self {
             edge: Edge::Bottom,
-            order: Bar::SIMPLE.to_vec(),
+            order: Bar::FULL.to_vec(),
             all_screens: true,
             apps_on: AppsOn::Everywhere,
-            floating_panels: true,
+            floating_panels: false,
             hide: Hide::Never,
             reserve_space: true,
-            icon_size: 28.0,
+            icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,
             labels: true,
@@ -529,7 +530,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: false, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -630,17 +631,21 @@ impl Config {
         }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
-        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Apps, 0), (Island::Status, usize::MAX)] {
+        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
         // 0.1.0 wrote its hurried speed into the settings of everybody, chosen or not.
-        if std::mem::replace(&mut self.look.movement, 1) == 0 && self.look.speed == MotionSpeed::Snappy {
+        let written = std::mem::replace(&mut self.look.movement, Look::MOVEMENT);
+        if written == 0 && self.look.speed == MotionSpeed::Snappy {
             self.look.speed = MotionSpeed::Normal;
         }
-        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.55 };
-        self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 28.0 };
+        if written < Look::MOVEMENT {
+            self.like_smooth();
+        }
+        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -656,6 +661,24 @@ impl Config {
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
         }
         Config::parse(&t)
+    }
+    /// What 0.1.1 brought along itself becomes what Smooth has there. What somebody chose stays.
+    fn like_smooth(&mut self) {
+        let (look, bar) = (Look::default(), Bar::default());
+        self.bar.floating_panels = bar.floating_panels;
+        if self.look.accent == Look::OWN {
+            self.look.accent = look.accent;
+        }
+        if self.look.tint == 0.55 {
+            self.look.tint = look.tint;
+        }
+        if self.bar.icon_size == 28.0 {
+            self.bar.icon_size = bar.icon_size;
+        }
+        let order: Vec<_> = self.bar.order.iter().copied().filter(|i| *i != Island::Tray).collect();
+        if order == [Island::Apps, Island::Pill, Island::Status] || order == [Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Pill, Island::Network, Island::Status] {
+            self.bar.arrange(false);
+        }
     }
     /// What its file holds.
     pub fn text(&self) -> std::io::Result<String> {
@@ -702,8 +725,8 @@ mod tests {
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
-        assert!(Config::parse("[bar]\nall_screens = false").bar.floating_panels);
-        c.bar.floating_panels = false;
+        assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
+        c.bar.floating_panels = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
@@ -739,13 +762,25 @@ mod tests {
         assert_eq!(speed("[look]\nspeed = \"snappy\"\nmovement = 1"), MotionSpeed::Snappy);
     }
     #[test]
+    fn an_older_dock_becomes_the_one_of_smooth_once() {
+        let old =
+            "[look]\nmovement = 1\naccent = \"#ff6b57\"\ntint = 0.55\n[bar]\nfloating_panels = true\nicon_size = 28.0\norder = [\"apps\", \"pill\", \"tray\", \"status\"]\ntray_pins = [\"guid:1\"]";
+        let c = Config::parse(old);
+        assert_eq!((c.look.clone(), c.bar.floating_panels, c.bar.icon_size), (Look::default(), false, 26.0));
+        assert!(c.bar.order.starts_with(&[Island::Disk]) && c.bar.order.contains(&Island::Tray));
+        // What somebody chose stays, and so does what is chosen from now on.
+        let c = Config::parse("[look]\nmovement = 1\naccent = \"#4ade80\"\n[bar]\nicon_size = 32.0\norder = [\"status\", \"apps\", \"cpu\", \"pill\"]");
+        assert_eq!((c.look.accent.as_str(), c.bar.icon_size, c.bar.order), ("#4ade80", 32.0, vec![Island::Status, Island::Apps, Island::Cpu, Island::Pill]));
+        assert!(Config::parse(&old.replace("movement = 1", "movement = 2")).bar.floating_panels);
+    }
+    #[test]
     fn few_islands_or_many() {
         let mut c = Config::default();
-        assert!(c.bar.simple());
+        assert!(!c.bar.simple());
         c.bar.toggle_tray_pin("guid:1");
         c.bar.arrange(true);
         assert!(c.bar.simple());
-        assert_eq!(c.bar.order, [Island::Apps, Island::Pill, Island::Tray, Island::Status]);
+        assert_eq!(c.bar.order, [Island::Tray, Island::Status, Island::Pill, Island::Apps]);
         c.bar.arrange(false);
         assert!(c.bar.order.contains(&Island::Cpu) && c.bar.order.contains(&Island::Tray));
     }
@@ -761,7 +796,7 @@ mod tests {
     #[test]
     fn one_bad_value_costs_one_value() {
         let c = Config::parse("[look]\ntint = \"lots\"\nglass = \"solid\"\n[general]\nname = \"Ola\"\nsize = \"gigantic\"\n[bar]\norder = [\"cpu\", \"cpu\"]\n");
-        assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.55, "Ola", Size::Normal));
+        assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.62, "Ola", Size::Normal));
         for must in [Island::Pill, Island::Apps, Island::Status] {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }

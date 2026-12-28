@@ -6,6 +6,7 @@ use crate::views;
 use skew_compose::glass::{fade, go, scale, zoom};
 use skew_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use skew_compose::play;
+use skew_compose::ripple::{Ripple, Rippled};
 use skew_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use skew_core::color::Color;
 use skew_core::config::Edge;
@@ -255,6 +256,7 @@ pub struct Page {
     focus: Option<Frame>,
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
+    ripple: Option<Ripple>,
     marquee: Option<(Rect, String, Marquee)>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
@@ -297,6 +299,7 @@ impl Page {
             focus: None,
             caret: None,
             wave: None,
+            ripple: None,
             marquee: None,
             sprites: HashMap::new(),
             gone: vec![],
@@ -434,6 +437,19 @@ impl Page {
                 }
             }
         }
+        if let Some(to) = self.out.ripple.map(|w| Rippled { calm: w.calm || cx.motion.reduced, ..w }) {
+            let kept = self.ripple.as_mut().is_some_and(|w| w.update(cx.gfx, to).unwrap_or(false));
+            if !kept {
+                if let Some(w) = self.ripple.take() {
+                    self.drop_part(&w.visual);
+                }
+                let w = Ripple::new(cx.gfx, to, k)?;
+                kids.InsertAtTop(&w.visual)?;
+                self.ripple = Some(w);
+            }
+        } else if let Some(w) = self.ripple.take() {
+            self.drop_part(&w.visual);
+        }
         match self.out.marquee.clone() {
             Some((r, t, s)) => {
                 let r = px(r, k);
@@ -494,7 +510,7 @@ impl Page {
                     if live.sprite.draw != s.draw {
                         d.color(cx.gfx, *col)?;
                     }
-                    d.go(r, q * 0.5, cx.motion.follow(), cx.motion.content_in())?;
+                    d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
                 }
                 _ => {
                     let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;

@@ -1,17 +1,16 @@
 //! Start and search are one panel: typing turns the first into the second.
 use crate::state::*;
 use crate::ui::*;
-use skew_core::config::Edge;
 use skew_core::i18n::tr;
 use skew_core::{rect, Rect};
 use skew_platform::apps::App;
 use std::collections::HashSet;
 
 const PAD: f32 = 18.0;
-const COLS: usize = 5;
-const TILE: f32 = 98.0;
+const COLS: usize = 6;
+const TILE: f32 = 92.0;
 /// The search field and the row below it. Both stay where they are when typing turns Start into the results.
-const FIELD: f32 = 46.0;
+const FIELD: f32 = 48.0;
 const FOOT: f32 = 40.0;
 const BELOW: f32 = 12.0 + FIELD + 10.0 + FOOT;
 pub const ROWS: usize = 7;
@@ -121,27 +120,16 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
     let apps = listed_height(st).min(34.0 + if compact { 6.5 * SLIM } else { 2.4 * TILE });
     let list = pins * high + recent_height(st) + apps;
-    (if compact { NARROW } else { 596.0 }, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
+    (if compact { NARROW } else { 640.0 }, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    // The field is next to the dock, where the hand already is.
-    let bottom = st.cfg.bar.edge == Edge::Bottom;
-    let (mut foot, field) = if bottom {
-        let foot = a.cut_bottom(FOOT);
-        a.cut_bottom(10.0);
-        let field = a.cut_bottom(FIELD);
-        a.cut_bottom(12.0);
-        (foot, field)
-    } else {
-        let field = a.cut_top(FIELD);
-        a.cut_top(12.0);
-        let foot = a.cut_bottom(FOOT);
-        a.cut_bottom(10.0);
-        (foot, field)
-    };
+    let field = a.cut_top(FIELD);
+    a.cut_top(12.0);
+    let mut foot = a.cut_bottom(FOOT);
+    a.cut_bottom(10.0);
     ui.field(field, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     if searching(st) {
         return results(ui, a, foot);
@@ -178,7 +166,7 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
     let name = ui.st.app_name(id);
     let q = r.inset(4.0, 3.0);
     ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
-    ui.picture(&icon_of(ui.st, id), rect(q.cx() - 21.0, q.y + 12.0, 42.0, 42.0));
+    ui.picture(&icon_of(ui.st, id), rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0));
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
 }
 
@@ -257,7 +245,7 @@ pub fn body(ui: &mut Ui) {
             }
             let q = r.inset(4.0, 3.0);
             ui.spot(q, name, 16.0, act.clone());
-            let pic = rect(q.cx() - 21.0, q.y + 12.0, 42.0, 42.0);
+            let pic = rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0);
             ui.p.fill(pic, 13.0, c.accent.alpha(0.2));
             ui.p.icon(*glyph, pic, 20.0, c.accent);
             ui.center(name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, c.text);

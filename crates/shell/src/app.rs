@@ -1323,6 +1323,10 @@ impl App {
                 let glass = !self.walls.is_empty();
                 if accent != st.accent || glass {
                     st.accent = accent;
+                    if !self.run.hands_off {
+                        // The windows of Skew take the same colour, and have not looked at the wallpaper.
+                        self.to.disk.write(vec![(file("accent"), accent.hex())], Unsaved::default());
+                    }
                     self.look();
                     self.restyle();
                 }
@@ -1977,8 +1981,6 @@ impl App {
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
-            // At rest there is no pill, and the clock is the button for it.
-            _ if self.screen(monitor).is_none_or(|s| s.island(Island::Pill).is_none()) => Island::Status,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
