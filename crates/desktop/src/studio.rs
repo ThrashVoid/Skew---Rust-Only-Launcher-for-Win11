@@ -716,6 +716,8 @@ impl App for Studio {
             self.cfg = Desktop::load(&Desktop::path(&util::data_dir()));
             self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
             self.monitors = util::monitors();
+            // The one of Windows may be another one by now.
+            self.asked.retain(|c| !c.is_empty());
             self.look(cx.link());
             self.dress(cx.link());
             self.fields(cx);

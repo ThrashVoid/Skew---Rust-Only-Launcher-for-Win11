@@ -14,6 +14,12 @@ using System; using System.Runtime.InteropServices;
 public static class Paper {
   [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SetText(uint what, uint n, string v, uint how);
   public static void Set(string path) { SetText(20, 0, path, 3); }
+  [StructLayout(LayoutKind.Sequential)] struct Spot { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint how);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+  // Minimize what lies there.
+  public static void Aside(int x, int y) { ShowWindow(GetAncestor(WindowFromPoint(new Spot { X = x, Y = y }), 2), 6); }
 }
 "@
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-colour-test"
@@ -73,12 +79,13 @@ foreach ($n in "blue", "red", "grey", "blue") {
 $null = $studio.CloseMainWindow(); if (-not $studio.WaitForExit(5000)) { $studio.Kill() }
 
 Say "Widgets that are clicked"
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 $r = Ask
 # $x and $y: how far into it, 0 to 1.
 function Press($kind, $x, $y) {
   if ($r -notmatch "widget Some\($kind\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") { Say "      no $kind"; return }
   $at = ([int]$Matches[1] + [int]([int]$Matches[3] * $x)), ([int]$Matches[2] + [int]([int]$Matches[4] * $y))
+  # The console of the machine lies over the desktop, and Explorer does not put it away while its taskbar is hidden.
+  foreach ($i in 1..4) { if ([Hand]::Under($at[0], $at[1]) -match "SkewWidget") { break }; [Paper]::Aside($at[0], $at[1]); Start-Sleep 1 }
   Say "      on ${kind}: $([Hand]::Under($at[0], $at[1]))"
   [Hand]::Click($at[0], $at[1])
 }
