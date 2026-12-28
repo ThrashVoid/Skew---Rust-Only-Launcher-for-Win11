@@ -48,8 +48,18 @@ pub fn set_autostart(on: bool) -> Done {
 fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
+/// Where Skew is installed, or would be. The setup lets people choose.
 fn home() -> PathBuf {
-    folder("LOCALAPPDATA", r"Programs\Skew")
+    let chosen = util::reg_text(HKEY_CURRENT_USER, REMOVE, "InstallLocation").map(PathBuf::from);
+    chosen.filter(|p| p.is_absolute()).unwrap_or_else(|| folder("LOCALAPPDATA", r"Programs\Skew"))
+}
+/// What `installer/skew.nsi` puts beside the program.
+fn remover() -> PathBuf {
+    home().join("Uninstall Skew.exe")
+}
+/// Windows does not mind capital letters in paths.
+fn same(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 fn shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Skew.lnk")
@@ -73,7 +83,8 @@ pub fn install() -> Done {
     // Shortcuts are written by a COM object.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
     let (from, to) = (exe(), home().join("skew.exe"));
-    if from != to {
+    let elsewhere = !same(&from, &to);
+    if elsewhere {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
@@ -81,35 +92,56 @@ pub fn install() -> Done {
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    for (k, v) in [
-        ("DisplayName", APP),
-        ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", env!("CARGO_PKG_AUTHORS")),
-        ("DisplayIcon", &path),
-        ("InstallLocation", &home().to_string_lossy()),
-        ("UninstallString", &format!("\"{path}\" --uninstall")),
-        ("QuietUninstallString", &format!("\"{path}\" --uninstall --quiet")),
-    ] {
+    for (k, v) in
+        [("DisplayName", APP), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("Publisher", env!("CARGO_PKG_AUTHORS")), ("DisplayIcon", &path), ("InstallLocation", &home().to_string_lossy())]
+    {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
+    }
+    // The setup has written its own.
+    if !remover().exists() {
+        util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "UninstallString", &format!("\"{path}\" --uninstall"))?;
+        util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "QuietUninstallString", &format!("\"{path}\" --uninstall --quiet"))?;
     }
     for (k, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
         util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
-    skew_view::kinds::offer(&to);
-    if from != to {
-        // From now on Windows starts the installed copy, not the downloaded one.
-        if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
-        }
+    known(&to)?;
+    if elsewhere {
         Command::new(&to).spawn().map_err(wrong)?;
     }
     Ok(())
 }
 
+/// Windows starts the installed copy from now on, not the downloaded one, and offers it for the files it can open.
+fn known(to: &Path) -> Done {
+    skew_view::kinds::offer(to);
+    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", to.display()))?;
+    }
+    Ok(())
+}
+/// The setup asks for this before it writes: every copy of Skew ends by itself and gives Windows back what it had taken.
+/// `file` is what will be written; the copy installed so far may lie in another folder.
+pub fn make_room(file: &Path) -> Done {
+    leave();
+    stop(&home().join("skew.exe"))?;
+    stop(file)
+}
+/// And for this once the files are there.
+pub fn set_up() -> Done {
+    known(&exe())
+}
+/// Every part of Skew that runs ends. They are the same file, which cannot be replaced or deleted while they do.
+fn leave() {
+    call(Call::Quit);
+    skew_window::close_all();
+    skew_desktop::run(&["--quit".into()]);
+}
+
 /// After an update: *Installed apps* in Windows should show the version that is there now.
 pub fn refresh() {
     let to = home().join("skew.exe");
-    if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
+    if !same(&exe(), &to) || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
         return;
     }
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
@@ -121,9 +153,16 @@ pub fn refresh() {
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 /// With `--quiet` nothing is asked: settings stay, unless `--purge` is there as well.
+/// With `--setup` the uninstaller has asked whether to remove Skew, and it removes the files itself.
 pub fn uninstall(how: &[String]) -> Done {
     let has = |f: &str| how.iter().any(|a| a == f);
-    let (quiet, purge) = (has("--quiet"), has("--purge"));
+    let (quiet, purge, setup) = (has("--quiet"), has("--purge"), has("--setup"));
+    if !setup && remover().exists() {
+        // It knows what the setup has brought along.
+        return Command::new(remover()).args(quiet.then_some("/S")).args(purge.then_some("/PURGE")).spawn().map(drop).map_err(wrong);
+    }
+    // For the uninstaller to know that everything has to stay.
+    let stay = || if setup { std::process::exit(3) } else { Ok(()) };
     let ask = |text: &str, kind: MESSAGEBOX_STYLE| {
         if quiet {
             // The only question that is not about going on is the one with "no" as its default.
@@ -131,7 +170,7 @@ pub fn uninstall(how: &[String]) -> Done {
         }
         unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) }
     };
-    if ask(tr("Remove Skew from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if !setup && ask(tr("Remove Skew from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     // Before anything is gone. Without questions it is left alone: Windows would ask for an administrator.
@@ -139,14 +178,12 @@ pub fn uninstall(how: &[String]) -> Done {
     if !quiet && skew_debloat::changed() && ask(tr("Skew has changed settings of Windows for you. Put them back as they were?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         let fine = Command::new(exe()).args(["--debloat", "--undo", "all"]).status().is_ok_and(|s| s.success());
         if !fine && ask(tr("Not everything could be put back. Remove Skew anyway?"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES {
-            return Ok(());
+            return stay();
         }
     }
-    let to = home().join("skew.exe");
-    call(Call::Quit);
-    // They are the same file, which could not go while they run.
-    skew_window::close_all();
-    skew_desktop::run(&["--quit".into()]);
+    let home = home();
+    let to = home.join("skew.exe");
+    leave();
     skew_files::takeover::give_back();
     skew_view::kinds::withdraw();
     std::thread::sleep(Duration::from_millis(1500));
@@ -160,9 +197,11 @@ pub fn uninstall(how: &[String]) -> Done {
         }
     }
     set_autostart(false)?;
-    let _ = std::fs::remove_file(shortcut());
     crate::update::clean_beside(&to);
-    util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
+    if !setup {
+        let _ = std::fs::remove_file(shortcut());
+        util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
+    }
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os("SKEW_HOME").is_none() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
@@ -170,15 +209,18 @@ pub fn uninstall(how: &[String]) -> Done {
     } else if ours {
         skew_core::store::forget(&util::data_dir());
     }
+    if setup {
+        return Ok(());
+    }
     ask(tr("Skew has been removed."), MB_OK | MB_ICONINFORMATION);
-    if exe() == to {
+    if same(&exe(), &to) {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), home.display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         let _ = std::fs::remove_file(&to);
-        let _ = std::fs::remove_dir(home());
+        let _ = std::fs::remove_dir(home);
     }
     Ok(())
 }

@@ -72,7 +72,7 @@ needs many scripts is loaded beside the painting (`painter::foresee`).
 
 ## Glass
 
-All islands stand on one plate (`overlay::Dock`), round at both ends, and have no glass of their own. A panel is a glass by itself.
+Every island is a glass of its own, as in Smooth, with a gap to the next. A panel is a glass by itself.
 
 A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
 set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
@@ -104,8 +104,8 @@ oscillation.
 
 Three things move on layers of their own, so that they never have to know about each other:
 
-- An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back. The dock and its islands go together, as one plate
-  that keeps its size; only the icons rise in a wave from the pointer. The pill alone, with news while the dock is away, comes out from below itself.
+- An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back, in a wave that starts at the
+  pointer: the island under it sets off at once, the others follow and spread out from there. The pill alone, with news while the dock is away, comes out from below itself.
 - An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
   and hops.
 - The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.
@@ -400,8 +400,8 @@ unpacked, so none gets worse, and it is as fast as copying. It knows nothing of 
 - Sound comes in packets of some 20 ms, which never fit exactly. Every piece takes up the sound where the clock of the new file is, so what is off never adds up.
 - What a phone hid when somebody shortened a video stays hidden at the beginning of the new file.
 - The name of the new file is taken before anything is written, and only an unused one can be. The file is written under another name first.
-- A saved file gets its name as soon as all of it is written, and only then Skew waits until Windows has it on the disk. That can take most of a second
-  when the disk is busy, so nobody waits for it; if it fails, the editor says so. If the power goes in that moment, the new file may be damaged. The original is never touched.
+- Skew does not make Windows put a saved file on the disk at once. On a busy disk that took more than a second, and whoever looked at the file had to wait
+  as well. Windows does it by itself soon after, as with every copied file. If the power goes before that, the new file may be damaged. The original is never touched.
 
 `cargo test -p skew-cut -- --include-ignored` cuts a dozen kinds of video and has FFmpeg compare every picture with the source. Skew itself has no FFmpeg.
 
@@ -442,8 +442,9 @@ People's files come first, so these hold for every copy, move, rename and delete
 - Links are treated as links. What they lead to is neither copied nor deleted.
 - Undo takes back what really happened, not what was planned, and leaves alone what has changed since.
 
-Folders open in Skew through keys for this user only, which Windows forgets by itself at sign-out (they are volatile), so Explorer is back even if Skew is
-never started again. What was there before is written down in `explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back.
+Folders open in Skew through keys for this user only, and only while Skew runs. When it ends the keys go, and if it is killed its guard takes them away.
+They are volatile as well, so Windows forgets them at sign-out. `folders.on` remembers the switch for the next start. What was there before is written down in
+`explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back, and also remove keys with our name that no note mentions.
 
 Windows gives these to nobody, so they stay Explorer's: the Open and Save windows of other programs, “Show in folder” from programs that ask Explorer
 directly, the Control Panel, the Recycle Bin and other places that are not on a disk, and the inside of ZIP files.

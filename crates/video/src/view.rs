@@ -109,8 +109,6 @@ enum Msg {
     Folder(PathBuf),
     Saving(f64),
     Saved(std::result::Result<Vec<PathBuf>, Fault>),
-    /// What was said to be saved did not get to the disk.
-    Lost(Fault),
 }
 
 /// Small pictures that are wanted now: of this source, these key pictures, this high.
@@ -614,7 +612,7 @@ impl Editor {
                 .collect();
             let packed = begun.elapsed();
             let files: Vec<_> = if joined { vec![&runs[..]] } else { runs.chunks(1).collect() };
-            let (mut done, mut rest) = (vec![], vec![]);
+            let mut done = vec![];
             let mut told = Instant::now();
             for (i, f) in files.iter().enumerate() {
                 let from = &sources[f[0].source].path;
@@ -635,7 +633,6 @@ impl Editor {
                 match r {
                     Ok(r) => {
                         note(&format!("packed after {packed:.0?} {}, saved: {:.0?}", if missing.is_empty() { "(nothing to do)" } else { "" }, r.steps));
-                        rest.push(r.rest);
                         done.push(r.path)
                     }
                     Err(e) => {
@@ -645,12 +642,6 @@ impl Editor {
                 }
             }
             l.send(Msg::Saved(Ok(done)));
-            // A disk that is busy with something else takes its time for this, and nobody has to wait for it.
-            let begun = Instant::now();
-            if let Some(e) = rest.into_iter().find_map(|r| r.wait().err()) {
-                l.send(Msg::Lost(e));
-            }
-            note(&format!("on the disk after {:.0?}", begun.elapsed()));
         });
     }
 
@@ -1263,10 +1254,6 @@ impl App for Editor {
                 if let Some(s) = &mut self.saving {
                     s.0 = share;
                 }
-            }
-            Msg::Lost(e) => {
-                self.note = Note::Bad(tr(e.text()).into());
-                cx.say(tr(e.text()));
             }
             Msg::Saved(r) => {
                 self.saving = None;

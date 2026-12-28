@@ -2,6 +2,17 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## 0.1.1
+
+- Clicks in Skew's own windows count again: letting go of the button had cancelled every one of them, except on the button that maximizes. This was so in the file manager, the task manager, the video editor, the viewer, Debloat and Wallpaper.
+- In the file manager Tab goes to the places at the side, the arrows choose one and Enter opens it.
+- Folders open in File Explorer again when Skew is closed or "Open folders with Skew" is turned off. In 0.1.0 closing Skew did not give them back, and the entries could stay behind with the switch off.
+- The dock is made of sections again, each a glass of its own, and they spring out from the pointer one after another, as in Smooth.
+- A setup, `Skew-Setup.exe`: it lets you choose the folder, adds shortcuts and puts `Uninstall Skew.exe` beside the program.
+- A new mark: three blades that swirl while the pointer is on Start.
+- Dark icons, under Settings, Appearance: every app icon in black and white on a dark plate.
+- A saved video can be used at once, also while the disk is busy.
+
 ## 0.1.0
 
 The first release, 28 December 2026.

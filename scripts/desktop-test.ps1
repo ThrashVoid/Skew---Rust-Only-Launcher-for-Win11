@@ -507,6 +507,43 @@ $left = Copies
 Check "no process is left $($left.CommandLine -join ", ")" ($left.Count -eq 0)
 Clean
 
+Say "Folders open in Skew only while it runs"
+$classes = "HKCU:\Software\Classes"
+function Verb { (Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") }
+function Verbs($is, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (((Verb) -eq "skewfiles") -eq $is) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
+# Where a folder really opens: a window of ours is a process of its own.
+function InSkew {
+  Start-Process "$env:SystemRoot\Media"; $ours = $false
+  foreach ($i in 1..40) { if (Copies | Where-Object { $_.CommandLine -match "--files" }) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
+  Start-Sleep 1
+  Copies | Where-Object { $_.CommandLine -match "--files" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }
+  $ours
+}
+Set-Content "$env:SKEW_HOME\folders.on" ""
+foreach ($end in "--quit", "killed", "restored") {
+  Start-Process $Exe
+  $null = Until "hidden" 20
+  Check "with the switch on, a folder opens in Skew" ((Verbs $true 10) -and (InSkew))
+  if ($end -eq "--quit") { Run "--quit" }
+  elseif ($end -eq "killed") { Stop-Process -Id (Main).ProcessId -Force }
+  else { Run "--restore" }
+  Check "$end, it opens in Explorer again" ((Verbs $false 15) -and -not (InSkew))
+  Check "      and no key of ours is left" (-not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (Test-Path "$classes\Drive\shell\skewfiles"))
+  Check "      the switch is $(if ($end -eq "restored") { "off" } else { "still on" })" ((Test-Path "$env:SKEW_HOME\folders.on") -eq ($end -ne "restored"))
+  Start-Sleep 3
+}
+Clean
+# As 0.1.0 could leave it: the entries are there, and nothing remembers them.
+New-Item "$classes\Directory\shell\skewfiles\command" -Force | Out-Null
+Set-Item "$classes\Directory\shell\skewfiles\command" "`"$Exe`" --files `"%1`""
+Set-Item "$classes\Directory\shell" "skewfiles"
+Check "entries that nobody remembers" ((Verb) -eq "skewfiles")
+Start-Process $Exe
+Check "are gone after the next start" ((Verbs $false 20) -and -not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (InSkew))
+Run "--quit"
+Clean
+
 }
 if ($Part -in "", "kill") {
 Say "Killed at any moment"

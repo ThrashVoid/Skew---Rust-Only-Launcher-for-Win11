@@ -60,6 +60,16 @@ impl Carrier {
     }
 }
 
+/// Turns around and around from this angle, until something else is told to the angle.
+pub fn spin(v: &Visual, from: f32, turn: Duration) -> Result<()> {
+    let c = v.Compositor()?;
+    let (a, line) = (c.CreateScalarKeyFrameAnimation()?, c.CreateLinearEasingFunction()?);
+    a.InsertKeyFrame(0.0, from)?;
+    a.InsertKeyFrameWithEasingFunction(1.0, from + 360.0, &line)?;
+    a.SetDuration(span(turn))?;
+    a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+    v.StartAnimation(h!("RotationAngleInDegrees"), &a)
+}
 /// Leave the ground and land again, `up` pixels high, squashed a little on both occasions.
 /// The centre point of the visual is where it stands.
 pub fn hop(v: &Visual, up: f32, time: Duration) -> Result<()> {

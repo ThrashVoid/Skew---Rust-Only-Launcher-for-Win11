@@ -550,17 +550,9 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             first if first.is_none() || scene => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 let off = h - ctx.h;
-                if let Some(d) = layout::dock(st, ctx, &all) {
-                    glass(p, st, d.offset(0.0, off), d.h / 2.0);
-                }
-                for w in all.windows(2).filter(|w| !layout::cornered(ctx, w[1].0, w[1].1)) {
-                    p.fill(rect((w[0].1.right() + w[1].1.x) / 2.0 - 0.75, w[0].1.cy() - 10.0 + off, 1.5, 20.0), 0.75, st.pal.track);
-                }
                 for (i, r) in &all {
                     let what = What::Island(*i);
-                    if r.h > views::bar::H || layout::cornered(ctx, *i, *r) {
-                        glass(p, st, r.offset(0.0, off), views::radius(&what, r.h));
-                    }
+                    glass(p, st, r.offset(0.0, off), views::radius(&what, r.h));
                     view(p, st, ctx, &what, r.offset(0.0, off));
                 }
                 for (x, at) in list.iter().zip([0.36, 0.665]) {

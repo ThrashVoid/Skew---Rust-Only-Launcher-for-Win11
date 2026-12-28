@@ -219,7 +219,7 @@ pub fn icon(path: &str, px: i32) -> Option<Pixels> {
         }
         let p = image::from_hicon(h[0]);
         let _ = DestroyIcon(h[0]);
-        p.map(image::trim)
+        p.map(image::trim).map(image::dressed)
     }
 }
 

@@ -18,7 +18,7 @@ const TILE: (f32, f32) = (118.0, 128.0);
 /// Space around the entries.
 const PAD: f32 = 10.0;
 
-fn side(w: f32) -> f32 {
+pub fn side(w: f32) -> f32 {
     if w < 640.0 {
         0.0
     } else {
@@ -102,7 +102,7 @@ pub fn draw(f: &Files, ui: &mut Ui<Act>) {
         s = s.cut_left(w);
         let bin = s.cut_bottom(ROW + 4.0).inset(8.0, 2.0);
         ui.list(PLACES, s, ROW, f.places.len());
-        place(ui, bin, '\u{E74D}', tr("Recycle Bin"), None, false, false, Act::Bin);
+        place(ui, bin, '\u{E74D}', tr("Recycle Bin"), None, false, false, f.side == Some(f.places.len()), Act::Bin);
         a.cut_left(w);
         ui.p.fill(rect(a.x, a.y + 6.0, 1.0, a.h - 12.0), 0.0, c.line);
     }
@@ -205,10 +205,13 @@ fn path(f: &Files, r: Rect, ui: &mut Ui<Act>) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn place(ui: &mut Ui<Act>, r: Rect, glyph: char, name: &str, room: Option<(u64, u64)>, here: bool, over: bool, act: Act) {
+fn place(ui: &mut Ui<Act>, r: Rect, glyph: char, name: &str, room: Option<(u64, u64)>, here: bool, over: bool, on: bool, act: Act) {
     let c = ui.c;
     if here || over {
         ui.p.fill(r, 12.0, if over { c.accent.alpha(0.3) } else { c.track });
+    }
+    if on {
+        ui.p.stroke(r.inset(1.0, 1.0), 11.0, 2.0, c.accent);
     }
     ui.p.icon(glyph, rect(r.x + 12.0, r.y, 18.0, r.h), 15.0, if here { c.accent } else { c.dim });
     let mut a = rect(r.x + 40.0, r.y, r.w - 52.0, r.h);
@@ -303,7 +306,7 @@ pub fn row(f: &Files, list: Id, i: usize, r: Rect, ui: &mut Ui<Act>) {
         PLACES => {
             if let Some(p) = f.places.get(i) {
                 let q = r.inset(8.0, 1.0);
-                place(ui, q, p.glyph, &p.name, p.room, crate::names::same(&p.path, f.here()), f.over.as_ref() == Some(&p.path), Act::Place(p.path.clone()));
+                place(ui, q, p.glyph, &p.name, p.room, crate::names::same(&p.path, f.here()), f.over.as_ref() == Some(&p.path), f.side == Some(i), Act::Place(p.path.clone()));
             }
         }
         SHEET => sheet_row(f, i, r, ui),

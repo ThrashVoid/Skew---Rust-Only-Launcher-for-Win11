@@ -1,4 +1,4 @@
-# Publishes the very file that a run of the ci workflow has built and tested. Started by hand, with the number of that run.
+# Publishes the very files that a run of the ci workflow has built and tested. Started by hand, with the number of that run.
 name: release
 on:
   workflow_dispatch:
@@ -40,16 +40,25 @@ jobs:
           path: out
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-setup
+          path: out
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
       - name: It says the version it is published as
         run: |
           said=$(./out/skew.exe --version | tr -d '\r')
           echo "$said"
           [[ "$said" == "Skew $VERSION" ]]
-      - name: Publish, once the file has arrived whole
+      # People take the setup; skew.exe alone is what a running Skew fetches when it updates itself.
+      - name: Publish, once both files have arrived whole
         run: |
-          sum=$(sha256sum out/skew.exe | cut -d' ' -f1)
-          gh release create "v$VERSION" out/skew.exe --draft --target "$SHA" --title "Skew $VERSION" --notes-file "docs/releases/$VERSION.md"
-          there=$(gh release view "v$VERSION" --json assets --jq '.assets[] | select(.name == "skew.exe") | .digest' | tr -d '\r')
-          echo "here sha256:$sum, there $there"
-          [[ "$there" == "sha256:$sum" ]]
+          gh release create "v$VERSION" out/Skew-Setup.exe out/skew.exe --draft --target "$SHA" --title "Skew $VERSION" --notes-file "docs/releases/$VERSION.md"
+          for f in Skew-Setup.exe skew.exe; do
+            sum=$(sha256sum "out/$f" | cut -d' ' -f1)
+            there=$(gh release view "v$VERSION" --json assets --jq ".assets[] | select(.name == \"$f\") | .digest" | tr -d '\r')
+            echo "$f: here sha256:$sum, there $there"
+            [[ "$there" == "sha256:$sum" ]]
+          done
           gh release edit "v$VERSION" --draft=false --latest

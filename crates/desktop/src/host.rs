@@ -664,6 +664,7 @@ impl Host {
         let data = util::data_dir();
         let cfg = Desktop::load(&Desktop::path(&data));
         let shell = Config::load(&profile::settings(&data));
+        skew_platform::image::MONO.store(shell.look.dark_icons, std::sync::atomic::Ordering::Relaxed);
         // Those that stay as they are should not blink.
         let lies = |c: &Desktop| c.widgets.iter().map(|w| (w.kind, w.screen.clone(), [w.x, w.y, w.scale].map(f32::to_bits))).collect::<Vec<_>>();
         let same = lies(&cfg) == lies(&self.cfg) && shell == self.shell && !self.items.is_empty();
@@ -1395,8 +1396,9 @@ impl Host {
                 }
             }
             WM_CAPTURECHANGED => {
-                self.pull = None;
-                if let Some(d) = self.drag.take().filter(|d| d.moved) {
+                // Told late by the one before, it says nothing about a press on another widget.
+                self.pull.take_if(|p| p.0 == h);
+                if let Some(d) = self.drag.take_if(|d| d.window == h).filter(|d| d.moved) {
                     self.go(n, d.start);
                 }
             }

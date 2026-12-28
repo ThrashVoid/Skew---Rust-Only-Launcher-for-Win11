@@ -96,6 +96,8 @@ thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
     static PUMP: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static EDGE: RefCell<Edge> = RefCell::new(Edge::default());
+    /// We are giving the mouse back ourselves, because the button is up.
+    static LETTING_GO: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     /// The window covers its screen and has no frame.
@@ -159,6 +161,7 @@ pub struct Cx<'a, A: App> {
     pub size: (f32, f32),
     pointer: (Option<(f32, f32)>, Instant),
     over: Option<Id>,
+    ringed: bool,
     full: bool,
     paint: Paint,
     asks: Vec<Ask<A>>,
@@ -240,6 +243,10 @@ impl<A: App> Cx<'_, A> {
     }
     pub fn focused(&self) -> Option<Id> {
         *self.field
+    }
+    /// Tab has reached one of the buttons.
+    pub fn ringed(&self) -> bool {
+        self.ringed
     }
     /// Where the pointer is, if it is over the window, and since when it has not moved.
     pub fn pointer(&self) -> (Option<(f32, f32)>, Duration) {
@@ -389,6 +396,7 @@ struct Look {
 fn look(dark: Option<bool>) -> Look {
     let mut cfg = Config::load(&profile::settings(&util::data_dir()));
     let sys = util::system_look();
+    skew_platform::image::MONO.store(cfg.look.dark_icons, Relaxed);
     // For pictures, whatever is chosen on this computer.
     if dark.is_some() && std::env::var_os("SKEW_SKIN").is_some_and(|s| s == "pixel") {
         cfg.look.skin = Skin::Pixel;
@@ -432,7 +440,18 @@ impl<A: App> Host<A> {
     /// `paint`: what is painted again, unless the app says otherwise.
     fn call_for(&mut self, paint: Paint, f: impl FnOnce(&mut A, &mut Cx<A>)) {
         let over = self.pointer.0.and_then(|p| self.under(p));
-        let mut cx = Cx { full: self.before.is_some(), link: &self.link, fields: &mut self.fields, field: &mut self.field, size: self.size, pointer: self.pointer, over, paint, asks: vec![] };
+        let mut cx = Cx {
+            ringed: self.tab.is_some(),
+            full: self.before.is_some(),
+            link: &self.link,
+            fields: &mut self.fields,
+            field: &mut self.field,
+            size: self.size,
+            pointer: self.pointer,
+            over,
+            paint,
+            asks: vec![],
+        };
         f(&mut self.app, &mut cx);
         let (paint, asks) = (cx.paint, cx.asks);
         self.paint.push(paint);
@@ -1506,7 +1525,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             push(Ev::Down(b, double, fx, fy));
         };
         let up = |b| {
+            // Windows says `WM_CAPTURECHANGED` before this returns. That is not the mouse being taken away: the press still
+            // waits for its release, and would be forgotten.
+            LETTING_GO.set(true);
             let _ = ReleaseCapture();
+            LETTING_GO.set(false);
             push(Ev::Up(b, fx, fy));
         };
         match m {
@@ -1584,7 +1607,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 up(side());
                 return LRESULT(1);
             }
-            WM_CAPTURECHANGED => push(Ev::Lost),
+            // Also when a second button goes down, and then the mouse stays with us.
+            WM_CAPTURECHANGED if !LETTING_GO.get() && l.0 != h.0 as isize => push(Ev::Lost),
             WM_MOUSEWHEEL => {
                 let (cx, cy) = inside(x, y);
                 push(Ev::Wheel((w.0 >> 16) as i16 as f32 / WHEEL_DELTA as f32, cx, cy));

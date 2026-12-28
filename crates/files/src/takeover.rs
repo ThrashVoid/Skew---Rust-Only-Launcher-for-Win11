@@ -3,7 +3,11 @@
 //! What is changed are a few entries in the user's own part of the registry. Before the first change everything that
 //! was there is written to `explorer.json`; as long as that file exists there is something to give back. Every key
 //! made for it is of the kind that Windows forgets when the user signs out. So even if Skew is deleted by hand,
-//! File Explorer is back after the next sign-in. A normal start of Skew puts the entries in place again.
+//! File Explorer is back after the next sign-in.
+//!
+//! The entries are only there while Skew runs: when it ends, in whatever way, folders open in File Explorer again.
+//! `folders.on` remembers that the switch is on, and the next start puts the entries in place again.
+//! Whatever carries our name is taken away with them, whether it is written down or not.
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -62,9 +66,26 @@ fn file(dir: &Path) -> PathBuf {
 fn note(dir: &Path) -> Option<Note> {
     serde_json::from_slice(&std::fs::read(file(dir)).ok()?).ok()
 }
-/// Whether it is switched on. After signing in the entries themselves may still be missing.
+fn mark(dir: &Path) -> PathBuf {
+    dir.join("folders.on")
+}
+/// Whether it is switched on. The entries themselves are missing while Skew does not run.
+/// Version 0.1.0 had only the note.
 pub fn is_on(dir: &Path) -> bool {
-    file(dir).exists()
+    mark(dir).exists() || file(dir).exists()
+}
+/// The switch.
+pub fn switch(r: &mut dyn Registry, dir: &Path, exe: &Path, on: bool) -> Result<(), String> {
+    if on {
+        turn_on(r, dir, exe)?;
+        return std::fs::write(mark(dir), "").map_err(|e| {
+            turn_off(r, dir);
+            e.to_string()
+        });
+    }
+    let _ = std::fs::remove_file(mark(dir));
+    turn_off(r, dir);
+    Ok(())
 }
 
 pub fn turn_on(r: &mut dyn Registry, dir: &Path, exe: &Path) -> Result<(), String> {
@@ -90,14 +111,17 @@ pub fn turn_on(r: &mut dyn Registry, dir: &Path, exe: &Path) -> Result<(), Strin
     }
     Ok(())
 }
-/// Safe at any time, also twice or halfway through.
-pub fn turn_off(r: &mut dyn Registry, dir: &Path) {
-    let n = match note(dir) {
-        Some(n) => n,
-        // The note is damaged. What is certainly ours can still be told by its name.
-        None if is_on(dir) => lost(r),
-        None => return,
-    };
+/// Safe at any time, also twice or halfway through. Says whether there was anything to take away.
+pub fn turn_off(r: &mut dyn Registry, dir: &Path) -> bool {
+    let noted = file(dir).exists();
+    let known = noted && take_back(r, &note(dir).unwrap_or_default());
+    // The note can be damaged or gone, or hold ourselves as what was there before.
+    let ours = ours_in(r);
+    let left = take_back(r, &ours);
+    let _ = std::fs::remove_file(file(dir));
+    noted || known || left
+}
+fn take_back(r: &mut dyn Registry, n: &Note) -> bool {
     for w in n.values.iter().rev() {
         // Whoever has changed it since then knows better.
         if r.get(&w.key, &w.name).as_ref() == Some(&w.ours) {
@@ -112,14 +136,29 @@ pub fn turn_off(r: &mut dyn Registry, dir: &Path) {
     for k in n.keys.iter().rev() {
         r.drop_empty(k);
     }
-    let _ = std::fs::remove_file(file(dir));
+    !n.values.is_empty()
 }
-fn lost(r: &dyn Registry) -> Note {
-    let ours = |key: &str, name: &str, v: &str| if key.ends_with("\\shell") { v == VERB } else { v.contains(" --files") || key.contains(VERB) || name == "DelegateExecute" && v.is_empty() };
+/// What is certainly ours, told by its name.
+fn ours_in(r: &dyn Registry) -> Note {
+    let window = r.get(NEW_WINDOW, "");
+    let ours = |key: &str, name: &str, v: &str| {
+        if key.ends_with("\\shell") {
+            v == VERB
+        } else if name == "DelegateExecute" {
+            // Belongs to the command beside it, which may be somebody else's.
+            v.is_empty() && window.as_ref().is_none_or(|w| w.ends_with("\" --files"))
+        } else {
+            key.contains(VERB) || v.ends_with("\" --files")
+        }
+    };
     let mut n = Note::default();
     for (key, name, _) in wanted(Path::new("")) {
-        n.keys.extend(around(&key).map(String::from));
         if let Some(v) = r.get(&key, name).filter(|v| ours(&key, name, v)) {
+            for k in around(&key) {
+                if !n.keys.iter().any(|x| x == k) {
+                    n.keys.push(k.into());
+                }
+            }
             n.values.push(Was { key, name: name.into(), ours: v, before: None });
         }
     }
@@ -139,6 +178,7 @@ pub fn target(arg: &str) -> PathBuf {
 mod real {
     use super::Registry;
     use skew_platform::{disk, util};
+    use std::sync::Mutex;
     use windows::Win32::System::Registry::HKEY_CURRENT_USER as USER;
 
     pub struct User;
@@ -162,31 +202,45 @@ mod real {
             util::reg_delete_empty(USER, &at(key));
         }
     }
-    /// The switch in the settings.
-    pub fn set(on: bool) -> Result<(), String> {
-        let dir = util::data_dir();
-        let r = if on {
-            std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| super::turn_on(&mut User, &dir, &exe))
-        } else {
-            super::turn_off(&mut User, &dir);
-            Ok(())
-        };
+    /// A start and the switch must not write at the same time: one would take the other's entries for those of Windows.
+    static ONE: Mutex<()> = Mutex::new(());
+
+    fn change(on: bool) -> Result<(), String> {
+        let r = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| super::switch(&mut User, &util::data_dir(), &exe, on));
         disk::kinds_changed();
         r
+    }
+    /// The switch in the settings.
+    pub fn set(on: bool) -> Result<(), String> {
+        let _one = ONE.lock();
+        change(on)
     }
     pub fn on() -> bool {
         super::is_on(&util::data_dir())
     }
-    /// For `--restore` and for removing Skew.
+    /// For `--restore` and for removing Skew. Also finds what nothing remembers any more.
     pub fn give_back() {
+        let _ = set(false);
+    }
+    /// Skew ends: folders open in File Explorer until it runs again.
+    pub fn pause() {
+        let _one = ONE.lock();
+        let dir = util::data_dir();
         if on() {
-            let _ = set(false);
+            // Version 0.1.0 had no mark yet.
+            let _ = std::fs::write(super::mark(&dir), "");
+        }
+        if super::turn_off(&mut User, &dir) {
+            disk::kinds_changed();
         }
     }
-    /// At a normal start: Windows forgot the entries when the user signed out, or Skew has moved.
-    pub fn refresh() {
+    /// Skew starts: put the entries in place again, or take away what is left of them if the switch is off.
+    pub fn resume() {
+        let _one = ONE.lock();
         if on() {
-            let _ = set(true);
+            let _ = change(true);
+        } else if super::turn_off(&mut User, &util::data_dir()) {
+            disk::kinds_changed();
         }
     }
 }
@@ -334,6 +388,59 @@ mod tests {
         turn_off(&mut r, &d.0);
         same(&r, &Fake::default());
         assert!(!is_on(&d.0));
+    }
+    #[test]
+    fn entries_that_nothing_remembers_are_found() {
+        for before in [Fake::default(), other()] {
+            let d = Dir::new("forgotten");
+            let mut r = before.clone();
+            switch(&mut r, &d.0, Path::new(EXE), true).unwrap();
+            std::fs::remove_file(file(&d.0)).unwrap();
+            // Switched on once more, our own entries are not what was there before.
+            switch(&mut r, &d.0, Path::new(EXE), true).unwrap();
+            assert!(note(&d.0).unwrap().values.iter().all(|w| w.before.as_deref() != Some(VERB)));
+            std::fs::remove_file(file(&d.0)).unwrap();
+            switch(&mut r, &d.0, Path::new(EXE), false).unwrap();
+            assert!(!is_on(&d.0));
+            assert_ne!(r.get(r"Directory\shell", "").as_deref(), Some(VERB));
+            assert!(!r.keys.iter().any(|k| k.contains(VERB)), "{:?}", r.keys);
+            assert!(!r.values.keys().any(|k| k.0 == NEW_WINDOW));
+        }
+    }
+    #[test]
+    fn a_note_that_holds_ourselves_is_no_dead_end() {
+        let d = Dir::new("ourselves");
+        let mut r = Fake::default();
+        turn_on(&mut r, &d.0, Path::new(EXE)).unwrap();
+        let mut n = note(&d.0).unwrap();
+        n.keys.clear();
+        n.values.iter_mut().for_each(|w| w.before = Some(w.ours.clone()));
+        std::fs::write(file(&d.0), serde_json::to_vec(&n).unwrap()).unwrap();
+        turn_off(&mut r, &d.0);
+        same(&r, &Fake::default());
+    }
+    #[test]
+    fn an_end_keeps_the_switch_but_not_the_entries() {
+        let d = Dir::new("end");
+        let before = other();
+        let mut r = before.clone();
+        switch(&mut r, &d.0, Path::new(EXE), true).unwrap();
+        assert!(turn_off(&mut r, &d.0));
+        same(&r, &before);
+        assert!(is_on(&d.0));
+        assert!(!turn_off(&mut r, &d.0));
+        switch(&mut r, &d.0, Path::new(EXE), false).unwrap();
+        assert!(!is_on(&d.0));
+    }
+    #[test]
+    fn another_file_manager_on_win_e_stays() {
+        let d = Dir::new("another");
+        let mut before = Fake::default();
+        before.set(NEW_WINDOW, "", "other.exe").unwrap();
+        before.set(NEW_WINDOW, "DelegateExecute", "").unwrap();
+        let mut r = before.clone();
+        turn_off(&mut r, &d.0);
+        same(&r, &before);
     }
     #[test]
     fn what_windows_passes_on() {

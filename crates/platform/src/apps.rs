@@ -260,6 +260,9 @@ fn behind(id: &str) -> (String, String) {
 
 /// The icon of an app id or of any file. `px` is the wanted size in pixels.
 pub fn icon(id: &str, px: i32) -> Option<Pixels> {
+    plain_icon(id, px).map(image::dressed)
+}
+fn plain_icon(id: &str, px: i32) -> Option<Pixels> {
     if let Some(app) = id.strip_prefix(STEAM) {
         return steam_icon(app, px);
     }
@@ -380,7 +383,7 @@ pub fn sender_name(id: &str) -> String {
 pub fn sender_icon(id: &str) -> Option<Pixels> {
     let key = format!(r"Software\Classes\AppUserModelId\{id}");
     let path = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| reg_text(root, &key, "IconUri"))?;
-    image::load(&path, 128).ok()
+    image::load(&path, 128).ok().map(image::dressed)
 }
 fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     let root = PathBuf::from(reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")?);
@@ -391,7 +394,7 @@ fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     let file = hashed.or(old.exists().then_some(old));
     match file {
         Some(f) => image::load(&f.to_string_lossy(), px as u32).ok(),
-        None => icon(&root.join("steam.exe").to_string_lossy().replace('/', "\\"), px),
+        None => plain_icon(&root.join("steam.exe").to_string_lossy().replace('/', "\\"), px),
     }
 }
 
