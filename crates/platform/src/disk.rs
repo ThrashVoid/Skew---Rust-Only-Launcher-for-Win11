@@ -1,11 +1,9 @@
-//! Changing files, one step at a time. Nothing in here replaces anything that is there: whoever wants that has to
-//! move the old thing out of the way first. Errors carry the number Windows gave.
+//! Files as the shell of Windows sees them: the Recycle Bin, known folders, menus, and pulling with the mouse. Nothing in here
+//! replaces anything that is there. Errors carry the number Windows gave.
 use crate::slow::note;
 use std::cell::RefCell;
-use std::ffi::c_void;
 use std::io::{Error, ErrorKind, Result};
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf, Prefix};
 use std::rc::Rc;
 use windows::core::{implement, Ref, HRESULT, HSTRING, PCWSTR, PWSTR};
@@ -44,64 +42,6 @@ fn done(r: windows::core::Result<()>) -> Result<()> {
 /// Move within one disk. To another one it fails with `CrossesDevices`.
 pub fn rename(from: &Path, to: &Path) -> Result<()> {
     unsafe { done(MoveFileExW(&long(from), &long(to), MOVE_FILE_FLAGS(0))) }
-}
-
-type Step<'a> = &'a mut dyn FnMut(u64) -> bool;
-unsafe extern "system" fn progress(_: i64, copied: i64, _: i64, _: i64, _: u32, _: LPPROGRESS_ROUTINE_CALLBACK_REASON, _: HANDLE, _: HANDLE, data: *const c_void) -> COPYPROGRESSROUTINE_PROGRESS {
-    let step = unsafe { &mut *(data as *mut Step) };
-    if step(copied as u64) {
-        PROGRESS_CONTINUE
-    } else {
-        PROGRESS_CANCEL
-    }
-}
-/// With its times, attributes and hidden streams, such as the mark of a download. Stopped halfway, nothing is left.
-pub fn copy(from: &Path, to: &Path, mut step: Step) -> Result<()> {
-    let r = unsafe { done(CopyFileExW(&long(from), &long(to), Some(progress), Some(&mut step as *mut Step as *const c_void), None, COPYFILE_FLAGS(COPY_FILE_FAIL_IF_EXISTS.0))) };
-    r.map_err(|e| if e.raw_os_error() == Some(ERROR_REQUEST_ABORTED.0 as i32) { ErrorKind::Interrupted.into() } else { e })
-}
-
-pub fn make_folder(new: &Path, like: Option<&Path>) -> Result<()> {
-    std::fs::create_dir(new)?;
-    if let Some(m) = like.and_then(|p| std::fs::metadata(p).ok()) {
-        let keep = m.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_READONLY).0;
-        if keep != 0 {
-            let _ = unsafe { SetFileAttributesW(&long(new), FILE_FLAGS_AND_ATTRIBUTES(keep)) };
-        }
-    }
-    Ok(())
-}
-
-/// A file, an empty folder, or a link itself.
-pub fn remove(p: &Path) -> Result<()> {
-    let m = std::fs::symlink_metadata(p)?;
-    let folder = m.file_attributes() & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-    let go = || if folder { std::fs::remove_dir(p) } else { std::fs::remove_file(p) };
-    let r = go();
-    let locked = m.file_attributes() & FILE_ATTRIBUTE_READONLY.0 != 0;
-    if !locked || !r.as_ref().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
-        return r;
-    }
-    let set = |a: u32| {
-        let _ = unsafe { SetFileAttributesW(&long(p), FILE_FLAGS_AND_ATTRIBUTES(a)) };
-    };
-    set(m.file_attributes() & !FILE_ATTRIBUTE_READONLY.0);
-    go().inspect_err(|_| set(m.file_attributes()))
-}
-
-fn volume(p: &Path) -> Option<String> {
-    let mut b = [0u16; 1024];
-    unsafe { GetVolumePathNameW(&long(p), &mut b) }.ok()?;
-    Some(short(Path::new(&crate::util::text(&b))).to_string_lossy().to_lowercase())
-}
-pub fn same_volume(a: &Path, b: &Path) -> bool {
-    volume(a).is_some_and(|v| Some(v) == volume(b))
-}
-/// Bytes this user may still write there.
-pub fn room(p: &Path) -> Option<u64> {
-    let mut n = 0;
-    unsafe { GetDiskFreeSpaceExW(&long(p), Some(&mut n), None, None) }.ok()?;
-    Some(n)
 }
 
 /// What became of one thing: where it is in the bin, or why it is not there.
@@ -264,47 +204,6 @@ pub fn restore(bin: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DriveKind {
-    Fixed,
-    Removable,
-    Network,
-    Disc,
-}
-#[derive(Clone, Debug, PartialEq)]
-pub struct Drive {
-    pub path: PathBuf,
-    pub label: String,
-    pub kind: DriveKind,
-    pub free: u64,
-    pub size: u64,
-}
-/// The disks with a letter. Slow when one of them is asleep or far away.
-pub fn drives() -> Vec<Drive> {
-    let bits = unsafe { GetLogicalDrives() };
-    (0..26u8)
-        .filter(|i| bits >> i & 1 == 1)
-        .filter_map(|i| {
-            let path = PathBuf::from(format!("{}:\\", (b'A' + i) as char));
-            let root = HSTRING::from(path.as_os_str());
-            // The numbers of GetDriveTypeW.
-            let kind = match unsafe { GetDriveTypeW(&root) } {
-                2 => DriveKind::Removable,
-                3 | 6 => DriveKind::Fixed,
-                4 => DriveKind::Network,
-                5 => DriveKind::Disc,
-                _ => return None,
-            };
-            let (mut name, mut free, mut size) = ([0u16; 261], 0, 0);
-            unsafe {
-                // An empty reader has neither.
-                GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut size), None).ok().or(if kind == DriveKind::Network { Some(()) } else { None })?;
-                let _ = GetVolumeInformationW(&root, Some(&mut name), None, None, None, None);
-            }
-            Some(Drive { path, label: crate::util::text(&name), kind, free, size })
-        })
-        .collect()
-}
 /// Where the user's own folders are; they can be moved, and OneDrive does so.
 pub fn known(id: &windows::core::GUID) -> Option<PathBuf> {
     let p: PWSTR = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None) }.ok()?;
@@ -355,11 +254,6 @@ impl Drop for Watch {
         let _ = unsafe { windows::Win32::System::Threading::SetEvent(HANDLE(self.0 as _)) };
     }
 }
-/// A drive that can be pulled out. Watching a folder on it would keep Windows from letting go of it.
-pub fn leaves(p: &Path) -> bool {
-    volume(p).is_none_or(|v| unsafe { GetDriveTypeW(&HSTRING::from(v)) } != 3)
-}
-
 /// Icons and previews come from parts of the shell that want a thread like this one.
 pub fn shell_thread(name: &str, f: impl FnOnce() + Send + 'static) {
     crate::util::thread(name, move || unsafe {
@@ -428,34 +322,6 @@ unsafe extern "system" fn menu_messages(h: HWND, m: u32, w: WPARAM, l: LPARAM, _
             }
         }
         DefSubclassProc(h, m, w, l)
-    }
-}
-/// The window of Windows with everything about a file.
-pub fn properties(window: isize, p: &Path) -> bool {
-    unsafe { SHObjectProperties(Some(crate::util::hwnd(window)), SHOP_FILEPATH, &short(p), None) }.as_bool()
-}
-
-/// The icon Windows gives to a folder or to files with this ending. No file is touched.
-pub fn kind_icon(name: &str, folder: bool) -> Option<crate::image::Pixels> {
-    unsafe {
-        let mut i = SHFILEINFOW::default();
-        let a = if folder { FILE_ATTRIBUTE_DIRECTORY } else { FILE_ATTRIBUTE_NORMAL };
-        let n = SHGetFileInfoW(&HSTRING::from(name), a, Some(&mut i), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES);
-        if n == 0 || i.hIcon.is_invalid() {
-            return None;
-        }
-        let p = crate::image::from_hicon(i.hIcon);
-        let _ = windows::Win32::UI::WindowsAndMessaging::DestroyIcon(i.hIcon);
-        p
-    }
-}
-/// `Text Document`, in the language of Windows.
-pub fn kind_name(name: &str, folder: bool) -> String {
-    unsafe {
-        let mut i = SHFILEINFOW::default();
-        let a = if folder { FILE_ATTRIBUTE_DIRECTORY } else { FILE_ATTRIBUTE_NORMAL };
-        SHGetFileInfoW(&HSTRING::from(name), a, Some(&mut i), size_of::<SHFILEINFOW>() as u32, SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES);
-        crate::util::text(&i.szTypeName)
     }
 }
 /// Tell every program that what opens a kind of file or folder is another one now.

@@ -163,7 +163,7 @@ if ($Part -eq "use") {
   [Pc]::Press(0x5B, 0x25); Start-Sleep 2; Shot "win-left"; Say "      notepad at $([Pc]::Where("Notepad"))"
   $dialogs = (Named "#32770").Count
   [Pc]::Press(0x5B, 0x52); Check "Win+R opens Run" (Until { (Named "#32770").Count -gt $dialogs } 6); Shot "win-r"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
-  [Pc]::Press(0x5B, 0x45); Check "Win+E opens the files" (Until { (Of "files").Count -gt 0 } 6); Start-Sleep 2; Shot "win-e"; End-Of (Of "files")
+  [Pc]::Press(0x5B, 0x45); Check "Win+E opens the files" (Until { @(Get-Process skewfiles -ErrorAction SilentlyContinue).Count -gt 0 } 10); Start-Sleep 3; Shot "win-e"; Get-Process skewfiles -ErrorAction SilentlyContinue | Stop-Process -Force
   $t = [Diagnostics.Stopwatch]::StartNew(); [Pc]::Press(0x5B, 0x49)
   $there = Until { Framed "Settings" } 25
   Check "Win+I opens Settings after $($t.ElapsedMilliseconds) ms" $there

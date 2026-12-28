@@ -44,7 +44,8 @@ function App($name, $words, $then) {
   foreach ($t in $then) { $null = Point $p.Id $t; [Hand]::Away(); Look "$name-$t" }
   if (-not $p.HasExited) { $p.Kill() }
 }
-App "files" @("--files", "`"$dir`"") @("notes from Tuesday.txt")
+Start-Process $Exe "--files", "`"$dir`""; $h = Explorer; Start-Sleep 3; [Hand]::Away(); Look "files"
+At $h 294 242; [Hand]::Away(); Look "files-chosen"; $null = [Hand]::Caption($h, 20); Start-Sleep 1
 App "tasks" @("--tasks") @("Background")
 App "view" @("--view", "`"$dir\blue.png`"") @()
 App "video" @("--video") @()

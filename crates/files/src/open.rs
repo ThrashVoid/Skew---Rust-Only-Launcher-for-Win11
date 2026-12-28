@@ -1,0 +1,33 @@
+//! `--files [path]`: a folder, or a file to show in its folder.
+use crate::takeover;
+use skew_platform::disk;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub fn run(args: &[String]) {
+    let at = args.iter().find(|a| !a.starts_with("--")).map(|a| takeover::target(a));
+    // The Control Panel and the like are folders to Windows, but there are no files in them.
+    let ours = at.as_deref().is_none_or(|p| std::path::absolute(p).is_ok_and(|p| disk::is_place(&p) && !p.to_string_lossy().contains("::{")));
+    if !(ours && skewfiles(at.as_deref())) {
+        explorer(at.as_deref());
+    }
+}
+fn skewfiles(at: Option<&Path>) -> bool {
+    let Some(exe) = std::env::current_exe().ok().map(|e| e.with_file_name("skewfiles.exe")).filter(|e| e.is_file()) else {
+        return false;
+    };
+    skew_platform::wins::let_forward();
+    // The folder it starts in would stay locked for as long as it runs.
+    let home = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    // Seen from there, a path that is not whole would mean something else.
+    let at = at.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.into()));
+    Command::new(exe).args(at).current_dir(home).spawn().is_ok()
+}
+/// Whoever opened a folder should see it, whatever is wrong with us.
+fn explorer(at: Option<&Path>) {
+    // Once and no further, should Explorer ever hand it back to us.
+    if std::env::var_os("SKEW_HANDED_ON").is_none() {
+        let at = at.map(PathBuf::from).or_else(|| disk::own_folders()[0].clone());
+        let _ = Command::new("explorer.exe").args(at).env("SKEW_HANDED_ON", "1").spawn();
+    }
+}

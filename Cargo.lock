@@ -169,10 +169,8 @@ version = "0.1.3"
 dependencies = [
  "serde",
  "serde_json",
- "skew-compose",
  "skew-core",
  "skew-platform",
- "skew-window",
  "windows",
 ]
 

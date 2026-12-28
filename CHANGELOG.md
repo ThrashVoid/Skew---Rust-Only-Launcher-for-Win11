@@ -4,7 +4,7 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 
 ## 0.1.3
 
-- A much bigger file manager, `skewfiles.exe`, a program of its own beside `skew.exe`. The setup brings both. The small one stays for when it is missing.
+- A much bigger file manager, `skewfiles.exe`, a program of its own beside `skew.exe`. The setup brings both. It replaces the small one, which is gone.
 - A release is one program, `Skew-Setup.exe`, and Skew updates itself with it. 0.1.1 and 0.1.2 cannot do that yet: open the setup of this version once.
 - Settings, About names who makes Skew and has "Open-source licenses", which opens the notices of everything that is built in. The credits to other projects are on the page of the project.
 - Opening a newer `skew.exe` while an older one runs starts the newer one. Before, it only opened the settings of the old one.

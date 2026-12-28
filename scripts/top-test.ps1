@@ -62,7 +62,7 @@ foreach ($scale in 100, 125, 150) {
   $why = [Hand]::Scale($scale); Start-Sleep 4
   if ($why) { Say "      ${scale} %: $why"; if ($scale -ne 100) { continue } }
   foreach ($part in "--files", "--tasks", "--view", "--video", "--debloat", "--wallpaper") {
-    $p = Start-Process $Exe $part -PassThru; $id = $p.Id; $h = Window $id; Start-Sleep 3
+    $p = Start-Process $Exe $part -PassThru; $id = $p.Id; $h = if ($part -eq "--files") { Explorer } else { Window $id }; Start-Sleep 3
     if ($h -eq [IntPtr]::Zero) { Check "$part shows a window" $false; continue }
     [Hand]::Away(); Start-Sleep -Milliseconds 400
     $k = [Hand]::Dpi($h) / 96; $s = [Dwm]::Seen($h)
@@ -74,6 +74,8 @@ foreach ($scale in 100, 125, 150) {
     Say "      ${part} at $([int]($k * 100)) %: $(($all4 | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }) -join '  ')"
     Shot "$scale$part"
     Check "${part} at $scale %: the top is one colour" ($far -le 14)
+    # A program of its own, with tabs in its top and no names for others.
+    if ($part -eq "--files") { $null = [Hand]::Caption($h, 20); $null = Wait 8 { (Explorer 0) -eq [IntPtr]::Zero }; continue }
     $line = $s[1] + $TOP / 2 * $k; $off = @(); $seen = 0
     foreach ($e in Things $id) {
       try { $r = $e.Current.BoundingRectangle; $name = $e.Current.Name } catch { continue }

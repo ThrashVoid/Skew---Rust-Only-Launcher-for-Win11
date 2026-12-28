@@ -48,6 +48,14 @@ jobs:
         with:
           name: ${{ matrix.os == 'windows-11-arm' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
           path: bin
+      # Built by ci, half an hour, and kept for every branch as long as nothing in it changes.
+      - uses: actions/cache/restore@v4
+        with:
+          path: skewfiles.exe
+          key: skewfiles-${{ hashFiles('explorer/**') }}
+          fail-on-cache-miss: true
+      - run: Move-Item skewfiles.exe bin
+        shell: pwsh
       - run: .\scripts\alone-test.ps1 -Exe bin\skew.exe -Out alone -Part ${{ matrix.part }}
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 alone

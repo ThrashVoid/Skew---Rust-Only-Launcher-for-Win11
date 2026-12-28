@@ -1,21 +1,8 @@
-//! The file manager. What can be decided without Windows is decided here without it, and tested everywhere:
-//! names, order, what is selected, and above all what happens to people's files.
-pub mod list;
-pub mod names;
-pub mod ops;
+//! Folders open in Skew. The file explorer itself is a program of its own, `skewfiles.exe` (`explorer/` in the repository).
+//! Everything asks for it through `skew.exe --files`, also Windows: so a folder still opens when that file is missing.
 pub mod takeover;
-pub mod trail;
-pub mod undo;
 
 #[cfg(windows)]
-mod app;
+mod open;
 #[cfg(windows)]
-pub mod disk;
-#[cfg(windows)]
-mod icons;
-#[cfg(windows)]
-mod view;
-#[cfg(windows)]
-mod window;
-#[cfg(windows)]
-pub use window::{picture, run};
+pub use open::run;

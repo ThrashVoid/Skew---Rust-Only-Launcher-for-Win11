@@ -420,7 +420,7 @@ with a busy disk one such page once held a window up for three seconds in the mi
 ## Looking at pictures and videos
 
 `skew.exe --view [files]` shows pictures and plays videos, in one window and a process of its own. One file brings the others of its folder along, in the
-order the file manager has; several files are shown as they are. `crates/view` holds it all.
+order the file explorer has; several files are shown as they are. `crates/view` holds it all.
 
 - Windows unpacks the files, so every kind it knows works, and what an add-on from its store teaches it as well. If one is missing, the window offers it.
 - A picture is unpacked in the size of the window, in the colours it was taken in, the right way up. Zoomed in further, the visible part is read again
@@ -436,23 +436,19 @@ order the file manager has; several files are shown as they are. `crates/view` h
 
 ## The file manager
 
-`skew.exe --files [path]` is a program of its own: a slow disk or a crash there never touches the dock, and it costs nothing while it is closed.
-Its decisions are in plain code that knows no Windows (`list`, `names`, `trail`, `ops`, `undo`); `disk` and `takeover` carry them out.
+`skewfiles.exe` is a program of its own, built from `explorer/`, a workspace of its own as well; `explorer/VENDORED.md` says where it comes from and what was
+changed. A slow disk or a crash there never touches the dock, and it costs nothing while it is closed. It takes its colour and language from Skew and registers
+nothing with Windows.
 
-People's files come first, so these hold for every copy, move, rename and delete, and `tests/safety.rs` stops the work at every single step to prove it:
-
-- Nothing is ever written over. A taken name is asked about before anything starts, and “keep both” is chosen until somebody says otherwise.
-- A copy grows under a name of its own (`~skew….part`) and gets its real name once it is whole. A move to another drive removes the original only after that.
-- What is replaced or deleted goes to the Recycle Bin. Where there is none, Skew asks before it deletes for good, and it never replaces there.
-- Links are treated as links. What they lead to is neither copied nor deleted.
-- Undo takes back what really happened, not what was planned, and leaves alone what has changed since.
+Everything opens it through `skew.exe --files [path]`, in `crates/files`. If `skewfiles.exe` is missing, the folder opens in File Explorer. So do the Control
+Panel and other places that are folders only to Windows.
 
 Folders open in Skew through keys for this user only, and only while Skew runs. When it ends the keys go, and if it is killed its guard takes them away.
 They are volatile as well, so Windows forgets them at sign-out. `folders.on` remembers the switch for the next start. What was there before is written down in
 `explorer.json` first. Turning the switch off, `--restore` and uninstalling put it back, and also remove keys with our name that no note mentions.
 
 Windows gives these to nobody, so they stay Explorer's: the Open and Save windows of other programs, “Show in folder” from programs that ask Explorer
-directly, the Control Panel, the Recycle Bin and other places that are not on a disk, and the inside of ZIP files.
+directly, the Control Panel and other places that are not on a disk.
 
 ## Trying things
 

@@ -162,8 +162,8 @@ if (Test-Path $skew) {
   Check "a whole drive too" (Opens "C:\"); Away
   Rename-Item $Exe "away.exe"
   Start-Process "$dir\work"
-  Check "without the new explorer's file, the small one opens" ($null -ne (Wait 12 { Get-CimInstance Win32_Process -Filter "Name='skew.exe'" | Where-Object CommandLine -match "--files" }))
-  Get-CimInstance Win32_Process -Filter "Name='skew.exe'" | Where-Object CommandLine -match "--files" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Check "without the explorer's file, the folder opens in File Explorer" ($null -ne (Wait 12 { @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ -and $_.LocationURL -like "*/work" }).Count -gt 0 }))
+  Away
   Rename-Item (Join-Path (Split-Path $Exe) "away.exe") "$name.exe"
   & $skew --quit | Out-Null
   Check "Skew ends, and folders are Explorer's again" ((Verbs $false 15) -and -not (Opens "$dir\work")); Away

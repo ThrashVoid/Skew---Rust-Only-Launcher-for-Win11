@@ -1,6 +1,6 @@
 //! The file explorer is a program of its own, `skewfiles.exe` beside `skew.exe`. The setup brings both, also when Skew updates
 //! itself with it. Then the new Skew puts the explorer in place once it runs well, and only the one it was built with: its
-//! checksum is built in. If there is none, the small file manager in `skew.exe` opens.
+//! checksum is built in. If there is none, folders open in File Explorer.
 use skew_platform::util::Sum;
 use std::io::Read;
 use std::os::windows::process::CommandExt;

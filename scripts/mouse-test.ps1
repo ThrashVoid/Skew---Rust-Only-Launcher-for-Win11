@@ -55,12 +55,12 @@ $null = Point $dock "Start"
 Check "a click opens Start" (There $dock "Search apps, files and the web")
 Shot "2-start"
 $null = Point $dock "Files"
-Check "a click in Start opens the file manager" (Wait 15 { (Parts "--files").Count -eq 1 })
-$files = Parts "--files" | Select-Object -First 1
-if ($files) {
-  $h = Window $files; Start-Sleep 2
+Check "a click in Start opens the file manager" ((Explorer) -ne [IntPtr]::Zero)
+$h = Explorer 1
+if ($h -ne [IntPtr]::Zero) {
+  Start-Sleep 2
   Say "      scale of the window: $([Hand]::Dpi($h) / 96)"
-  $null = Point $files "Minimize"
+  $null = [Hand]::Caption($h, 8)
   Check "Minimize" (Wait 3 { [Hand]::IsIconic($h) })
   [Hand]::Away(); Start-Sleep 1
   Say "      on the dock: $(Names $dock)"
@@ -71,9 +71,8 @@ if ($files) {
   Check "a click on the dock brings it back" (Wait 3 { -not [Hand]::IsIconic($h) })
   if ([Hand]::IsIconic($h)) { [void][Hand]::ShowWindow($h, 9) }
   Start-Sleep 1
-  $null = Point $files "Close"
-  Check "Close" (Wait 5 { (Parts "--files").Count -eq 0 })
-  Parts "--files" | ForEach-Object { Stop-Process -Id $_ -Force }
+  $null = [Hand]::Caption($h, 20)
+  Check "Close" (Wait 8 { (Explorer 0) -eq [IntPtr]::Zero })
 }
 $null = Point $dock "Start" "Right"
 Check "the right button on Start opens its menu" (There $dock "Shut down")
@@ -91,44 +90,42 @@ $null = Point $dock "Quick settings*"
 Check "a click opens the quick settings" (There $dock "*olume*")
 $null = Point $dock "Quick settings*"
 
-Say "The file manager"
-$p = Start-Process $Exe "--files", "`"$dir`"" -PassThru; $id = $p.Id; $h = Window $id; Start-Sleep 2
+Say "The file explorer"
+Start-Process $Exe "--files", "`"$dir`""
+$h = Explorer; Start-Sleep 3
+Check "a folder opens in it" ([Hand]::Title($h) -like "skew mouse*")
 Shot "5-files"
-$home1 = [Hand]::Title($h)
-$null = Point $id "Inside" "Twice"
-Check "two clicks open a folder" (Wait 5 { [Hand]::Title($h) -like "*Inside*" })
-$null = Point $id "Back"
-Check "Back" (Wait 5 { [Hand]::Title($h) -eq $home1 })
-$null = Point $id "Forward"
-Check "Forward" (Wait 5 { [Hand]::Title($h) -like "*Inside*" })
-$null = Point $id "Up"
-Check "Up" (Wait 5 { [Hand]::Title($h) -eq $home1 })
-$null = Point $id "one.txt" "Right"
-Shot "6-files-menu"
-Check "the right button opens a menu" (There $id "Rename*")
-$null = Point $id "Rename*"
-[Windows.Forms.SendKeys]::SendWait("^a"); [Windows.Forms.SendKeys]::SendWait("three.txt"); Start-Sleep -Milliseconds 400
-$null = Point $id "Rename"
-Check "renamed with the mouse" (Wait 6 { Test-Path "$dir\three.txt" })
-$a = Where-Is $id "two.txt"; $b = Where-Is $id "Inside"
-if ($a -and $b) { [Hand]::Drag($a[0], $a[1], $b[0], $b[1]) }
+$was = [Hand]::Place($h)
+$null = [Hand]::Caption($h, 9); $big = Wait 4 { [Hand]::IsZoomed($h) }; Start-Sleep 1; Shot "6-files-big"
+$null = [Hand]::Caption($h, 9); $small = Wait 4 { -not [Hand]::IsZoomed($h) }; Start-Sleep 1
+Check "Maximize $big, and back $small" ($big -and $small)
+# Under the header of the list: Inside, one.txt, two.txt.
+At $h 294 182 "Twice"
+Check "two clicks open a folder" (Wait 5 { [Hand]::Title($h) -like "Inside*" })
+At $h 24 64
+Check "Back" (Wait 5 { [Hand]::Title($h) -like "skew mouse*" })
+At $h 60 64
+Check "Forward" (Wait 5 { [Hand]::Title($h) -like "Inside*" })
+At $h 96 64
+Check "Up" (Wait 5 { [Hand]::Title($h) -like "skew mouse*" })
+At $h 294 212; [Windows.Forms.SendKeys]::SendWait("{F2}"); Start-Sleep 1
+[Windows.Forms.SendKeys]::SendWait("^a"); [Windows.Forms.SendKeys]::SendWait("three.txt"); Start-Sleep -Milliseconds 400; Shot "7-files-name"
+[Windows.Forms.SendKeys]::SendWait("{ENTER}")
+Check "a file chosen with the mouse gets another name" (Wait 6 { (Test-Path "$dir\three.txt") -and -not (Test-Path "$dir\one.txt") })
+Start-Sleep 1
+At $h 294 242 "Right"; Shot "8-files-menu"; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+# After its new name three.txt is the first file, two.txt the second.
+$b = [Hand]::Inside($h); $k = [Hand]::Dpi($h) / 96
+[Hand]::Drag([int]($b[0] + 294 * $k), [int]($b[1] + 242 * $k), [int]($b[0] + 294 * $k), [int]($b[1] + 182 * $k)); Start-Sleep 2; Shot "9-files-pulled"
 Check "pulled into a folder" (Wait 6 { Test-Path "$dir\Inside\two.txt" })
-Shot "7-files-pulled"
-$null = Point $id "Filter this folder"
-[Windows.Forms.SendKeys]::SendWait("zzz"); Start-Sleep 1
-Check "a click into the field, and it takes letters" (-not (There $id "Inside" 1))
-$null = Point $id "Downloads"
-Check "a place at the side" (Wait 5 { [Hand]::Title($h) -like "*Downloads*" })
-# With the keyboard: Tab to the places at the side, the arrows, Enter.
-[Windows.Forms.SendKeys]::SendWait("{TAB}"); Start-Sleep -Milliseconds 400; Shot "8-files-side"
-[Windows.Forms.SendKeys]::SendWait("{HOME}{DOWN}{ENTER}")
-Check "Tab and the arrows go to another place" (Wait 5 { [Hand]::Title($h) -like "*Desktop*" })
-$null = Point $id "Close"
-Check "Close" ($p.WaitForExit(5000))
-if (-not $p.HasExited) { $p.Kill() }
+At $h 74 213
+Check "a place at the side" (Wait 5 { [Hand]::Title($h) -like "Downloads*" })
+Shot "10-files-side"
+$null = [Hand]::Caption($h, 20)
+Check "Close" (Wait 8 { (Explorer 0) -eq [IntPtr]::Zero })
 
 Say "The top of every window"
-foreach ($part in "--files", "--tasks", "--view", "--video", "--debloat", "--wallpaper") {
+foreach ($part in "--tasks", "--view", "--video", "--debloat", "--wallpaper") {
   $p = Start-Process $Exe $part -PassThru; $id = $p.Id; $h = Window $id; Start-Sleep 3
   if ($h -eq [IntPtr]::Zero) { Check "$part shows a window" $false; continue }
   $null = Point $id "Maximize"; $big = Wait 3 { [Hand]::IsZoomed($h) }

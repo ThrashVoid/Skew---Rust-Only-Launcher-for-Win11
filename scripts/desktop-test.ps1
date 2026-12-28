@@ -114,6 +114,12 @@ function Copies { @(Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'") }
 function Main { Copies | Where-Object { $_.CommandLine -notmatch "--(guard|watch|tasks|files|apps|video|view|debloat|desktop|wallpaper|ground)" } | Select-Object -First 1 }
 function Guard { Copies | Where-Object { $_.CommandLine -match "--watch" } | Select-Object -First 1 }
 # Whether it ends within five seconds of being closed. If not, say what its threads do, and end it.
+# The file explorer is a program of its own, which Skew starts. The process of its first window.
+function Explorer($folder) {
+  if ($folder) { Start-Process $Exe "--files", $folder } else { Start-Process $Exe "--files" }
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while ($t.Elapsed.TotalSeconds -lt 20) { $p = Get-Process skewfiles -ErrorAction SilentlyContinue | Where-Object { [Desk]::Windows($_.Id) } | Select-Object -First 1; if ($p) { return $p }; Start-Sleep -Milliseconds 20 }
+}
 function Closed($what, $p) {
   Check $what ($p.WaitForExit(5000))
   if ($p.HasExited) { return }
@@ -317,8 +323,8 @@ Check "it comes up" ($null -ne (Until "hidden" 20))
 Start-Sleep 5
 Shot "a-dock"
 foreach ($w in "tasks", "files", "debloat") {
-  $p = Start-Process $Exe "--$w" -PassThru
   $t = [Diagnostics.Stopwatch]::StartNew()
+  $p = if ($w -eq "files") { Explorer } else { Start-Process $Exe "--$w" -PassThru }
   while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
   Check "$w opens" ([Desk]::Windows($p.Id) -gt 0)
   Start-Sleep 3
@@ -435,7 +441,7 @@ Closed "it closes" $p
 
 Say "Its own file manager"
 $t = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process $Exe "--files", "`"$env:SystemRoot`"" -PassThru
+$p = Explorer "`"$env:SystemRoot`""
 while ([Desk]::Windows($p.Id) -eq 0 -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 5 }
 Check "it opens a folder" ([Desk]::Windows($p.Id) -gt 0)
 Say "      after $($t.ElapsedMilliseconds) ms"
@@ -511,12 +517,12 @@ Say "Folders open in Skew only while it runs"
 $classes = "HKCU:\Software\Classes"
 function Verb { (Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") }
 function Verbs($is, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (((Verb) -eq "skewfiles") -eq $is) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
-# Where a folder really opens: a window of ours is a process of its own.
+# Where a folder really opens: ours is a process of its own.
 function InSkew {
   Start-Process "$env:SystemRoot\Media"; $ours = $false
-  foreach ($i in 1..40) { if (Copies | Where-Object { $_.CommandLine -match "--files" }) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
+  foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
-  Copies | Where-Object { $_.CommandLine -match "--files" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-Process skewfiles -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   # A window that is just closing is still in the list, as nothing.
   (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { $_.Quit() }
   $ours
@@ -539,6 +545,7 @@ Clean
 $away = Join-Path ([IO.Path]::GetTempPath()) "skew thrown away"
 New-Item -ItemType Directory -Force $away | Out-Null
 Copy-Item $Exe "$away\skew.exe"
+Copy-Item (Join-Path (Split-Path $Exe) "skewfiles.exe") $away
 Set-Content "$env:SKEW_HOME\folders.on" ""
 Start-Process "$away\skew.exe"
 $null = Until "hidden" 20
