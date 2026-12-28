@@ -107,6 +107,14 @@ function Main { Copies | Where-Object { $_.CommandLine -notmatch " --" } | Selec
 function End-Of($these) { foreach ($c in $these) { Stop-Process -Id $c.ProcessId -Force -ErrorAction SilentlyContinue } }
 function Runtime { @(Get-Process ShellAppRuntime -ErrorAction SilentlyContinue).Count -gt 0 }
 function Ask($options, $file = $Exe) { $p = Start-Process $file $options -PassThru; Check "$options ends" ($p.WaitForExit(60000)) }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$ui = [Windows.Automation.AutomationElement]
+# Something Skew shows, by its name.
+function Shown($name) {
+  $ours = New-Object Windows.Automation.PropertyCondition ($ui::ProcessIdProperty), ([int](Main).ProcessId)
+  $so = New-Object Windows.Automation.PropertyCondition ($ui::NameProperty), $name
+  foreach ($w in $ui::RootElement.FindAll("Children", $ours)) { try { $e = $w.FindFirst("Descendants", $so); if ($e) { return $e } } catch { } }
+}
 $note = "$env:SKEW_HOME\alone.txt"
 # Nothing of ours is up, and Windows is as it was.
 function Plain($why, $seconds = 25) {
@@ -213,6 +221,15 @@ if ($Part -eq "leave") {
   Say "      explorers $((Explorers).Count), desktops of ours $((Of "ground").Count)"
   Ask @("--uninstall", "--quiet") $copy
   Plain "uninstalled"; Check "      nothing of Skew runs or is installed" (Until { (Copies).Count -eq 0 -and -not (Test-Path $copy) } 15)
+  Alone
+  # A second start opens the settings of the first.
+  Start-Process $Exe; $e = $null; $t.Restart()
+  while (-not $e -and $t.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 300; $e = Shown "Run without Explorer" }
+  Shot "switch"; Check "the switch is in the settings" ($null -ne $e)
+  if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+  Check "      turning it off brings Explorer" (Until { (Explorers).Count -eq 1 -and -not (Test-Path $note) } 20); Start-Sleep 8
+  Check "      which stays, behind our dock" ((Explorers).Count -eq 1 -and (Of "ground").Count -eq 0 -and (Main) -and -not (Bar)); Shot "switched-off"
+  Ask "--quit"; Plain "quit after that"
   Alone
   Ask "--restore"; Check "--restore beside a running Skew brings Explorer" (Until { (Explorers).Count } 20)
   End-Of (Copies); Ask "--restore"; Plain "at the end"
