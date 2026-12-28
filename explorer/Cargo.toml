@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/rf-core", "crates/rf-win", "crates/rf-startup", "crates/rf-glass", "crates/rf-linux", "crates/rf-app", "crates/rf-ui", "crates/rf-i18n", "crates/rf-settings", "crates/rf-nearby", "crates/rf-archive", "crates/rf-dialog", "crates/rf-shellguard", "crates/rf-elevate", "crates/rf-player", "crates/rustdecoder", "crates/rf-jxl", "crates/rf-convert"]
+members = ["crates/rf-core", "crates/rf-win", "crates/rf-startup", "crates/rf-glass", "crates/rf-linux", "crates/rf-app", "crates/rf-ui", "crates/rf-i18n", "crates/rf-settings", "crates/rf-archive", "crates/rf-dialog", "crates/rf-shellguard", "crates/rf-elevate", "crates/rf-player", "crates/rustdecoder", "crates/rf-jxl", "crates/rf-convert"]
 # The macOS app (Swift in macos/, its Rust bridge in crates/rf-mac) is built on the Mac only, as a workspace of its own.
 # fuzz/ is a cargo-fuzz project (nightly + sanitizers), a workspace of its own.
 exclude = ["crates/rf-mac", "macos", "vendor/symphonia-codec-aac", "fuzz"]
@@ -24,7 +24,6 @@ rf-glass = { path = "crates/rf-glass" }
 rf-linux = { path = "crates/rf-linux" }
 libc = "0.2"
 rf-player = { path = "crates/rf-player" }
-rf-nearby = { path = "crates/rf-nearby" }
 rustdecoder = { path = "crates/rustdecoder" }
 # FilmCraft (MIT OR Apache-2.0): saf Rust kapsayıcı ve kodek çözücüleri, sabit commit.
 filmcraft-media = { git = "https://github.com/storytold/filmcraft", rev = "c2f65871e998cca4700a74dbcf9348cab51fb06b" }
@@ -216,9 +215,10 @@ opt-level = 2
 opt-level = 2
 
 [profile.release]
-opt-level = 3
+# Small code: most of the program is menus, pages and other things that are drawn once in a while. What has to be fast is below.
+opt-level = "s"
 lto = "thin"
-codegen-units = 4
+codegen-units = 1
 panic = "abort"
 strip = true
 debug = false
@@ -258,3 +258,179 @@ gpui_sum_tree = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a
 accesskit_windows = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
 # The AAC reader with one fix: a damaged file could end the program, see vendor/symphonia-codec-aac/VENDORED.md
 symphonia-codec-aac = { path = "vendor/symphonia-codec-aac" }
+
+# Reading, sorting, packing, decoding and drawing stay as fast as they were.
+[profile.release.package.rf-core]
+opt-level = 3
+[profile.release.package.rf-archive]
+opt-level = 3
+[profile.release.package.rf-convert]
+opt-level = 3
+[profile.release.package.rf-jxl]
+opt-level = 3
+[profile.release.package.rf-player]
+opt-level = 3
+[profile.release.package.rf-glass]
+opt-level = 3
+[profile.release.package.rustdecoder]
+opt-level = 3
+[profile.release.package.rayon-core]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.aho-corasick]
+opt-level = 3
+[profile.release.package.hashbrown]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
+[profile.release.package.crc32fast]
+opt-level = 3
+[profile.release.package.lzma-rust2]
+opt-level = 3
+[profile.release.package.sevenz-rust2]
+opt-level = 3
+[profile.release.package.bzip2]
+opt-level = 3
+[profile.release.package.libbz2-rs-sys]
+opt-level = 3
+[profile.release.package.zstd-sys]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.blake3]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.gif]
+opt-level = 3
+[profile.release.package.tiff]
+opt-level = 3
+[profile.release.package.jxl-oxide]
+opt-level = 3
+[profile.release.package.fast_image_resize]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.resvg]
+opt-level = 3
+[profile.release.package.usvg]
+opt-level = 3
+[profile.release.package.ttf-parser]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.read-fonts]
+opt-level = 3
+[profile.release.package.taffy]
+opt-level = 3
+[profile.release.package.gpui]
+opt-level = 3
+[profile.release.package.gpui_renderer_d3d11]
+opt-level = 3
+[profile.release.package.rav1e]
+opt-level = 3
+[profile.release.package.symphonia-core]
+opt-level = 3
+[profile.release.package.symphonia-bundle-mp3]
+opt-level = 3
+[profile.release.package.symphonia-codec-aac]
+opt-level = 3
+[profile.release.package.symphonia-bundle-flac]
+opt-level = 3
+[profile.release.package.symphonia-codec-vorbis]
+opt-level = 3
+[profile.release.package.symphonia-codec-alac]
+opt-level = 3
+[profile.release.package.filmcraft-aac]
+opt-level = 3
+[profile.release.package.filmcraft-ac3]
+opt-level = 3
+[profile.release.package.filmcraft-apv]
+opt-level = 3
+[profile.release.package.filmcraft-av1]
+opt-level = 3
+[profile.release.package.filmcraft-avi]
+opt-level = 3
+[profile.release.package.filmcraft-bitstream]
+opt-level = 3
+[profile.release.package.filmcraft-codecs]
+opt-level = 3
+[profile.release.package.filmcraft-color]
+opt-level = 3
+[profile.release.package.filmcraft-dng]
+opt-level = 3
+[profile.release.package.filmcraft-dnx]
+opt-level = 3
+[profile.release.package.filmcraft-frame]
+opt-level = 3
+[profile.release.package.filmcraft-h264]
+opt-level = 3
+[profile.release.package.filmcraft-hevc]
+opt-level = 3
+[profile.release.package.filmcraft-isobmff]
+opt-level = 3
+[profile.release.package.filmcraft-matroska]
+opt-level = 3
+[profile.release.package.filmcraft-media]
+opt-level = 3
+[profile.release.package.filmcraft-mpa]
+opt-level = 3
+[profile.release.package.filmcraft-mpeg2v]
+opt-level = 3
+[profile.release.package.filmcraft-mpegts]
+opt-level = 3
+[profile.release.package.filmcraft-mxf]
+opt-level = 3
+[profile.release.package.filmcraft-ogg]
+opt-level = 3
+[profile.release.package.filmcraft-opus]
+opt-level = 3
+[profile.release.package.filmcraft-prores]
+opt-level = 3
+[profile.release.package.filmcraft-time]
+opt-level = 3
+[profile.release.package.filmcraft-vp8]
+opt-level = 3
+[profile.release.package.filmcraft-vp9]
+opt-level = 3
+[profile.release.package.jxl-modular]
+opt-level = 3
+[profile.release.package.jxl-grid]
+opt-level = 3
+[profile.release.package.jxl-render]
+opt-level = 3
+[profile.release.package.jxl-color]
+opt-level = 3
+[profile.release.package.jxl-vardct]
+opt-level = 3
+[profile.release.package.jxl-coding]
+opt-level = 3
+[profile.release.package.jxl-bitstream]
+opt-level = 3
+[profile.release.package.jxl-frame]
+opt-level = 3
+[profile.release.package.jxl_transforms]
+opt-level = 3
+[profile.release.package.zune-inflate]
+opt-level = 3

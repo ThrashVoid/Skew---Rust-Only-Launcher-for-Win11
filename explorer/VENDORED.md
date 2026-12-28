@@ -11,7 +11,7 @@ What Skew changes is in this folder's git history: the first commit is the untou
 
 ## What Skew changed
 
-- Gone: its dock, taskbar, desktop and window switcher, the screen snip, the emoji and clipboard panels, the cursor effects,
+- Gone: sending files to devices nearby, its dock, taskbar, desktop and window switcher, the screen snip, the emoji and clipboard panels, the cursor effects,
   its installer and updater, the donation strips, tips and the shop for add-ons. `crates/rf-app/src/left_out.rs` holds the empty
   stand-ins that the rest still asks for. Settings pages about them stay in the tables of `settings_nav.rs` but are not shown
   (`on_this_system`).

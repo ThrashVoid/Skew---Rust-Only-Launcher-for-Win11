@@ -818,7 +818,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
         Page::Actions => actions(p, s, cx),
         Page::Tags => tags(p, cx),
         Page::Look => look(p, s, cx),
-        Page::Ferry => crate::ferry::page(p, s, cx),
+        Page::Ferry => Vec::new(),
         Page::Search => quick_search_cards(p, s, cx),
         Page::Addons => crate::addons_page::page(p, cx),
         // the developer tools are a part of Gelişmiş (they had a page of their own)
@@ -2240,10 +2240,6 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 })
                 .child(row),
         );
-    }
-    // (Ferry's page on screen shows this PC to everyone while it is: `ferry::page_seen`)
-    if page_shown && page == Some(Page::Ferry) {
-        crate::ferry::page_seen(window.window_handle(), cx);
     }
     let cat_name = nav::CATS.iter().find(|c| c.0 == at.cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
     let mut path: Option<AnyElement> = None;
@@ -9856,16 +9852,20 @@ const RELEASES_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launc
 /// theme at twice its size so it stays sharp up to 200 % scaling.
 fn about_wordmark(p: &Palette) -> AnyElement {
     use std::sync::{Arc, Mutex};
-    static DRAWN: Mutex<[Option<Arc<gpui::RenderImage>>; 2]> = Mutex::new([None, None]);
+    static DRAWN: Mutex<Option<(String, Arc<gpui::RenderImage>)>> = Mutex::new(None);
     const HEIGHT: f32 = 44.0;
     let ink = if p.dark { crate::brand::WORDMARK_INK } else { "#1b1a1f" };
+    // (one blade of the swirl has the accent colour, as everywhere in Skew)
+    let c = gpui::Rgba::from(p.accent);
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let accent = format!("#{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b));
+    let colours = format!("{ink}{accent}");
     let image = {
         let mut drawn = DRAWN.lock().unwrap_or_else(|e| e.into_inner());
-        let slot = &mut drawn[p.dark as usize];
-        if slot.is_none() {
-            *slot = crate::brand::wordmark_image((HEIGHT * 2.0) as u32, ink);
+        if drawn.as_ref().is_none_or(|d| d.0 != colours) {
+            *drawn = crate::brand::wordmark_image((HEIGHT * 2.0) as u32, ink, &accent).map(|i| (colours, i));
         }
-        slot.clone()
+        drawn.as_ref().map(|d| d.1.clone())
     };
     let Some(image) = image else { return div().into_any_element() };
     div()

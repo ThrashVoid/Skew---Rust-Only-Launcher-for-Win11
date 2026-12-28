@@ -67,9 +67,9 @@ fn render_svg_image(svg: &str, height_px: u32) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
-/// The wordmark drawn `height_px` pixels tall (device pixels), "rusty" in `ink`, ready for GPUI: BGRA, straight alpha.
-pub fn wordmark_image(height_px: u32, ink: &str) -> Option<Arc<RenderImage>> {
-    let svg = WORDMARK.replace(WORDMARK_INK, ink);
+/// The wordmark drawn `height_px` pixels tall (device pixels), one blade in `accent` and the rest in `ink`, ready for GPUI: BGRA, straight alpha.
+pub fn wordmark_image(height_px: u32, ink: &str, accent: &str) -> Option<Arc<RenderImage>> {
+    let svg = WORDMARK.replace(WORDMARK_INK, ink).replace("#ff6b54", accent);
     render_svg_image(&svg, height_px)
 }
 
@@ -82,12 +82,12 @@ pub fn small_logo_image(height_px: u32) -> Option<Arc<RenderImage>> {
 mod tests {
     #[test]
     fn the_wordmark_is_whole_and_draws() {
-        assert!(super::WORDMARK.contains(super::WORDMARK_INK), "the ink the app swaps is in the file");
+        assert!(super::WORDMARK.contains(super::WORDMARK_INK) && super::WORDMARK.contains("#ff6b54"), "the colours the app swaps are in the file");
         let a = super::wordmark_aspect();
         assert!((3.0..4.5).contains(&a), "{a}");
         let nested = super::wordmark_nested(10.0, 20.0, 50.0, "#000000");
         assert!(nested.starts_with("<svg x=\"10\" y=\"20\"") && !nested.contains(super::WORDMARK_INK));
-        let img = super::wordmark_image(40, "#000000").expect("drawn");
+        let img = super::wordmark_image(40, "#000000", "#7aa2f7").expect("drawn");
         let size = img.size(0);
         assert_eq!(size.height.0, 40);
         let small = super::small_logo_image(40).expect("small logo drawn");

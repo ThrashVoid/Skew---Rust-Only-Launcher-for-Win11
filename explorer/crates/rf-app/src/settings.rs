@@ -382,8 +382,6 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
         // after the save: the dock process reads the file when it is told to reload
         crate::dock::control::sync_process(s);
     });
-    // (Ferry follows its settings: started, stopped, started anew, or shown to others differently)
-    crate::ferry::apply(cx);
     if icon_pack_changed || theme_changed {
         // A newly installed pack must be visible without a restart, and a system-theme switch must pick the other variant.
         crate::icon_theme::clear_caches();
