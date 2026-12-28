@@ -182,6 +182,8 @@ if ($Part -eq "use") {
   }
   Check "an app of Windows opens for another program, after $($t.ElapsedMilliseconds) ms" $there; Shot "calculator"
   Get-Process CalculatorApp, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force
+  # The first questions of a new machine take the keys while their page is in front.
+  Calm; Start-Sleep 3; Say "      in front: $((Get-Process -Id ([Pc]::Front()) -ErrorAction SilentlyContinue).ProcessName)"
   $t.Restart(); [Pc]::Press(0x5B, 0x49)
   Check "Settings open a second time" (Until { Framed "Settings" } 25); Say "      after $($t.ElapsedMilliseconds) ms"; Windows "Settings again"
   Ask "--quit"; Plain "quit"
