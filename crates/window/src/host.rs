@@ -351,6 +351,8 @@ struct Host<A: App> {
     c: Palette,
     motion: Motion,
     glass: bool,
+    /// What was set when it was last dressed.
+    worn: Look,
     ground: SpriteVisual,
     base: Plane<A::Act>,
     caret: SpriteVisual,
@@ -388,12 +390,15 @@ struct Host<A: App> {
 }
 
 /// Colours, language and movement as they are set for the dock.
+#[derive(Clone, PartialEq)]
 struct Look {
     c: Palette,
     motion: Motion,
     glass: bool,
     size: f32,
     font: String,
+    language: &'static str,
+    dark_icons: bool,
 }
 fn look(dark: Option<bool>) -> Look {
     let mut cfg = Config::load(&profile::settings(&util::data_dir()));
@@ -433,7 +438,15 @@ fn look(dark: Option<bool>) -> Look {
     // Pictures have no wallpaper to go by.
     let other = if drawn { skew_core::color::rgb(0x7aa2f7) } else { skew_core::color::PLAIN };
     let c = cfg.look.palette(dark, accent.unwrap_or(other), 0.2);
-    Look { c, motion, glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass, size: cfg.general.size.factor(), font: cfg.look.font }
+    Look {
+        c,
+        motion,
+        glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass,
+        size: cfg.general.size.factor(),
+        font: cfg.look.font,
+        language: i18n::tag(),
+        dark_icons: cfg.look.dark_icons,
+    }
 }
 
 /// In points of the screen, whole ones, as the painter draws it.
@@ -550,6 +563,7 @@ impl<A: App> Host<A> {
         self.gfx.shared.set_locale(i18n::tag());
         self.gfx.shared.set_skin(&l.c);
         (self.c, self.motion, self.glass) = (l.c, l.motion, l.glass);
+        self.worn = l.clone();
         self.scale = unsafe { GetDpiForWindow(hwnd(self.window)) } as f32 / 96.0 * l.size;
         let set = |k: DWMWINDOWATTRIBUTE, v: i32| unsafe { DwmSetWindowAttribute(hwnd(self.window), k, &v as *const _ as _, 4) };
         let _ = set(DWMWA_USE_IMMERSIVE_DARK_MODE, self.c.dark as i32);
@@ -1428,6 +1442,8 @@ impl<A: App> Host<A> {
                 self.shut_menu();
                 self.paint.push(Paint::All);
             }
+            // Windows says so for many things that do not concern us, and dressing anew closes an open menu.
+            Ev::Settings if look(None) == self.worn => {}
             Ev::Dpi | Ev::Settings => {
                 let _ = self.restyle();
                 self.measure();
@@ -1816,6 +1832,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             c: l.c,
             motion: l.motion,
             glass: l.glass,
+            worn: l.clone(),
             ground,
             base,
             caret,
