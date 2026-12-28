@@ -166,6 +166,8 @@ struct Work {
     /// What is being packed now, and whether it is still wanted.
     busy: Option<Mark>,
     stop: bool,
+    /// What was packed last.
+    last: Option<(Mark, Option<Arc<Exact>>)>,
     since: Option<Instant>,
 }
 impl Packer {
@@ -178,6 +180,19 @@ impl Packer {
         }
         (w.list, w.since) = (list, Some(Instant::now()));
         self.bell.notify_all();
+    }
+    /// Begin nothing more. What is nearly there can be waited for.
+    fn rest(&self) {
+        self.work.lock().unwrap().list.clear();
+    }
+    /// This piece, if it was at work on it.
+    fn wait(&self, m: Mark, stop: &dyn Fn() -> bool) -> Option<Option<Arc<Exact>>> {
+        let mut w = self.work.lock().unwrap();
+        while w.busy == Some(m) {
+            w.stop |= stop();
+            w = self.bell.wait_timeout(w, Duration::from_millis(50)).unwrap().0;
+        }
+        w.last.as_ref().filter(|l| l.0 == m).map(|l| l.1.clone())
     }
     fn serve(&self, link: Link<Msg>) {
         // Whatever else is going on comes first.
@@ -206,7 +221,9 @@ impl Packer {
             let mut w = self.work.lock().unwrap();
             w.busy = None;
             let gone = w.stop;
+            w.last = (!gone).then(|| (c.mark(), e.clone()));
             drop(w);
+            self.bell.notify_all();
             if !gone && !link.send(Msg::Fresh(c.mark(), e)) {
                 return;
             }
@@ -549,7 +566,8 @@ impl Editor {
         self.m.tidy();
         let fresh = if self.m.exact { self.m.fresh.clone() } else { HashMap::new() };
         self.packing.clear();
-        self.packer.set(vec![]);
+        self.packer.rest();
+        let packer = self.packer.clone();
         let stop = Arc::new(AtomicBool::new(false));
         self.saving = Some((0.0, stop.clone()));
         self.note = Note::None;
@@ -559,7 +577,7 @@ impl Editor {
                 .map(|c| {
                     let exact = fresh.get(&c.mark()).cloned().unwrap_or_else(|| {
                         let wanted = missing.contains(c) && !stop.load(Relaxed);
-                        let e = wanted.then(|| pack(&sources[c.source], c, &|| stop.load(Relaxed))).flatten();
+                        let e = wanted.then(|| packer.wait(c.mark(), &|| stop.load(Relaxed)).unwrap_or_else(|| pack(&sources[c.source], c, &|| stop.load(Relaxed)))).flatten();
                         if wanted && !stop.load(Relaxed) {
                             l.send(Msg::Fresh(c.mark(), e.clone()));
                         }
