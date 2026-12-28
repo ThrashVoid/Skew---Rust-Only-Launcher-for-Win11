@@ -64,6 +64,15 @@ public static class Desk {
     }, IntPtr.Zero);
     return v.ToArray();
   }
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // The explorer's tip under the pointer is a window too, without a name, and Windows took that one for the main window.
+  public static void Close(uint of) {
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid); var t = new StringBuilder(128); GetWindowText(h, t, 128);
+      if (pid == of && IsWindowVisible(h) && t.Length > 0) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
+      return true;
+    }, IntPtr.Zero);
+  }
   public static int Windows(uint of) {
     int n = 0;
     EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == of && IsWindowVisible(h)) n++; return true; }, IntPtr.Zero);
@@ -338,7 +347,7 @@ foreach ($w in "tasks", "files", "debloat") {
   Check "$w opens" ([Desk]::Windows($p.Id) -gt 0)
   Start-Sleep 3
   Shot "a-$w"
-  $null = $p.CloseMainWindow()
+  [Desk]::Close($p.Id)
   Closed "$w closes" $p
 }
 Clean
@@ -456,7 +465,7 @@ Check "it opens a folder" ([Desk]::Windows($p.Id) -gt 0)
 Say "      after $($t.ElapsedMilliseconds) ms"
 Start-Sleep 2
 Shot "9-files"
-$null = $p.CloseMainWindow()
+[Desk]::Close($p.Id)
 Closed "it closes" $p
 Check "Skew is still there" ($null -ne (Main))
 
