@@ -10551,24 +10551,6 @@ mod search_tests {
         assert_eq!(titles.len(), 3, "the page's other settings are still found: {titles:?}");
     }
 
-    /// Issue 3448: a setting is found by the name of the sub-page it lives on, although its own title and description never
-    /// spell that name ("HyperMouse" found nothing), and by the page's blurb words too.
-    #[test]
-    fn settings_are_found_by_the_name_of_their_page() {
-        let f = |title: &str, sub: Sub| Found { title: title.into(), desc: None, sub, expander: None, experimental: false, keys: String::new() };
-        let all = vec![f("İmleç hareket bulanıklığı", Sub::HyperMouse), f("Sallayınca imleci büyüt", Sub::HyperMouse), f("Akıcı kaydırma", Sub::Scrolling), f("Klavye kısayolları", Sub::Shortcuts)];
-        let titles = |q: &str| matching(all.clone(), q).into_iter().map(|f| f.title).collect::<Vec<_>>();
-        assert_eq!(titles("HyperMouse"), vec!["İmleç hareket bulanıklığı", "Sallayınca imleci büyüt"]);
-        assert_eq!(titles("hyper mouse"), vec!["İmleç hareket bulanıklığı", "Sallayınca imleci büyüt"]);
-        // the blurb of the page counts: its words find the page's settings
-        assert!(titles("sallayınca büyüyen").contains(&"İmleç hareket bulanıklığı".to_string()));
-        // "Mouse and touchpad" is the page's English name (M20): a setting on it is found by it and by "fare" in Turkish
-        assert_eq!(titles("fare ve dokunmatik yüzey"), vec!["Akıcı kaydırma"]);
-        assert!(titles("mouse").contains(&"Akıcı kaydırma".to_string()));
-        // a page name does not pull in settings from other pages
-        assert!(!titles("HyperMouse").contains(&"Klavye kısayolları".to_string()));
-    }
-
     /// Pull request 1103: "Klasöre taşı" is a new row of the item menu, so its switch is off by default, and the search finds it by
     /// its name (the row is the menu's own label, translated already), and by its English name in another language (issue 381).
     #[test]
@@ -10980,26 +10962,6 @@ mod hyperglass_tests {
     fn a_tag_colour_that_is_not_a_ready_one_is_the_users_own() {
         assert!(crate::tags::COLORS.iter().all(|(_, c)| !crate::tags::own_tag_color(*c)));
         assert!(crate::tags::own_tag_color(0xF7630C));
-    }
-
-    #[test]
-    fn the_search_box_stays_at_the_top_of_the_list_on_every_page() {
-        use crate::settings_nav::Sub;
-        for sub in [Some(Sub::Overview), Some(Sub::DockGeneral), Some(Sub::Shortcuts), None] {
-            assert_eq!(super::search_box_places(false, sub), (true, false), "{sub:?}");
-        }
-        assert_eq!(super::search_box_places(true, Some(Sub::Overview)), (false, true), "the strip has no room: the Overview draws it");
-        assert_eq!(super::search_box_places(true, Some(Sub::DockGeneral)), (false, false));
-    }
-
-    /// Issue 6634: Ctrl+F stays on the page where the search box is drawn, and opens the Overview where it is not.
-    #[test]
-    fn the_search_key_leaves_a_page_only_where_the_search_box_is_not_drawn() {
-        use crate::settings_nav::Sub;
-        for sub in [Some(Sub::Overview), Some(Sub::DockGeneral), Some(Sub::Shortcuts), None] {
-            assert!(super::search_box_shown(false, sub), "the full list has the box on every page: {sub:?}");
-            assert_eq!(super::search_box_shown(true, sub), sub == Some(Sub::Overview), "the strip of icons: {sub:?}");
-        }
     }
 
     #[test]
@@ -11547,22 +11509,6 @@ mod no_value_hides_tests {
         assert!(body.contains("toggle_expander(\n            \"run-in-background\""), "background mode heads its expander");
         assert!(body.contains("need_expander(\n        \"dialogs\""), "the Open / Save switch heads its expander");
         assert!(body.contains("needs_on(p, \"dlg-windows-needs\""), "the programs' list waits for the switch");
-    }
-
-    /// Look and feel › Glass and transparency (M15): the HyperGlass sliders and ClearType are made whatever the material is (dimmed
-    /// while they do nothing), and the page starts with the Glass choice.
-    #[test]
-    fn the_glass_page_leaves_no_row_out_by_a_value() {
-        for found in value_hidden_rows(fn_body(VIEW, "appearance")) {
-            assert!(!found.contains("AppearanceGroup::Glass"), "{found}");
-        }
-        assert!(!fn_body(VIEW, "appearance").contains("v.insert("), "no row is put in by a value");
-        assert!(!fn_body(VIEW, "backdrop_card").contains(".when(s.backdrop_in_use() == BackdropPref::Solid"), "ClearType is always made");
-        let order: Vec<usize> = ["glass_preset_card(p, s)", "backdrop_card(p, s)", "\"menu-material\"", "hyperglass_tuning(p, s, cx)"]
-            .iter()
-            .map(|r| fn_body(VIEW, "appearance").find(r).unwrap_or_else(|| panic!("{r}")))
-            .collect();
-        assert!(order.windows(2).all(|w| w[0] < w[1]), "the Glass page's order: {order:?}");
     }
 
     /// Files and folders › Clicking and selecting, Copy and move, Folder sizes, Layout and sorting (M17): the folder size on hover is

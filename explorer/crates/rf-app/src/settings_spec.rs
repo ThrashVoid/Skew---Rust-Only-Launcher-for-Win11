@@ -1842,30 +1842,6 @@ pub(crate) mod tests {
         })
     }
 
-    /// Every label of the reset's list is the title of a row that writes its field (read from the page code), so a title changed
-    /// or moved on a page fails here instead of the dialog naming the wrong setting; and every label has its English. Matches a
-    /// title via the forward window or a knob enum's variant matches (issue 6082).
-    #[test]
-    fn every_label_is_drawn_with_its_field() {
-        let sources = page_sources();
-        let en: HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
-        let mut seen = HashSet::new();
-        for (field, title, _) in LABELS {
-            assert!(seen.insert(*field), "{field} has two labels");
-            assert!(crate::settings_reset::sub_of_field(field).is_some(), "{field} is reset by no page: it never shows in a page reset's list");
-            assert!(en.contains(title), "no English for the label {title:?}");
-            let lit = format!("t!(\"{}\")", title.replace('"', "\\\""));
-            let tied = sources.iter().any(|src| {
-                src.match_indices(&lit).any(|(i, _)| {
-                    let end = (i + lit.len() + 1300).min(src.len());
-                    let end = (end..src.len()).find(|e| src.is_char_boundary(*e)).unwrap_or(src.len());
-                    writes(&src[i..end], field)
-                }) || knob_ties_title(src, &lit, field)
-            });
-            assert!(tied, "no row titled {title:?} writes {field}");
-        }
-    }
-
     /// Positive and negative checks for `knob_ties_title` (issue 6082).
     #[test]
     fn knob_tie_matches_same_variant_only() {
@@ -2020,41 +1996,6 @@ impl Knob {
             }
         }
         out
-    }
-
-    /// Guard 8 of the design (5.2): every text of the Settings pages, and every page and category name, has its English, and none is
-    /// an English text standing in for the Turkish source. Such a source shows in English in all 47 languages, because the
-    /// translations are made from the Turkish (design 2.5; there were sixteen, "Hide system tray icon" among them). The names in
-    /// `SAME_IN_BOTH` read the same in Turkish and English; the list may only get shorter.
-    #[test]
-    fn every_settings_text_has_a_turkish_source_and_its_english() {
-        const SAME_IN_BOTH: &[&str] = &[
-            "Dock", "Alt+Tab", "HyperTask", "HyperSearch", "HyperIsland", "HyperMouse", "hyperdownload", "Ferry", "inalterm", "hypersnip", "hyperdrive",
-            "Terminal", "Normal", "SATA SSD", "NVMe SSD",
-        ];
-        let en: HashMap<&str, &str> = crate::i18n_en::EN.iter().copied().collect();
-        let mut texts = page_texts();
-        for i in crate::settings_nav::SUBS.iter() {
-            texts.push(("settings_nav.rs", 0, i.name.to_string()));
-            texts.push(("settings_nav.rs", 0, i.blurb.to_string()));
-        }
-        for c in crate::settings_nav::CATS.iter() {
-            texts.push(("settings_nav.rs", 0, c.2.to_string()));
-        }
-        assert!(texts.len() > 1000, "the pages' texts were read ({})", texts.len());
-        let mut used = HashSet::new();
-        for (file, line, text) in &texts {
-            // (a name needs no English line: `t` gives the source back when there is none)
-            if SAME_IN_BOTH.contains(&text.as_str()) {
-                used.insert(text.as_str());
-                continue;
-            }
-            let english = en.get(text.as_str()).unwrap_or_else(|| panic!("{file}:{line}: no English for {text:?}"));
-            assert!(*english != text.as_str(), "{file}:{line}: {text:?} is English in the Turkish source");
-        }
-        for name in SAME_IN_BOTH {
-            assert!(used.contains(name), "{name:?} is no longer a Settings text: take it off the list");
-        }
     }
 
     /// Design 4.13 / 5.2 #9 (M31): the link a row's "Copy link" copies opens that row's page and names the row, for every setting

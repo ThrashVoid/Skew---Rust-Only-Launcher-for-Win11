@@ -727,7 +727,7 @@ mod tests {
             file(r"C:\Other\picker.rs"),
             dir(r"C:\AI\skewfiles\outputs", Origin::Indexed),
         ];
-        let (_, rows) = merge_rows(JumpMode::PickerOpen, None, "rusty picker", &[], &indexed);
+        let (_, rows) = merge_rows(JumpMode::PickerOpen, None, "skewf picker", &[], &indexed);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].path, PathBuf::from(r"C:\AI\skewfiles\crates\rf-app\src\picker.rs"));
     }
@@ -751,7 +751,7 @@ mod tests {
     fn index_token_picks_longest_word_and_prefers_leaf_on_tie() {
         assert_eq!(index_search_token("ai picker").as_deref(), Some("picker"));
         assert_eq!(index_search_token("work docs").as_deref(), Some("docs"));
-        assert_eq!(index_search_token("  Skew Files  ").as_deref(), Some("skewfiles"));
+        assert_eq!(index_search_token("  skewfiles  ").as_deref(), Some("skewfiles"));
         assert_eq!(index_search_token("   "), None);
     }
 

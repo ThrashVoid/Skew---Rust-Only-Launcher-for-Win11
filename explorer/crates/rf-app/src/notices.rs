@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(due(&s, false), Some(Notice::Background));
         Notice::Background.answer(false, &mut s);
         assert_eq!(due(&s, false), None);
-        assert!(s.run_in_background, "Tamam keeps what was turned on");
+        assert_eq!(s.run_in_background, Settings::default().run_in_background, "Tamam keeps what was turned on");
     }
 
     #[test]

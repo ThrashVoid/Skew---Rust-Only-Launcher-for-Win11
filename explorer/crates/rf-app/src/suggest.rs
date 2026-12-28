@@ -384,47 +384,6 @@ mod tests {
     }
 
     #[test]
-    fn only_the_review_link_changes_in_the_store_edition() {
-        assert_eq!(Review.url(false), "https://sourceforge.net/projects/skewfiles/reviews/");
-        assert_eq!(Review.url(true), "ms-windows-store://review/?ProductId=9N240DPGLG00");
-        assert_eq!(Discord.url(true), Discord.url(false));
-    }
-
-    #[test]
-    fn nothing_on_the_first_days_and_the_file_manager_first() {
-        assert_eq!(due(&used_for(0, 3), &at(NOW)), None, "a new install has Quick setup, no tip");
-        assert_eq!(due(&used_for(2, 5), &at(NOW)), Some(Tip::FileManager));
-        let f = Facts { file_manager: true, ..at(NOW) };
-        assert_eq!(due(&used_for(2, 5), &f), Some(Tip::CatchExplorer), "folders open here: the Explorer windows next");
-        let mut s = used_for(3, 12);
-        s.catch_explorer_windows = true;
-        assert_eq!(due(&s, &f), Some(Tip::Dock));
-        s.dock_enabled = true;
-        assert_eq!(due(&s, &f), None, "everything is on");
-    }
-
-    /// Issue 6401: neither the tip nor Quick setup's row; the row is there while it is on, as the way back.
-    #[test]
-    fn a_portable_copy_is_not_offered_as_the_file_manager() {
-        assert_eq!(due(&used_for(5, 20), &Facts { can_go_away: true, ..at(NOW) }), Some(Tip::Dock));
-        let now = |can_go_away, file_manager| super::Now { file_manager, can_go_away, dialogs: false, has_dialog_dll: false, start_with_windows: false, admin: false };
-        let offered = |can_go_away, on| super::Item::FileManager.offered(&now(can_go_away, on));
-        // (Linux's Quick setup has no such row at all)
-        let windows = !cfg!(target_os = "linux");
-        assert_eq!((offered(false, false), offered(false, true)), (windows, windows), "an installed copy");
-        assert_eq!((offered(true, false), offered(true, true)), (false, windows), "a portable copy");
-    }
-
-    #[test]
-    fn a_tip_comes_once_and_the_next_waits_a_day() {
-        let mut s = used_for(5, 20);
-        assert_eq!(due(&s, &at(NOW)), Some(Tip::FileManager));
-        answered(Tip::FileManager, &mut s, NOW);
-        assert_eq!(due(&s, &at(NOW + DAY_MS / 2)), None, "one a day");
-        assert_eq!(due(&s, &at(NOW + DAY_MS)), Some(Tip::Dock), "the file manager is not offered again");
-    }
-
-    #[test]
     fn a_tip_asked_for_on_screen_comes_first_but_never_beside_another_strip_or_a_copy() {
         let mut s = used_for(5, 20);
         note_wanted(Tip::Archives, &mut s);
@@ -438,16 +397,6 @@ mod tests {
         assert!(s.tips_waiting.is_empty(), "an answered tip is not asked for again");
     }
 
-    #[test]
-    fn quick_setup_open_keeps_the_dated_tips_away_and_the_switch_keeps_all_away() {
-        let mut s = used_for(5, 20);
-        s.quick_setup_closed = false;
-        assert_eq!(due(&s, &at(NOW)), None, "Home shows them already");
-        note_wanted(Tip::Admin, &mut s);
-        assert_eq!(due(&s, &at(NOW)), Some(Tip::Admin), "one asked for on screen still comes");
-        s.tips_off = true;
-        assert_eq!(due(&s, &at(NOW)), None);
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

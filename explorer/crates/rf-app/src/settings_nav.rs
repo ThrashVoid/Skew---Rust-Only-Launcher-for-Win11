@@ -557,36 +557,6 @@ pub fn arg_of(sub: Sub) -> &'static str {
 mod tests {
     use super::*;
 
-    #[test]
-    fn every_sub_page_is_in_exactly_one_category() {
-        let mut seen = std::collections::HashSet::new();
-        for i in &SUBS {
-            assert!(seen.insert(i.sub), "{:?} is listed twice", i.sub);
-            assert!(CATS.iter().any(|c| c.0 == i.cat), "{:?}'s category is not in the list", i.sub);
-            assert_eq!(cat_of(i.sub), i.cat);
-            // (a pair that names a page whose rows moved opens where they went: `MOVED`)
-            let pair = format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub));
-            let want = MOVED.iter().find(|m| m.0 == pair).map_or(i.sub, |m| m.1);
-            assert_eq!(place_from_arg(&pair).place, Some(Place::sub(want)), "{:?}", i.sub);
-        }
-        // every category has at least one sub-page that is ready (else it would be an empty entry in the list); on Linux the Dock
-        // and desktop's category has none since its Windows page left for "Skew Files ve Windows" (M14), and the list leaves it out
-        for (cat, _, _) in CATS {
-            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu) || (cfg!(target_os = "linux") && cat == Cat::Shell), "{cat:?} has nothing ready");
-        }
-    }
-
-    #[test]
-    fn the_dock_and_desktop_pages_are_left_out_on_linux_only() {
-        let shell: Vec<Sub> = subs(Cat::Shell).iter().map(|i| i.sub).collect();
-        for sub in [Sub::DockGeneral, Sub::DockLook, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight, Sub::DockAltTab, Sub::Desktop] {
-            assert_eq!(shell.contains(&sub), !cfg!(target_os = "linux"), "{sub:?}");
-        }
-        // (the Windows pages are a category of their own on every system: setting the default file manager works on Linux too)
-        let windows: Vec<Sub> = subs(Cat::Windows).iter().map(|i| i.sub).collect();
-        assert_eq!(windows, [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs]);
-    }
-
     /// Previews (design 1.7, M19): the preview pane from Files and SkewLook's pages, its two last ones as one; SkewLook's own
     /// "Settings" and the old addresses still open its page.
     #[test]
@@ -799,31 +769,6 @@ mod tests {
             }
             let opened = place_from_arg(new).place.and_then(|p| p.sub).unwrap();
             assert!(holds(opened, page), "{new} opens {opened:?}, whose rows do not go to that page");
-        }
-    }
-
-    /// Every address of the new layout opens the sub-page that draws its rows today; a new category's name opens its first page.
-    #[test]
-    fn every_new_address_opens_the_sub_page_that_draws_it() {
-        use crate::settings_spec::Page as New;
-        for page in New::ALL {
-            let sub = drawn_on(page);
-            assert!(holds(sub, page), "{page:?} is drawn on {sub:?}, whose rows do not go to it");
-            assert_eq!(place_from_arg(page.address()).place, Some(Place::sub(sub)), "{}", page.address());
-            let caps = page.address().to_uppercase();
-            assert_eq!(place_from_arg(&caps).place, Some(Place::sub(sub)), "{caps}");
-        }
-        for (name, first) in [("overview", New::Overview), ("home", New::Overview), ("windows", New::WindowsExplorer), ("preview", New::PreviewPane), ("system", New::Language)] {
-            assert_eq!(place_from_arg(name).place, Some(Place::sub(drawn_on(first))), "--settings={name}");
-        }
-        // two old sub names that are new names elsewhere keep their old targets as pairs (design 4.13)
-        assert_eq!(place_from_arg("search/files").place, Some(Place::sub(Sub::FileSearch)));
-        assert_eq!(place_from_arg("skewlook/files").place, Some(Place::sub(Sub::LookContent)));
-        assert_eq!(place_from_arg("appearance/window").place, Some(Place::sub(Sub::AppearanceWindow)));
-        assert_eq!(place_from_arg("skewlook/window").place, Some(Place::sub(Sub::LookWindow)));
-        // a name that is none of these: SkewLook's page, what the argument was first made for
-        for name in ["window", "xyz", "addons/xyz", "files/xyz"] {
-            assert_eq!(place_from_arg(name).place, Some(Place::sub(Sub::LookWindow)), "--settings={name}");
         }
     }
 

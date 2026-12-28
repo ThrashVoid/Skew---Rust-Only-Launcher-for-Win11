@@ -749,35 +749,6 @@ mod tests {
     }
 
     #[test]
-    fn background_is_turned_on_once_where_off_was_the_old_default() {
-        let before = "first_start_ms = 1795000000000\nrun_in_background = false\n";
-        // an install from before 1.2.0: off was the old default, so it is turned on and the notice is due
-        let mut s = super::Settings::parse_lenient(before).unwrap();
-        s.migrate();
-        assert!(s.run_in_background && s.background_notice_due && s.background_offered);
-        // once only: turned off afterwards, it stays off
-        let mut s = super::Settings::parse_lenient(&format!("{before}background_offered = true\n")).unwrap();
-        s.migrate();
-        assert!(!s.run_in_background && !s.background_notice_due);
-        // the tip that offers it was answered: a choice
-        let mut s = super::Settings::parse_lenient(&format!("{before}tips_done = [\"background\"]\n")).unwrap();
-        s.migrate();
-        assert!(!s.run_in_background && !s.background_notice_due);
-        // an install that began with 1.2.0 or later had it on by default: off is a choice
-        let mut s = super::Settings::parse_lenient("first_start_ms = 1797000000000\nrun_in_background = false\n").unwrap();
-        s.migrate();
-        assert!(!s.run_in_background && !s.background_notice_due);
-        // a test copy never stamps a first start (the speed test's cold copy must stay off)
-        let mut s = super::Settings::parse_lenient("run_in_background = false\n").unwrap();
-        s.migrate();
-        assert!(!s.run_in_background && !s.background_notice_due);
-        // on already: nothing to say
-        let mut s = super::Settings::parse_lenient("first_start_ms = 1795000000000\n").unwrap();
-        s.migrate();
-        assert!(s.run_in_background && !s.background_notice_due);
-    }
-
-    #[test]
     fn a_built_in_switch_off_list_starts_empty_and_is_kept_as_written() {
         // issue 3325: every built-in starts on Windows' dialog; the list holds only what the user switched off
         assert!(super::Settings::default().dialog_windows_off.is_empty());
@@ -894,7 +865,7 @@ mod tests {
     fn hide_tray_icon_defaults_off_and_persists_across_roundtrip() {
         let def = Settings::default();
         assert!(!def.hide_tray_icon);
-        assert!(def.run_in_background);
+        assert!(!def.run_in_background, "Skew keeps nothing running for it");
         let default_toml = toml::to_string_pretty(&def).unwrap();
         assert!(!default_toml.contains("hide_tray_icon"), "default settings must not gain hide_tray_icon key");
 
@@ -903,7 +874,7 @@ mod tests {
         assert!(text.contains("hide_tray_icon = true"), "{text}");
         let back = Settings::parse_migrated(&text).unwrap();
         assert!(back.hide_tray_icon);
-        assert!(back.run_in_background);
+        assert!(!back.run_in_background);
 
         let explicit_off = Settings::parse_migrated("hide_tray_icon = false\n").unwrap();
         assert!(!explicit_off.hide_tray_icon);

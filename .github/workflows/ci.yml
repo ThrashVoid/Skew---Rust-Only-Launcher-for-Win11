@@ -68,6 +68,25 @@ jobs:
           path: skewfiles.exe
           if-no-files-found: error
 
+  # Its own tests, also only when something in it has changed.
+  skewfiles-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: tested
+        with:
+          path: tested.txt
+          key: skewfiles-tested-${{ hashFiles('explorer/**') }}
+      - if: steps.tested.outputs.cache-hit != 'true'
+        working-directory: explorer
+        run: |
+          Remove-Item Env:RUSTFLAGS
+          rustup toolchain install --no-self-update
+          cargo test --workspace --locked --no-fail-fast
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Content ..\tested.txt "$(Get-Date)"
+
   build:
     needs: skewfiles
     runs-on: windows-latest

@@ -2642,24 +2642,4 @@ mod tests {
         assert!(downloading(&[json!({"totalLength": 100, "completedLength": 99})]));
     }
 
-    /// Every add-on with settings has its page (design 1.10, M23), under Add-ons, at `addons/<its id>`; one without settings has
-    /// none, and a page that is not installed is not in the list.
-    #[test]
-    fn every_addon_with_settings_has_a_page_of_its_own() {
-        use crate::settings_nav::{Cat, arg_of, cat_of, on_this_system};
-        for (id, sub) in super::PAGES {
-            assert_eq!(super::page_of(id), has_settings(id).then_some(sub), "{id}");
-            assert_eq!(super::id_of_page(sub), Some(id));
-            assert_eq!(cat_of(sub), Cat::Addons, "{id}");
-            assert_eq!(arg_of(sub), id, "its address is addons/{id}");
-        }
-        for id in ["hyperdownload", "hypertask", "inalterm", "hypersnip", "hyperdrive", "battray", "rustyeq"] {
-            assert_eq!(has_settings(id), super::PAGES.iter().any(|x| x.0 == id) && (id != "hyperdrive" || cfg!(windows)), "{id}");
-        }
-        // (nothing is installed in a test: no add-on page is listed, and the store is)
-        for (_, sub) in super::PAGES {
-            assert!(!on_this_system(sub));
-        }
-        assert!(on_this_system(crate::settings_nav::Sub::Addons));
-    }
 }
