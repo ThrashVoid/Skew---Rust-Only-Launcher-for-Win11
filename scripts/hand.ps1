@@ -37,9 +37,10 @@ public static class Hand {
   public static void Point(int x, int y) { Go(x, y); }
   public static void Away() { Real(); SetCursorPos(400, 5); }
   public static void Drag(int x, int y, int tx, int ty) {
-    Go(x, y); Do(2);
-    for (int i = 1; i <= 12; i++) { SetCursorPos(x + (tx - x) * i / 12, y + (ty - y) * i / 12); Thread.Sleep(30); }
-    Thread.Sleep(150); Do(4);
+    // As slow as a hand: Windows takes over a pull of files a moment after it begins, and half a second in all was over before.
+    Go(x, y); Do(2); Thread.Sleep(150);
+    for (int i = 1; i <= 24; i++) { SetCursorPos(x + (tx - x) * i / 24, y + (ty - y) * i / 24); Thread.Sleep(30); }
+    Thread.Sleep(600); Do(4);
   }
   public static string Under(int x, int y) {
     Real(); var h = WindowFromPoint(new Spot { X = x, Y = y }); uint pid; GetWindowThreadProcessId(h, out pid);
