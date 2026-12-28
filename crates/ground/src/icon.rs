@@ -23,7 +23,8 @@ pub fn load(i: &Item) -> Option<Pixels> {
     let path = i.path.to_string_lossy();
     match i.kind {
         Kind::File => apps::preview(&path, LOADED),
-        _ => apps::icon(&path, LOADED),
+        Kind::Folder => apps::icon(&path, LOADED),
+        Kind::Bin => apps::icon("::{645FF040-5081-101B-9F08-00AA002F954E}", LOADED),
     }
 }
 

@@ -35,6 +35,9 @@ const RUNTIME: &str = "ShellAppRuntime.exe";
 /// They stay behind when Explorer leaves, and nobody can open them any more.
 const HELPERS: [&str; 5] = ["StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe", "Widgets.exe", "WidgetBoard.exe"];
 
+/// Apps that other programs open most, and what opens them. Never in the background, so one that runs was wanted.
+const WANTED: [(&str, &str); 2] = [("SystemSettings.exe", "ms-settings:"), ("CalculatorApp.exe", "calculator:")];
+
 fn note() -> PathBuf {
     data_dir().join("alone.txt")
 }
@@ -196,6 +199,22 @@ pub fn stop_runtime() {
     if runtime_runs() {
         end_all(&[RUNTIME]);
         end_all(&HELPERS);
+        // Closed long ago, but still there in case they are opened again. They would wait for the runtime that is gone.
+        end_all(&WANTED.map(|w| w.0));
+    }
+}
+/// Another program has opened an app of Windows, and nobody has asked for the runtime first: the app waits in vain. Which one?
+pub fn stranded() -> Option<usize> {
+    let i = WANTED.iter().position(|w| !find(&[w.0]).is_empty())?;
+    (shell_window().is_invalid() && !runtime_runs()).then_some(i)
+}
+/// Help does not reach one that waits already, so it is ended and opened again.
+pub fn help(stranded: usize) {
+    let (exe, open) = WANTED[stranded];
+    ready();
+    if on() && !shell_window().is_invalid() {
+        end_all(&[exe]);
+        util::open(open);
     }
 }
 /// Is a window open that would be gone without the runtime?

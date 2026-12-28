@@ -45,7 +45,8 @@ pub fn watch(pid: u32) {
     };
     // Come back after a crash, but not in circles, and not when somebody ended it on purpose.
     let (code, lived) = code;
-    let again = (code == PANIC || code >= 0xC000_0000) && lived > 60;
+    // Some programs that end others leave u32::MAX behind.
+    let again = (code == PANIC || (0xC000_0000..u32::MAX).contains(&code)) && lived > 60;
     let second = Duration::from_secs(1);
     if explorer::owed() && !again {
         // An update starts the next copy, which can do without Explorer as well.

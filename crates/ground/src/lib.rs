@@ -37,9 +37,12 @@ const FREE: u32 = WM_APP + 4;
 const READ: usize = 1;
 const RUNTIME: usize = 2;
 const SCREENS: usize = 3;
+const STRANDED: usize = 4;
 /// How often it is looked whether the runtime is still needed, and how many times it must not be before it goes.
 const EVERY: u32 = 15_000;
 const SPARE: u32 = 4;
+/// How often to look for an app that waits for the runtime in vain, while somebody uses the computer.
+const GLANCE: u32 = 3000;
 
 struct Tile {
     window: isize,
@@ -61,6 +64,8 @@ struct Ground {
     busy: bool,
     news: Arc<Mutex<News>>,
     unused: u32,
+    /// When somebody last used the keyboard or the mouse.
+    used: u32,
     monitors: Vec<Monitor>,
     explorer: u32,
     _watch: Vec<disk::Watch>,
@@ -141,12 +146,14 @@ fn show(dock: u32) -> Result<()> {
             busy: false,
             news: Default::default(),
             unused: 0,
+            used: 0,
             monitors: util::monitors(),
             explorer: RegisterWindowMessageW(w!("TaskbarCreated")),
             _watch: watch,
         }));
         let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         look_after(dock, window);
+        SetTimer(Some(h), STRANDED, GLANCE, None);
         with(|g| g.read());
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -220,6 +227,7 @@ unsafe extern "system" fn ground(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                     });
                 }
                 RUNTIME => with(|g| g.runtime()),
+                STRANDED => with(|g| g.stranded()),
                 _ => {}
             },
             NEWS => with(|g| g.news()),
@@ -472,6 +480,17 @@ impl Ground {
         };
         if let Some(w) = self.tiles.get(to).map(|t| t.window) {
             self.choose(Some(w));
+        }
+    }
+    fn stranded(&mut self) {
+        let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, ..Default::default() };
+        let _ = unsafe { GetLastInputInfo(&mut last) };
+        // Nobody there, nothing opened.
+        if std::mem::replace(&mut self.used, last.dwTime) == last.dwTime {
+            return;
+        }
+        if let Some(i) = alone::stranded() {
+            util::thread("help", move || alone::help(i));
         }
     }
     /// The runtime goes once nothing has needed it for a minute.

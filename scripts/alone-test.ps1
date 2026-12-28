@@ -18,7 +18,6 @@ public static class Pc {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -52,6 +51,9 @@ public static class Pc {
   // 1 when it is put away, 0 when not, -1 when there is none.
   public static int Away(string kind) { var h = Find(kind); return h == IntPtr.Zero ? -1 : IsIconic(h) ? 1 : 0; }
   public static string Where(string kind) { Box b; GetWindowRect(Find(kind), out b); return b.l + "," + b.t + " to " + b.r + "," + b.b; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void Close(string kind, string title) { PostMessage(FindWindow(kind, title), 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static void Crash(uint pid) { TerminateProcess(OpenProcess(1, false, pid), 0xC0000005); }
   public static void Press(params byte[] k) { foreach (var x in k) keybd_event(x, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); Array.Reverse(k); foreach (var x in k) keybd_event(x, 0, 2, UIntPtr.Zero); }
 }
@@ -132,7 +134,7 @@ if ($Part -eq "memory") {
   Look "with Explorer" 1; Shot "1-with"
   Ask "--quit"; Start-Sleep 3
   Alone; Start-Sleep 17
-  Look "without Explorer" 1; Shot "2-without"; Windows "alone"
+  Look "without Explorer" 1; [Pc]::Press(0x5B, 0x44); Start-Sleep 2; Shot "2-without"; Windows "alone"
   $screen = [Windows.Forms.Screen]::PrimaryScreen; Say "screen $($screen.Bounds), free for windows $($screen.WorkingArea)"
   Check "windows leave room for the dock" ($screen.WorkingArea.Height -lt $screen.Bounds.Height -and $screen.WorkingArea.Height -gt $screen.Bounds.Height - 200)
   $n = [Pc]::Kids("SkewGround", "SkewIcon"); Check "there are icons on the desktop: $n" ($n -ge 2)
@@ -157,8 +159,9 @@ if ($Part -eq "use") {
   $t = [Diagnostics.Stopwatch]::StartNew(); [Pc]::Press(0x5B, 0x49)
   $there = Until { Framed "Settings" } 25
   Check "Win+I opens Settings after $($t.ElapsedMilliseconds) ms" $there
+  if (-not $there) { Windows "no Settings, runtime $(Runtime)" }
   Start-Sleep 2; Shot "win-i"; Check "      Explorer is not needed for it" ((Explorers).Count -eq 0); Look "with Settings open" 1
-  Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force; $t.Restart()
+  [Pc]::Close("ApplicationFrameWindow", "Settings"); Start-Sleep 2; Check "      and it closes" (-not (Framed "Settings")); $t.Restart()
   $rest = Until { -not (Runtime) } 110
   Check "what runs apps of Windows leaves again, after $([int]$t.Elapsed.TotalSeconds) s" $rest
   $null = Until { (Explorers).Count } 12
@@ -166,20 +169,25 @@ if ($Part -eq "use") {
   Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { $q = $_.ParentProcessId; Say "      explorer $($_.CommandLine), from $q $((Get-Process -Id $q -ErrorAction SilentlyContinue).ProcessName)" }
   if ((Explorers).Count) { Windows "Explorer came" }
   Look "after Settings" 1
+  [Pc]::Press(0x10)
   # Another program opens an app of Windows: nobody has asked us first.
   $seen = @(); $t.Restart(); Start-Process cmd "/c start calculator:" -WindowStyle Hidden; $there = $false
   while ($t.Elapsed.TotalSeconds -lt 55 -and -not $there) {
-    $there = Framed "Calculator"
+    $there = (Framed "Calculator") -or (Named "CalcFrame").Count
     $now = @([Pc]::List() | ForEach-Object { $p = $_ -split "\|"; "$((Get-Process -Id $p[0] -ErrorAction SilentlyContinue).ProcessName) $($p[1]) $($p[2]) $($p[3])" })
     $now += @(Get-Process CalculatorApp, ApplicationFrameHost, ShellAppRuntime -ErrorAction SilentlyContinue | ForEach-Object { "process $($_.ProcessName)" })
     foreach ($k in $now) { if ($seen -notcontains $k) { $seen += $k; Write-Host ("      {0,6} ms  {1}" -f $t.ElapsedMilliseconds, $k) } }
     Start-Sleep -Milliseconds 100
+    if ($t.ElapsedMilliseconds -lt 5000) { [Pc]::Press(0x10) }
   }
   Check "an app of Windows opens for another program, after $($t.ElapsedMilliseconds) ms" $there; Shot "calculator"
-  Get-Process CalculatorApp -ErrorAction SilentlyContinue | Stop-Process -Force
+  Get-Process CalculatorApp, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force
+  $t.Restart(); [Pc]::Press(0x5B, 0x49)
+  Check "Settings open a second time" (Until { Framed "Settings" } 25); Say "      after $($t.ElapsedMilliseconds) ms"
   Ask "--quit"; Plain "quit"
 }
 if ($Part -eq "kill") {
+  Alone; taskkill /F /PID (Main).ProcessId | Out-Null; Plain "the dock ended by the task manager"
   Alone; End-Of @(Main); Plain "the dock killed"; Shot "killed"
   Alone; End-Of (Of "watch"); End-Of @(Main); Plain "the dock and its guard killed" 40
 }
