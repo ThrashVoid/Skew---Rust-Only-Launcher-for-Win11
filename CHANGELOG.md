@@ -30,3 +30,4 @@ Not released yet. The first build: the bar, Start and the rescue guard.
 - Shortcuts can be changed under Settings, Shortcuts: click one and press the new keys. The home panel, the to-do list, Settings and the power menu can have some too, and have none until you choose them.
 - Start can be compact: a narrow list with the pinned apps as icons above it. The switch is in Settings, under Search.
 - Synced lyrics in the home panel, and a panel of their own where a click on a line goes there. SkewPlay's are used as they are; for other players a switch under Privacy allows asking LRCLIB. It is off at first.
+- Windows can run without Explorer, with a switch in Settings under General that is off at first. Skew then shows the desktop itself, which frees memory. Explorer comes back when Skew ends, however that happens, and every sign-in starts it as before.
