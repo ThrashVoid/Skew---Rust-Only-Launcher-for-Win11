@@ -268,3 +268,45 @@ impl Pack {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    /// A picture with something in it that moves, and some grain as cameras have it.
+    fn picture((w, h): (u32, u32), n: usize) -> Vec<u8> {
+        let mut seed = n as u32 + 1;
+        let mut v: Vec<u8> = (0..w * h)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let (x, y) = (i % w + n as u32 * 3, i / w + n as u32);
+                (((x / 2) ^ (y / 3)) as u8 / 2).wrapping_add(40 + (seed >> 30) as u8)
+            })
+            .collect();
+        v.extend((0..w * h / 2).map(|i| 110 + (i / w / 16 % 32) as u8));
+        v
+    }
+
+    /// Ten seconds lie between two key pictures at most in what people have, and the mark can be anywhere.
+    #[test]
+    fn large_pictures_are_packed_in_time() {
+        for (size, n) in [((1280, 720), 125), ((1920, 1080), 125), ((3840, 2160), 30)] {
+            let mut job = Job { size, pace: 30.0, packets: vec![], places: (0..n).collect(), from: n / 2, to: n };
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                MFStartup(MF_VERSION, MFSTARTUP_LITE).unwrap();
+                let mut p = Pack::new(&job).unwrap();
+                for i in 0..n {
+                    p.put(i, &picture(size, i), &mut job.packets).unwrap();
+                }
+                p.finish(&mut job.packets).unwrap();
+            }
+            assert_eq!(job.packets.len(), n);
+            let t = Instant::now();
+            let made = recode(&job, &|| false).expect("Windows packs it");
+            println!("{size:?}: {n} pictures read and {} packed in {:?}, {} KB each", made.len(), t.elapsed(), made.iter().map(|m| m.len()).sum::<usize>() / made.len() / 1024);
+            assert_eq!(made.len(), n - n / 2);
+        }
+    }
+}

@@ -4,7 +4,7 @@
 use skew_cut::{export, Cut, Job, Piece, Source};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 const VIDEO: &str = "-f lavfi -i testsrc2=s=160x90:r=30:d=9";
@@ -13,6 +13,7 @@ const SOUND: &str = "-f lavfi -i aevalsrc=0.4*sin(2*PI*(200+90*t)*t)+0.05*random
 fn ffmpeg(args: &str, files: &[&Path]) -> String {
     let mut c = Command::new("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-y"]);
+    let ours = files.first().and_then(|f| f.file_name()).is_some_and(|f| f.to_string_lossy().starts_with("out"));
     let mut files = files.iter();
     for a in args.split_whitespace() {
         match a {
@@ -22,8 +23,15 @@ fn ffmpeg(args: &str, files: &[&Path]) -> String {
     }
     let o = c.output().expect("ffmpeg is needed for this test");
     let said = String::from_utf8_lossy(&o.stderr);
+    // FFmpeg 8 stumbles over the end of Opus in the files it writes itself, too. In ours it may, once it did there.
+    static STUMBLES: AtomicBool = AtomicBool::new(false);
+    let opus = said.contains("Error parsing Opus packet header");
+    if opus && !ours {
+        STUMBLES.store(true, Ordering::Relaxed);
+    }
+    let known = |l: &str| l.contains("Error parsing Opus packet header") && STUMBLES.load(Ordering::Relaxed);
     // Where two groups of pictures meet that leaned on each other, some advice on what to forget is about pictures that are not there.
-    assert!(o.status.success() && said.lines().all(|l| l.trim().is_empty() || l.contains("mmco: unref short failure")), "ffmpeg {args}\n{said}");
+    assert!(o.status.success() && said.lines().all(|l| l.trim().is_empty() || l.contains("mmco: unref short failure") || known(l)), "ffmpeg {args}\n{said}");
     String::from_utf8(o.stdout).unwrap()
 }
 /// When each one is shown, in seconds, and its sum.

@@ -155,9 +155,6 @@ fn a_piece_begins_where_it_should() {
         let r = export(&[&s], &[Cut { source: 0, piece, exact: Some(std::sync::Arc::new(e)) }], &out, &mut |_| true).unwrap();
         assert!((r.length - real.length()).abs() < 0.01);
         let new = Source::open(&out).unwrap();
-        if std::env::var("SKEW_SHOW").is_ok() {
-            println!("FILE {} {:?}\n{}\nEND", out.file_name().unwrap().display(), real, base64(&std::fs::read(&out).unwrap()));
-        }
         // The picture at a key picture of the new one is the one that was there before. Going there needs no other.
         let keys = new.keys().to_vec();
         let got = at_every(&out, &keys);
@@ -169,16 +166,4 @@ fn a_piece_begins_where_it_should() {
         }
     }
     let _ = std::fs::remove_dir_all(d);
-}
-fn base64(b: &[u8]) -> String {
-    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::new();
-    for c in b.chunks(3) {
-        let v = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        (0..4).for_each(|i| s.push(if i <= c.len() { A[(v >> (18 - 6 * i) & 63) as usize] as char } else { '=' }));
-        if s.len() % 4000 < 4 && s.len() > 4 {
-            s.push('\n');
-        }
-    }
-    s
 }
