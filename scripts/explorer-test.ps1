@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Bin, [string]$Out = "explorer-test")
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
-$Exe = (Get-ChildItem $Bin -Filter *.exe | Sort-Object Length -Descending | Select-Object -First 1).FullName
+$Exe = (Resolve-Path (Join-Path $Bin "skewfiles.exe")).Path
 $name = [IO.Path]::GetFileNameWithoutExtension($Exe)
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -126,4 +126,37 @@ Check "the window closes" ($null -ne $gone)
 Start-Sleep 3
 Say "      processes left: $((Ours).Count)"
 Say "      what it wrote: $((Get-ChildItem $env:SKEWFILES_CONFIG_DIR -Recurse -File | ForEach-Object { $_.Name }) -join ', ')"
+
+$skew = Join-Path (Split-Path $Exe) "skew.exe"
+if (Test-Path $skew) {
+  Say "Skew opens folders with it, and only while Skew runs"
+  $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-home"
+  New-Item -ItemType Directory -Force $env:SKEW_HOME | Out-Null
+  Set-Content "$env:SKEW_HOME\folders.on" ""
+  $classes = "HKCU:\Software\Classes"
+  function Verbs($is, $seconds) { $null -ne (Wait $seconds { ((Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") -eq "skewfiles") -eq $is }) }
+  function Opens($folder) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    Start-Process $folder
+    $null = Wait 12 { (OurTitles).Count -gt 0 }
+    if ((OurTitles).Count -gt 0) { Say "      $folder after $($t.ElapsedMilliseconds) ms: $((OurTitles) -join ' | ')"; $true } else { $false }
+  }
+  function Away {
+    Ours | ForEach-Object { [Desk]::Close($_.Id) }; $null = Wait 10 { (OurTitles).Count -eq 0 }
+    (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { $_.Quit() }
+  }
+  $main = Start-Process $skew -PassThru
+  Check "Skew runs and folders are its own" (Verbs $true 25)
+  Check "a folder opens in the new explorer" (Opens "$dir\work"); Start-Sleep 2; Shot "3-opened-by-skew"; Away
+  Check "a whole drive too" (Opens "C:\"); Away
+  Rename-Item $Exe "away.exe"
+  Start-Process "$dir\work"
+  Check "without the new explorer's file, the small one opens" ($null -ne (Wait 12 { Get-CimInstance Win32_Process -Filter "Name='skew.exe'" | Where-Object CommandLine -match "--files" }))
+  Get-CimInstance Win32_Process -Filter "Name='skew.exe'" | Where-Object CommandLine -match "--files" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Rename-Item (Join-Path (Split-Path $Exe) "away.exe") "$name.exe"
+  & $skew --quit | Out-Null
+  Check "Skew ends, and folders are Explorer's again" ((Verbs $false 15) -and -not (Opens "$dir\work")); Away
+  Check "      no key of ours is left" (-not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (Test-Path "$classes\Drive\shell\skewfiles"))
+  if (-not $main.HasExited) { Stop-Process $main -Force }
+}
 if ($failed) { throw "failed: $($failed -join ', ')" }

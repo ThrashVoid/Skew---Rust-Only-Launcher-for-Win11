@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 /// `--files [path]`: a folder, or a file to show in its folder.
 pub fn run(args: &[String]) {
     let first = args.iter().find(|a| !a.starts_with("--")).map(|a| takeover::target(a));
+    if beside(first.as_deref()) {
+        return;
+    }
     let home = || disk::own_folders()[0].clone().unwrap_or_else(|| PathBuf::from(r"C:\"));
     let at = match first {
         None => home(),
@@ -27,6 +30,17 @@ pub fn run(args: &[String]) {
         // Whoever opened a folder should see it, whatever is wrong with us.
         explorer(&at);
     }
+}
+/// The big file explorer (`explorer/` in the repository) lies beside us as a file of its own. Folders are opened through us and
+/// not by it alone: so they still open when that file is missing or cannot start.
+fn beside(at: Option<&Path>) -> bool {
+    let Some(exe) = std::env::current_exe().ok().map(|e| e.with_file_name("skewfiles.exe")).filter(|e| e.is_file()) else {
+        return false;
+    };
+    skew_platform::wins::let_forward();
+    // The folder it starts in would stay locked for as long as it runs.
+    let home = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    std::process::Command::new(exe).args(at).current_dir(home).spawn().is_ok()
 }
 fn explorer(p: &Path) {
     // Once and no further, should Explorer ever hand it back to us.

@@ -3,7 +3,7 @@ name: explorer
 on:
   push:
     branches: ["claude/**"]
-    paths: ["explorer/**", "scripts/explorer-test.ps1", "scripts/quiet.ps1", "scripts/show-pictures.ps1", ".github/workflows/explorer.yml"]
+    paths: ["explorer/**", "crates/files/**", "scripts/explorer-test.ps1", "scripts/quiet.ps1", "scripts/show-pictures.ps1", ".github/workflows/explorer.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,9 @@ jobs:
             ~/.cargo/git
             explorer/target
           key: explorer-${{ hashFiles('explorer/Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: explorer-${{ hashFiles('explorer/Cargo.lock') }}-
+          restore-keys: |
+            explorer-${{ hashFiles('explorer/Cargo.lock') }}-
+            explorer-
       - run: cargo build --profile fast --locked -p rf-app
       - run: Get-ChildItem target\fast -File | Select-Object Name, Length | Format-Table | Out-String | Write-Host
       - uses: actions/upload-artifact@v4
@@ -38,8 +40,21 @@ jobs:
           path: explorer/target/fast/*.exe
           if-no-files-found: error
 
+  # Skew itself, which opens the folders with it.
+  skew:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
+      - run: cargo build --profile fast --locked -p skew-shell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skew
+          path: target/fast/skew.exe
+          if-no-files-found: error
+
   desktop:
-    needs: build
+    needs: [build, skew]
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +65,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: explorer
+          pattern: "{explorer,skew}"
+          merge-multiple: true
           path: bin
       - run: .\scripts\explorer-test.ps1 -Bin bin -Out desktop
         shell: pwsh
