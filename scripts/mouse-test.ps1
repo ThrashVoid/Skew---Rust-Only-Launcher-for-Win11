@@ -65,6 +65,8 @@ if ($files) {
   [Hand]::Away(); Start-Sleep 1
   Say "      on the dock: $(Names $dock)"
   if (-not [Hand]::IsIconic($h)) { [void][Hand]::ShowWindow($h, 6); Start-Sleep 1 }
+  # At 150 % the last icon may just not fit beside the clock, depending on its digits. Then it is behind this button.
+  if (-not (There $dock "*Skew*" 2)) { $null = Point $dock "More apps" }
   $null = Point $dock "*Skew*"
   Check "a click on the dock brings it back" (Wait 3 { -not [Hand]::IsIconic($h) })
   if ([Hand]::IsIconic($h)) { [void][Hand]::ShowWindow($h, 9) }
