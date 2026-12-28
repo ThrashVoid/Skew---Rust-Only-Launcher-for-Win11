@@ -155,9 +155,14 @@ struct Painter {
 
 fn now_of(spec: &Spec, own: Option<(f32, f32)>, at: f64, size: (u32, u32)) -> Now {
     let (w, h) = (spec.size.0 as f32, spec.size.1 as f32);
-    let r = own.map_or(skew_core::rect(0.0, 0.0, w, h), |o| spec.fit.place(o, (w, h)));
+    let r = own.map_or(skew_core::rect(0.0, 0.0, w, h), |o| spec.fit.place(spec.play.turned(o), (w, h)));
     let p = &spec.play;
-    Now { place: [r.x / w, r.y / h, r.w / w, r.h / h], look: [p.brightness, p.contrast, p.saturation, p.hue], at: [at as f32, w / h, size.0 as f32, size.1 as f32] }
+    Now {
+        place: [r.x / w, r.y / h, r.w / w, r.h / h],
+        look: [p.brightness, p.contrast, p.saturation, p.hue],
+        at: [at as f32, w / h, size.0 as f32, size.1 as f32],
+        more: [p.turn as f32, p.sharpness, 0.0, 0.0],
+    }
 }
 /// Scenes are soft. What cannot be told apart is drawn smaller, and Windows stretches it.
 pub fn scene_size(name: &str, (w, h): (u32, u32)) -> (u32, u32) {
@@ -170,7 +175,7 @@ impl Live {
     fn open(gpu: Rc<Gpu>, spec: &Spec, at: f64) -> Result<Option<Live>> {
         let mut film = match &spec.source {
             Source::Scene(n) => Film::Scene { name: n.clone(), at: if at > 0.0 { at } else { 12.0 } },
-            Source::Video(p) => Film::Video(Box::new(Video::open(&gpu, p, spec.fit, spec.size, at)?)),
+            Source::Video(p) => Film::Video(Box::new(Video::open(&gpu, p, spec.fit, spec.size, &spec.play, at)?)),
             Source::Gif(p) => Film::Gif(Gif::open(&gpu, p)?),
             _ => return Ok(None),
         };
@@ -343,6 +348,10 @@ impl Painter {
                     let was = std::mem::replace(&mut s.spec, spec);
                     if other {
                         s.position = 0.0;
+                        self.come(&mut s, &was);
+                    } else if was.play.turn != s.spec.play.turn && s.spec.source.moves() {
+                        // It may be needed in another size, and fades over.
+                        s.position = s.live.as_ref().map_or(s.position, |l| l.position());
                         self.come(&mut s, &was);
                     } else if look {
                         // Colours change in the next frame; what stands still has to be drawn again.

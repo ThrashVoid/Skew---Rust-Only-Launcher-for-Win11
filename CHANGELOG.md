@@ -8,6 +8,9 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 - Opening a newer `skew.exe` while an older one runs starts the newer one. Before, it only opened the settings of the old one.
 - One colour everywhere, taken from the wallpaper: dock, Start, panels, widgets and every open window change together when the wallpaper does, that of Windows or a living one, on every screen. Before, widgets on the wallpaper of Windows stayed orange, and open windows kept the colour they had started with. A grey wallpaper gives a light grey. A colour chosen in Settings, Appearance still comes first.
 - Ten more widgets, 56 in all: my day, a search field that opens Start, the colours of the wallpaper to copy, the moon, a battery ring, a stopwatch, the screens, a ring of 24 hours with the daylight on it, the date, and the weather in detail.
+- Pictures and videos on the desktop can be turned by 90° and made sharper or softer.
+- The living wallpaper can stand still while apps that you choose are open. Together with what it does on battery that is on a new page, "Pauses".
+- The preview of the wallpaper of Windows follows when Windows gets another one.
 - Shortcuts come back within seconds when Windows has dropped Skew's keyboard hook, also while you stay in the same window.
 
 ## 0.1.2

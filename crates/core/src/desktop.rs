@@ -94,13 +94,25 @@ pub struct Play {
     pub contrast: f32,
     pub saturation: f32,
     pub hue: f32,
+    /// Of pictures and videos: softer or sharper, also from -1 to 1.
+    pub sharpness: f32,
+    /// Pictures and videos are turned to the right this often, by 90°.
+    pub turn: u8,
 }
 impl Default for Play {
     fn default() -> Self {
-        Play { on_battery: OnBattery::Pause, frames: 0, speed: 1.0, brightness: 0.0, contrast: 0.0, saturation: 0.0, hue: 0.0 }
+        Play { on_battery: OnBattery::Pause, frames: 0, speed: 1.0, brightness: 0.0, contrast: 0.0, saturation: 0.0, hue: 0.0, sharpness: 0.0, turn: 0 }
     }
 }
 impl Play {
+    /// The size of a picture once it is turned.
+    pub fn turned(&self, (w, h): (f32, f32)) -> (f32, f32) {
+        if self.turn % 2 == 1 {
+            (h, w)
+        } else {
+            (w, h)
+        }
+    }
     /// Milliseconds a frame has to stay, at least.
     pub fn least(&self, less: bool) -> f64 {
         let n = match (self.frames, less) {
@@ -571,7 +583,24 @@ pub struct Desktop {
     pub sound: Sound,
     pub turns: Turns,
     pub screens: BTreeMap<String, String>,
+    /// It stands still while one of these is open.
+    pub rests: Vec<Rest>,
     pub widgets: Vec<Widget>,
+}
+/// An app the wallpaper makes room for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rest {
+    /// The name of its file, without the folder, because updates of some apps move them.
+    pub exe: String,
+    pub name: String,
+}
+impl Rest {
+    /// `path` is the file of a program that runs.
+    pub fn is(&self, path: &str) -> bool {
+        let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
+        !file.is_empty() && file.to_lowercase() == self.exe.to_lowercase()
+    }
 }
 impl Default for Desktop {
     fn default() -> Self {
@@ -586,6 +615,7 @@ impl Default for Desktop {
             sound: Sound::default(),
             turns: Turns::default(),
             screens: BTreeMap::new(),
+            rests: vec![],
             widgets: vec![Widget::new(Kind::Clock, 0.5, 0.16)],
         }
     }
@@ -614,10 +644,12 @@ impl Desktop {
         let ok = |v: &mut f32, a: f32, b: f32, or: f32| *v = if v.is_finite() { v.clamp(a, b) } else { or };
         let p = &mut self.play;
         ok(&mut p.speed, 0.1, 4.0, 1.0);
-        for v in [&mut p.brightness, &mut p.contrast, &mut p.saturation, &mut p.hue] {
+        for v in [&mut p.brightness, &mut p.contrast, &mut p.saturation, &mut p.hue, &mut p.sharpness] {
             ok(v, -1.0, 1.0, 0.0);
         }
         p.frames = p.frames.min(240);
+        p.turn %= 4;
+        self.rests.truncate(60);
         ok(&mut self.sound.volume, 0.0, 1.0, 0.0);
         self.turns.items.truncate(60);
         for w in &mut self.widgets {
@@ -701,6 +733,8 @@ pub struct Moment {
     pub seen: f32,
     /// Something fills a whole screen, on this one or another.
     pub fullscreen: bool,
+    /// An app is open that the wallpaper makes room for.
+    pub app: bool,
     /// Locked, or the screens are off, or somebody else is signed in.
     pub away: bool,
     pub battery: bool,
@@ -718,7 +752,7 @@ pub enum Pace {
 /// Less than this of the desktop is not worth moving for.
 pub const SLIVER: f32 = 0.06;
 pub fn pace(m: Moment, on_battery: OnBattery) -> Pace {
-    if m.away || m.fullscreen || m.calm || m.seen < SLIVER || m.saver {
+    if m.away || m.fullscreen || m.app || m.calm || m.seen < SLIVER || m.saver {
         return Pace::Still;
     }
     match (m.battery, on_battery) {
@@ -781,11 +815,21 @@ mod tests {
     fn it_stands_still_when_nobody_looks() {
         let m = Moment { seen: 1.0, ..Moment::default() };
         assert_eq!(pace(m, OnBattery::Pause), Pace::Go);
-        for bad in [Moment { away: true, ..m }, Moment { fullscreen: true, ..m }, Moment { seen: 0.01, ..m }, Moment { saver: true, ..m }, Moment { calm: true, ..m }] {
+        for bad in [Moment { away: true, ..m }, Moment { fullscreen: true, ..m }, Moment { app: true, ..m }, Moment { seen: 0.01, ..m }, Moment { saver: true, ..m }, Moment { calm: true, ..m }] {
             assert_eq!(pace(bad, OnBattery::Go), Pace::Still, "{bad:?}");
         }
         let b = Moment { battery: true, ..m };
         assert_eq!(OnBattery::ALL.map(|o| pace(b, o)), [Pace::Still, Pace::Less, Pace::Go]);
+    }
+    #[test]
+    fn apps_it_makes_room_for() {
+        let r = Rest { exe: "Blender.exe".into(), name: "Blender".into() };
+        assert!(r.is(r"C:\Program Files\Blender 5\blender.exe") && r.is("BLENDER.EXE"));
+        assert!(!r.is(r"C:\blender.exe\other.exe") && !r.is("") && !Rest::default().is(""));
+        let d = Desktop { rests: vec![r], play: Play { turn: 7, sharpness: 9.0, ..Play::default() }, ..Desktop::default() };
+        let mut back: Desktop = toml::from_str(&toml::to_string_pretty(&d).unwrap()).unwrap();
+        back.repair();
+        assert_eq!((back.rests, back.play.turn, back.play.sharpness), (d.rests, 3, 1.0));
     }
     #[test]
     fn days_as_people_write_them() {

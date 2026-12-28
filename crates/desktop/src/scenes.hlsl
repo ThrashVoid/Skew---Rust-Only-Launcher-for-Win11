@@ -3,6 +3,7 @@ cbuffer Now : register(b0) {
     float4 place; // where the picture lies, as shares of the screen: left, top, width, height
     float4 look;  // brightness, contrast, saturation, hue
     float4 at;    // seconds, width by height, width and height in pixels
+    float4 more;  // how often a picture is turned to the right, sharpness
 };
 Texture2D picture : register(t0);
 SamplerState smooth_ : register(s0);
@@ -41,11 +42,26 @@ float4 done(float3 c, P p) {
     return float4(graded(c) + n / 255.0, 1);
 }
 
+// What the picture has at a place that is given as shares of where it lies.
+float3 taken(float2 uv) {
+    if (more.x > 2.5) uv = float2(1 - uv.y, uv.x);
+    else if (more.x > 1.5) uv = 1 - uv;
+    else if (more.x > 0.5) uv = float2(uv.y, 1 - uv.x);
+    return picture.SampleLevel(smooth_, uv, 0).rgb;
+}
 float4 frame(P p) : SV_Target {
     float2 uv = (p.uv - place.xy) / place.zw;
     // Half a pixel of softness at its edge, black where it does not reach.
     float2 in_ = step(0, uv) * step(uv, 1);
-    return float4(graded(picture.SampleLevel(smooth_, uv, 0).rgb) * in_.x * in_.y, 1);
+    float3 c = taken(uv);
+    if (more.y != 0) {
+        // Away from what lies around it, or towards it.
+        float2 d = (more.y < 0 ? 2 : 1) / (at.zw * place.zw);
+        float3 b = taken(uv + d * float2(-1, -1)) + taken(uv + d * float2(0, -1)) + taken(uv + d * float2(1, -1)) + taken(uv + d * float2(-1, 0))
+            + taken(uv + d * float2(1, 0)) + taken(uv + d * float2(-1, 1)) + taken(uv + d * float2(0, 1)) + taken(uv + d * float2(1, 1));
+        c = saturate(c + (c - b / 8) * more.y * (more.y > 0 ? 1.6 : 1));
+    }
+    return float4(graded(c) * in_.x * in_.y, 1);
 }
 
 // Leaning sheets that slide over each other, each lit along its edge.

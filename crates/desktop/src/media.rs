@@ -53,21 +53,21 @@ pub struct Video {
 }
 impl Video {
     /// Frames come no larger than they are shown.
-    pub fn open(g: &Gpu, path: &str, fit: Fit, screen: (u32, u32), at: f64) -> Result<Video> {
+    pub fn open(g: &Gpu, path: &str, fit: Fit, screen: (u32, u32), play: &Play, at: f64) -> Result<Video> {
         let mut last = Error::empty();
         // On the graphics card if it can, then with the better of the two converters, then with what is always there.
         for (card, better) in [(true, true), (false, true), (false, false)] {
             if card && !g.video {
                 continue;
             }
-            match Self::with(g, path, fit, screen, at, card, better) {
+            match Self::with(g, path, fit, screen, play, at, (card, better)) {
                 Ok(v) => return Ok(v),
                 Err(e) => last = e,
             }
         }
         Err(last)
     }
-    fn with(g: &Gpu, path: &str, fit: Fit, screen: (u32, u32), at: f64, card: bool, better: bool) -> Result<Video> {
+    fn with(g: &Gpu, path: &str, fit: Fit, screen: (u32, u32), play: &Play, at: f64, (card, better): (bool, bool)) -> Result<Video> {
         let m = mf()?;
         unsafe {
             let mut a = None;
@@ -89,8 +89,9 @@ impl Video {
             reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
             reader.SetStreamSelection(VIDEO, true)?;
             let own = size(&reader.GetNativeMediaType(VIDEO, 0)?)?;
-            let r = fit.place((own.0 as f32, own.1 as f32), (screen.0 as f32, screen.1 as f32));
-            let k = (r.w / own.0 as f32).max(r.h / own.1 as f32).min(1.0);
+            let turned = play.turned((own.0 as f32, own.1 as f32));
+            let r = fit.place(turned, (screen.0 as f32, screen.1 as f32));
+            let k = (r.w / turned.0).max(r.h / turned.1).min(1.0);
             let even = |v: u32| (((v as f32 * k / 2.0).round() as u32) * 2).max(2);
             let want = if better && k < 0.98 { (even(own.0), even(own.1)) } else { own };
             let set = |sub: &GUID| -> Result<()> {
@@ -305,12 +306,14 @@ pub fn photo(path: &str, fit: Fit, screen: (u32, u32), play: &Play) -> Result<Pi
         let fr = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?;
         let how = fr.GetMetadataQueryReader().ok().and_then(|q| number(&q, w!("/app1/ifd/{ushort=274}"))).unwrap_or(1);
         let mut src: IWICBitmapSource = fr.cast()?;
-        let turn = match how {
-            3 => Some(WICBitmapTransformRotate180),
-            6 => Some(WICBitmapTransformRotate90),
-            8 => Some(WICBitmapTransformRotate270),
-            _ => None,
+        // As the camera was held, and then as somebody wants it.
+        let held = match how {
+            6 => 1,
+            3 => 2,
+            8 => 3,
+            _ => 0,
         };
+        let turn = [None, Some(WICBitmapTransformRotate90), Some(WICBitmapTransformRotate180), Some(WICBitmapTransformRotate270)][(held + play.turn as usize) % 4];
         let (mut w, mut h) = (0, 0);
         src.GetSize(&mut w, &mut h)?;
         if let Some(t) = turn {
@@ -346,8 +349,28 @@ pub fn photo(path: &str, fit: Fit, screen: (u32, u32), play: &Play) -> Result<Pi
         if cw > 0 && ch > 0 {
             c.CopyPixels(&WICRect { X: sx, Y: sy, Width: cw, Height: ch }, stride as u32, &mut bgra[dy * stride + dx * 4..])?;
         }
+        if play.sharpness != 0.0 && cw > 0 && ch > 0 {
+            sharpen(&mut bgra, screen.0 as usize, (dx, dy, cw as usize, ch as usize), play.sharpness);
+        }
         grade(&mut bgra, play);
         Ok(Pixels { w: screen.0, h: screen.1, bgra })
+    }
+}
+/// The same as `frame` does on the graphics card, for the part of the screen the picture lies in: left, top, width, height.
+fn sharpen(bgra: &mut [u8], width: usize, (x, y, w, h): (usize, usize, usize, usize), amount: f32) {
+    let from = bgra.to_vec();
+    let (d, k) = if amount < 0.0 { (2, amount) } else { (1, amount * 1.6) };
+    for j in 0..h {
+        let rows = [j.saturating_sub(d), j, (j + d).min(h - 1)].map(|r| (y + r) * width);
+        for i in 0..w {
+            let cols = [i.saturating_sub(d), i, (i + d).min(w - 1)].map(|c| x + c);
+            for n in 0..3 {
+                let at = |r: usize, c: usize| from[(rows[r] + cols[c]) * 4 + n] as i32;
+                let c = at(1, 1);
+                let around = at(0, 0) + at(0, 1) + at(0, 2) + at(1, 0) + at(1, 2) + at(2, 0) + at(2, 1) + at(2, 2);
+                bgra[(rows[1] + cols[1]) * 4 + n] = (c as f32 + (c as f32 - around as f32 / 8.0) * k + 0.5).clamp(0.0, 255.0) as u8;
+            }
+        }
     }
 }
 /// The same as `graded` does on the graphics card; it is made for solid pictures.
@@ -368,5 +391,29 @@ fn grade(bgra: &mut [u8], p: &Play) {
             (px[0], px[1], px[2]) = (q(c[2]), q(c[1]), q(c[0]));
         }
         px[3] = 255;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sharper_and_softer() {
+        // Dark at the left and light at the right, inside of a frame that is not part of the picture.
+        let made = |amount| {
+            let mut v = vec![0u8; 8 * 6 * 4];
+            for y in 1..5 {
+                for x in 1..7 {
+                    v[(y * 8 + x) * 4..][..3].fill(if x < 4 { 80 } else { 160 });
+                }
+            }
+            sharpen(&mut v, 8, (1, 1, 6, 4), amount);
+            (0..8).map(|x| v[(2 * 8 + x) * 4]).collect::<Vec<_>>()
+        };
+        let (hard, soft) = (made(1.0), made(-1.0));
+        assert!(hard[3] < 80 && hard[4] > 160, "{hard:?}");
+        assert!(soft[3] > 80 && soft[4] < 160, "{soft:?}");
+        // Away from the edge nothing changes, also not next to the frame.
+        assert_eq!((hard[0], hard[1], hard[6], hard[7]), (0, 80, 160, 0));
     }
 }

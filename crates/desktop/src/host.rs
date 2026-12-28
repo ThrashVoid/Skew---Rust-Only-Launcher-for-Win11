@@ -195,6 +195,8 @@ struct Host {
     monitors: Vec<Monitor>,
     seen: Vec<f32>,
     paces: Vec<Pace>,
+    /// Which programs have a window, for those the wallpaper makes room for.
+    open: wins::Lister,
     locked: bool,
     dark_screens: bool,
     gfx: Option<Rc<Gfx>>,
@@ -303,6 +305,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
             monitors: vec![],
             seen: vec![],
             paces: vec![],
+            open: wins::Lister::default(),
             locked: false,
             dark_screens: false,
             gfx: None,
@@ -898,9 +901,11 @@ impl Host {
         let fullscreen = wins::game_running() || front != 0 && !matches!(class(hwnd(front)).as_str(), "Progman" | "WorkerW" | "SkewGround") && wins::fullscreen(front).is_some();
         let battery = power::battery();
         let sys = util::system_look();
+        let app = !self.cfg.rests.is_empty() && self.open.list().iter().any(|w| self.cfg.rests.iter().any(|r| r.is(&w.exe)));
         let m = Moment {
             seen: 1.0,
             fullscreen,
+            app,
             away: self.locked || self.dark_screens,
             battery: battery.is_some_and(|b| !b.plugged),
             saver: battery.is_some_and(|b| b.saver),
@@ -913,7 +918,7 @@ impl Host {
             self.timer(RETRY, Some(50));
         }
         // Not every end of a window is told, such as when its program is killed. So look again while one is in the way.
-        self.timer(WATCH, (!m.away && self.seen.iter().any(|s| *s < SLIVER)).then_some(2000));
+        self.timer(WATCH, (!m.away && (app || self.seen.iter().any(|s| *s < SLIVER))).then_some(2000));
         let paces: Vec<_> = self.monitors.iter().zip(&self.seen).map(|(_, s)| pace(Moment { seen: if fullscreen { 0.0 } else { *s }, ..m }, self.cfg.play.on_battery)).collect();
         for (i, p) in paces.iter().enumerate() {
             if self.paces.get(i) != Some(p) {

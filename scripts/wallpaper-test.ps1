@@ -240,6 +240,32 @@ Check "a picture has its own colours: $($c.R) $($c.G) $($c.B), error $((Ask).err
 Settings "$env:SKEW_HOME\is-not-there.mp4" ""; Change; Start-Sleep 3
 Check "one that is gone leaves the picture of Windows: $((Ask).error)" ((Ask).error -ne "none" -and (Apart $before (Points)) -lt 4)
 
+# Red at the left, blue at the right. Turned to the right once, red is above.
+$i = New-Object Drawing.Bitmap 600, 400; $g = [Drawing.Graphics]::FromImage($i); $g.Clear([Drawing.Color]::FromArgb(200, 40, 40)); $g.FillRectangle([Drawing.Brushes]::Blue, 300, 0, 300, 400); $g.Dispose(); $i.Save("$env:SKEW_HOME\two.png"); $i.Dispose()
+$sides = foreach ($n in 0..3) {
+  Settings "$env:SKEW_HOME\two.png" "fit = 'stretch'`n[play]`nturn = $n`nsharpness = 0.6"; Change; Start-Sleep 3
+  $i = Grab; $of = { param($x, $y) $c = $i.GetPixel([int]($i.Width * $x), [int]($i.Height * $y)); if ($c.R -gt $c.B) { "r" } else { "b" } }
+  "$(& $of 0.35 0.3)$(& $of 0.65 0.3)$(& $of 0.35 0.7)$(& $of 0.65 0.7)"; $i.Dispose()
+}
+Check "a picture turns: $sides" ("$sides" -eq "rbrb rrbb brbr bbrr")
+if (-not $server) {
+  Settings "$media\clip.mp4" "[play]`nturn = 1`nsharpness = -0.5"; Change; Start-Sleep 5
+  $a = Ask; Start-Sleep 2; $b = Ask
+  Check "a video plays turned, error $($b.error)" ($b.error -eq "none" -and $b.frames -gt $a.frames + 4)
+  Shot "9-wallpaper-turned"
+}
+
+Say "Apps it makes room for"
+Settings "scene:ridges" "[[rests]]`nexe = 'NOTEPAD.EXE'`nname = 'Notepad'"; Change; $null = Until { (Ask).pace -eq "Go" } 20
+Check "it moves while the app is not open" ((Ask).pace -eq "Go")
+$n = Start-Process "$env:SystemRoot\System32\notepad.exe" -PassThru
+$ms = Until { (Ask).pace -eq "Still" } 15
+Check "it stands still when the app opens, after $ms ms" ($null -ne $ms)
+if ($null -eq $ms) { Say (Ask).text }
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+$ms = Until { (Ask).pace -eq "Go" } 15
+Check "and goes on when it is closed, after $ms ms" ($null -ne $ms)
+
 Say "Sound"
 $q = Start-Process $Exe "--listen `"$media\clip.mp4`" `"$env:SKEW_HOME\heard.txt`"" -PassThru
 if (-not $q.WaitForExit(20000)) { $q.Kill() }
