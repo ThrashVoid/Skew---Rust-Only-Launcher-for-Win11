@@ -292,7 +292,7 @@ impl Palette {
     }
 
     pub(crate) fn for_appearance(pref: crate::settings::ThemePref, _appearance: impl FnOnce() -> WindowAppearance) -> Self {
-        match pref {
+        match crate::skew::theme(pref) {
             crate::settings::ThemePref::Light => Self::light(),
             crate::settings::ThemePref::Dark => Self::dark(),
             crate::settings::ThemePref::Black => Self::black(),

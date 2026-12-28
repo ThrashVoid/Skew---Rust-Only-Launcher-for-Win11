@@ -218,7 +218,7 @@ pub static SUBS: [SubInfo; 60] = [
     s(Sub::AddonHypersnip, Cat::Addons, L::Scissors, "hypersnip", "Ekran alıntıları, çizim araçları, kendi ayarları", true),
     s(Sub::AddonHyperdrive, Cat::Addons, L::Cloud, "hyperdrive", "Bulut hesapları sürücü olarak", true),
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
-    s(Sub::Organizer, Cat::Addons, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
+    s(Sub::Organizer, Cat::Files, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
     // System (design 1.11, M21): General's language and backup, the updates from About, Advanced's pages; the speed test is a part
     // of Diagnostics, the thumbnail cache of Performance, and "Developer" was named for what it held, the terminal and the editor
     s(Sub::GeneralLanguage, Cat::Advanced, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
@@ -242,14 +242,21 @@ pub fn cat_of(sub: Sub) -> Cat {
     info(sub).cat
 }
 
-/// Whether a sub-page has something on this system. On Linux the Dock and the skewfiles desktop do not exist yet (they are
-/// Windows' shell), and their pages were empty: they are left out of the list, the search and the links to them.
-/// An add-on's page is there only while the add-on is installed (design 1.10: the store's row says what it adds).
+/// Where Settings opens the first time.
+pub const FIRST: Sub = Sub::AppearanceTheme;
+
+/// Whether Settings shows a sub-page. The ones Skew leaves out stay in the tables, and are left out of the list, the search and the
+/// links to them.
 pub fn on_this_system(sub: Sub) -> bool {
-    if crate::addons_page::id_of_page(sub).is_some() {
-        return crate::addons_page::has_page(sub);
-    }
-    !(cfg!(target_os = "linux") && matches!(sub, Sub::DockGeneral | Sub::DockLook | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::DockAltTab | Sub::Desktop))
+    !matches!(
+        sub,
+        // Skew has a dock, a desktop, a search, an updater and a switch for what opens folders of its own
+        Sub::DockGeneral | Sub::DockLook | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::DockAltTab | Sub::Desktop | Sub::HyperSearch
+            | Sub::WindowsExplorer | Sub::WindowsStartup | Sub::WindowsDialogs | Sub::ShortcutsGlobal | Sub::Updates
+            // and does without these
+            | Sub::Overview | Sub::GeneralStartup | Sub::GeneralSeasonal | Sub::HyperMouse | Sub::Admin | Sub::Privacy | Sub::Ferry
+            | Sub::Addons | Sub::AddonHyperDownload | Sub::AddonHyperTask | Sub::AddonInalterm | Sub::AddonHypersnip | Sub::AddonHyperdrive
+    )
 }
 
 /// A category's sub-pages that are ready, in order.
@@ -397,7 +404,7 @@ pub(crate) const MOVED: &[(&str, Sub)] = &[
 pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
     use crate::settings_spec::Page as P;
     match page {
-        P::Overview => Sub::Overview,
+        P::Overview => FIRST,
         P::WindowsExplorer => Sub::WindowsExplorer,
         P::WindowsStartup => Sub::WindowsStartup,
         P::WindowsDialogs => Sub::WindowsDialogs,

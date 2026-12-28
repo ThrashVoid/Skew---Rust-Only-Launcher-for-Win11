@@ -18,7 +18,9 @@ pub(crate) trait SettingsExt {
 
 impl SettingsExt for Settings {
     fn load() -> Self {
-        let s = Settings::load_raw();
+        let mut s = Settings::load_raw();
+        crate::skew::leave_out(&mut s);
+        crate::skew::read();
         s.apply_side_effects();
         s
     }
@@ -32,8 +34,9 @@ impl SettingsExt for Settings {
         rf_win::dock::fullscreen::set_ignored_apps(&self.dock_fullscreen_ignored_apps);
         sync_name_index(self.name_index, &self.index_excluded, &self.index_let_in, self.index_hard_drives, &self.index_drives, &self.index_clouds);
         crate::folder_history::set_excluded(&self.history_excluded);
-        crate::i18n::set(self.language);
-        crate::i18n::set_layout(self.layout_direction, self.language);
+        let language = crate::skew::language(self.language);
+        crate::i18n::set(language);
+        crate::i18n::set_layout(self.layout_direction, language);
         crate::aliases::set(self.folder_aliases.clone());
         crate::quick_search::set_file_search_options(self.show_hidden, self.quick_search_file_limit());
         rf_win::openrules::set(self.open_rules.clone());
@@ -41,8 +44,8 @@ impl SettingsExt for Settings {
         rf_win::shell::set_terminal(&self.terminal_path, &self.terminal_profile, argument_list(&self.terminal_arguments));
         rf_win::git_program::set(&self.git_path);
         rf_win::drives::set_hidden(rf_win::drives::mask_of_letters(&self.hidden_drives));
-        // (a text that is no colour is no colour: Windows' accent)
-        rf_win::accent::set_override(rf_win::accent::parse_hex(&self.accent_color));
+        // (a text that is no colour is no colour: Skew's)
+        rf_win::accent::set_override(crate::skew::accent(&self.accent_color));
         // (before the tray icon is added at the start, so it is added with the chosen app icon and not swapped a moment later: issue 1721)
         rf_win::tray::set_icon_file(self.app_icon.as_deref());
         crate::background::sync_tray(self.run_in_background, self.hide_tray_icon);
@@ -113,7 +116,8 @@ impl SettingsExt for Settings {
             PlainDrag::Copy => 2,
         });
         rf_win::embedded_thumb::set_enabled(self.own_thumbnails);
-        let wanted_dark = match self.theme {
+        let theme = crate::skew::theme(self.theme);
+        let wanted_dark = match theme {
             ThemePref::System => None,
             ThemePref::Light => Some(false),
             ThemePref::Dark | ThemePref::Black => Some(true),
@@ -124,7 +128,7 @@ impl SettingsExt for Settings {
         // them dark-tinted
         gpui_platform_windows::set_frame_dark(wanted_dark);
         THEME.store(
-            match self.theme {
+            match theme {
                 ThemePref::System => 0,
                 ThemePref::Light => 1,
                 ThemePref::Dark => 2,

@@ -63,7 +63,7 @@ impl Default for LookSettings {
         Self {
             look_system_wide: false,
             look_ignore_quicklook: false,
-            look_tray_icon: true,
+            look_tray_icon: false,
             look_backdrop: LookBackdrop::Mica,
             look_backdrop_color: None,
             look_topmost: false,
@@ -82,7 +82,7 @@ impl Default for LookSettings {
             look_ext_blocklist: ".insv".into(),
             look_image_theme: LookImageTheme::Dark,
             look_pdf_borderless: false,
-            look_svg_web: true,
+            look_svg_web: false,
             look_f3d: false,
             look_loop: false,
             look_muted: false,

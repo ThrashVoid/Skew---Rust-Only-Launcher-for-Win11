@@ -138,6 +138,7 @@ mod sftp_ask;
 mod shell_view;
 mod shell_address;
 mod select_box;
+mod skew;
 mod seasonal;
 mod settings_nav;
 mod settings_cards;
@@ -2254,6 +2255,8 @@ pub fn main() {
         actions::altgr_enter(cx);
         keymap_editor::init(cx);
         theme::follow_system_accent(cx);
+        #[cfg(windows)]
+        skew::follow(cx);
         #[cfg(windows)]
         image_cache::follow_default_apps(cx);
         if let Some(page) = &settings_arg {

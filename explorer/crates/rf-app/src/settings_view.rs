@@ -157,7 +157,7 @@ const NAV_STRIP_W: f32 = 60.0;
 /// so that moving between pages does not move it (the owner, 2026-12-25: on the Overview it was the page's own, and it jumped out of
 /// the list and back with every click). The strip of icons has no room for it: there the Overview draws it itself.
 fn search_box_places(strip: bool, sub: Option<Sub>) -> (bool, bool) {
-    (!strip, strip && sub == Some(Sub::Overview))
+    (!strip, strip && sub == Some(nav::FIRST))
 }
 
 /// Whether the search box is drawn anywhere on this page: in a narrow pane only the Overview has it.
@@ -177,8 +177,8 @@ fn ui(cx: &mut App) -> &mut Ui {
     if !cx.has_global::<Ui>() {
         // the page shown last, kept across runs; the first time, the Overview (design 4.2, 6.14: it opened on Language every run)
         let last = cx.try_global::<Settings>().map(|s| s.settings_page.clone()).unwrap_or_default();
-        let at = nav::place_from_arg(&last).place.filter(|p| p.sub.is_some_and(nav::on_this_system)).unwrap_or(Place::sub(Sub::Overview));
-        let focus_search = at.sub == Some(Sub::Overview);
+        let at = nav::place_from_arg(&last).place.filter(|p| p.sub.is_some_and(nav::on_this_system)).unwrap_or(Place::sub(nav::FIRST));
+        let focus_search = at.sub == Some(nav::FIRST);
         cx.set_global(Ui { at, trail: Vec::new(), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, shortcut_box: None, shortcut_filter: ShortcutFilter::default(), hg_focus: Vec::new(), pane_w: 0.0, searched: None, collected_cache: None, link: None, focus_search, filter: None, filter_page: None, open_cats: HashSet::from([at.cat]) });
     }
     cx.global_mut::<Ui>()
@@ -641,7 +641,6 @@ fn no_results(p: &Palette, s: &Settings, all: &[Found], query: &str) -> Vec<AnyE
             );
         }
     }
-    rows.push(link_row(p, "set-found-discord", L::Users, t!("Discord'da sorun"), None, |_, _| open_url(DISCORD_URL)));
     // (Windows' catalogue is read once in the background: until then there is nothing to show, and the next keystroke has it)
     let windows: Vec<crate::quick_search::Item> = crate::settings_rows::find(&crate::quick_search::fold(query), &|_| 0).into_iter().take(3).collect();
     if windows.is_empty() {
@@ -832,7 +831,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
             v.extend(privacy(p, s, cx));
             v
         }
-        Page::Speed => crate::bench_view::page(p, cx),
+        Page::Speed => Vec::new(),
         Page::Organizer => crate::organizer::page::page(p, cx),
         Page::About => about(p, cx),
     }
@@ -988,7 +987,7 @@ fn show_place(place: Place, cx: &mut App) {
                 scroll.set_offset(Point::default());
             }
         });
-        ui(cx).focus_search = place.sub == Some(Sub::Overview);
+        ui(cx).focus_search = place.sub == Some(nav::FIRST);
         // (kept across runs, design 4.2: written after this draw, as the open may come from inside one)
         if let Some(addr) = place.sub.map(address_of) {
             if cx.try_global::<Settings>().is_some_and(|s| s.settings_page != addr) {
@@ -1077,7 +1076,7 @@ fn show_results(cx: &mut App) {
 pub(crate) fn focus_search(window: &mut Window, cx: &mut App) {
     let strip = nav_is_strip(ui(cx).pane_w);
     if !search_box_shown(strip, ui(cx).at.sub) {
-        open_place(Place::sub(Sub::Overview), cx);
+        open_place(Place::sub(nav::FIRST), cx);
     }
     // (a result was picked: its results again, as with a click into the box. The box tells of its focus only in the window it was made in)
     if ui(cx).result_for.is_some() {
@@ -4196,7 +4195,7 @@ fn accent_card(p: &Palette, s: &Settings) -> AnyElement {
             .hover(|d| d.bg(p.pressed))
             .child(label)
     };
-    let mut row = h_flex().flex_wrap().gap_2().items_center().justify_end().child(chip("accent-windows", t!("Windows'un rengi"), current.is_none(), p).on_click(|_, _, cx| settings::update(cx, |s| s.accent_color.clear())));
+    let mut row = h_flex().flex_wrap().gap_2().items_center().justify_end().child(chip("accent-windows", "Skew", current.is_none(), p).on_click(|_, _, cx| settings::update(cx, |s| s.accent_color.clear())));
     // the swatches as one block: on a narrow window they go down a line together, not one by one (Discord, 2026-12-01: "the accent
     // colour row wraps too much")
     let mut swatches = h_flex().flex_shrink_0().gap_2().items_center();
@@ -9588,11 +9587,6 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             }),
         ),
     ]);
-    // the speed test is a part of Diagnostics (design 4.13), but M21 moved only its address here and the page lost it: it was
-    // reachable from nowhere and the search found nothing for "speed test" (the owner, 2026-12-25)
-    note_setting(t!("Bu bilgisayarda hız testi"), Some(t!("Skew Files'ın hızını bu bilgisayarda ölçme")));
-    out.push(section(p, t!("Bu bilgisayarda hız testi")));
-    out.extend(crate::bench_view::page(p, cx));
     // the thumbnail cache's limit and a clear button (thumb_cache.rs): a Performance setting (design 1.11), where its page reset
     // already was, not Diagnostics', which reset nothing
     part_at(out.len(), Sub::Performance);
@@ -9854,58 +9848,9 @@ fn download_update_now(cx: &mut App) {
     .detach();
 }
 
-const REPO_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11";
-const SITE_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11";
-pub(crate) const DISCORD_URL: &str = "https://discord.gg/skewfiles";
-pub(crate) const SOURCEFORGE_REVIEW_URL: &str = "https://sourceforge.net/projects/skewfiles/reviews/";
-pub(crate) const STORE_REVIEW_URL: &str = "ms-windows-store://review/?ProductId=9N240DPGLG00";
-const REDDIT_URL: &str = "https://www.reddit.com/r/skewfilesapp/";
+pub(crate) const REPO_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11";
 const ISSUES_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/issues/new";
-const IDEAS_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/discussions/categories/ideas";
 
-/// The bug form on GitHub with what a reporter rarely writes and we always ask for filled in: the version and build, and the
-/// setup around it (Windows build, architecture, scale, mode, material, language). Many reports waited for a "which version?"
-/// round trip (2026-12-23: 32 open issues lacked exactly this). The log and paths are left out on purpose: they name the person's
-/// folders, and nothing of them is sent without being seen; the person reads and edits every field before posting.
-fn bug_report_url(window: &Window, cx: &App) -> String {
-    let s = cx.global::<Settings>();
-    // (the Dock page and its switch are Windows only; elsewhere skewfiles is always the file manager)
-    let mode = "file manager";
-    let setup = setup_line(
-        rf_win::osver::is_win11(),
-        rf_win::osver::build(),
-        std::env::consts::ARCH,
-        (window.scale_factor() * 100.0).round() as u32,
-        mode,
-        &format!("{:?}", s.backdrop),
-        crate::i18n::active().code(),
-    );
-    bug_report_url_with(&crate::installer::version_full(), &setup)
-}
-
-/// "Windows 11, build 26300, x86_64, 150 %, shell mode, Glass, tr": one line, in English, as the form's other fields are. Pure.
-fn setup_line(win11: bool, build: u32, arch: &str, scale_pct: u32, mode: &str, material: &str, lang: &str) -> String {
-    format!("Windows {}, build {build}, {arch}, {scale_pct} %, {mode}, {material}, {lang}", if win11 { 11 } else { 10 })
-}
-
-/// The address of the bug form with its `version` and `windows` fields set (GitHub fills issue-form fields from query
-/// parameters named after their ids). Pure.
-fn bug_report_url_with(version: &str, setup: &str) -> String {
-    format!("{ISSUES_URL}?template=bug_report.yml&version={}&windows={}", query_value(version), query_value(setup))
-}
-
-/// Percent-encodes everything but unreserved URL characters, so spaces, "·" and "%" survive the trip. Pure.
-fn query_value(v: &str) -> String {
-    let mut out = String::with_capacity(v.len());
-    for b in v.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
 const RELEASES_URL: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/releases";
 
 /// The About page's top: the logo beside the name (the brand wordmark, as on skewfiles.com and the speed test card), drawn once per
@@ -9937,7 +9882,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     let version = format!("{} {ver}", t!("Sürüm:"));
     let pp = *p;
     let s = cx.global::<Settings>().clone();
-    let mut v = vec![
+    let v = vec![
         about_wordmark(p),
         card(
             p,
@@ -9946,148 +9891,17 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             Some(&version),
             button("copy-ver", p, t!("Kopyala"), move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(format!("Skew Files {ver}")))),
         ),
-        section(p, "GitHub"),
-        link_row(p, "gh-star", L::Star, t!("GitHub'da yıldız ver"), Some(t!("Skew Files işinize yarıyorsa başkalarının da bulmasına yardım eder.")), |_, _| open_url(REPO_URL)),
-        link_row(p, "coffee", L::Coffee, t!("Geliştiriciye bir kahve ısmarla"), Some(t!("Skew Files'ı tek başıma geliştiriyorum; her destek, devam etmeme yardım eder.")), |_, _| open_url(crate::installer::DONATE)),
-        link_row(p, "gh-issue", L::MessageSquare, t!("Hata bildir"), Some(t!("Sürüm ve sistem bilgileri forma eklenir; göndermeden önce görüp değiştirebilirsin.")), |window, cx| {
-            let url = bug_report_url(window, cx);
-            std::thread::spawn(move || {
-                let _ = rf_win::shell::open(std::path::Path::new(&url));
-            });
+        link_row(p, "open-log", L::FolderOpen, t!("Kayıt ve ayar klasörünü aç"), settings::app_dir().map(|d| d.display().to_string()).as_deref(), |_, cx| {
+            if let Some(d) = settings::app_dir() {
+                crate::open_main_window_in_front(Some(rf_core::history::Location::Path(d)), cx);
+            }
         }),
-        link_row(p, "gh-idea", L::Sparkles, t!("Öneride bulun"), None, |_, _| open_url(IDEAS_URL)),
-        link_row(p, "gh-notes", L::ScrollText, t!("Sürüm notları"), None, |_, _| open_url(RELEASES_URL)),
-        section(p, t!("Topluluk")),
-        link_row(p, "site", L::Globe, t!("Web sitesi"), Some("skewfiles.com"), |_, _| open_url(SITE_URL)),
-        link_row(p, "discord", L::Users, t!("Discord sunucusu"), Some(t!("Soru sor, fikir paylaş, yeni sürümlerden haberdar ol.")), |_, _| open_url(DISCORD_URL)),
-        link_row(p, "reddit", L::MessageCircle, "Reddit", Some("r/skewfilesapp"), |_, _| open_url(REDDIT_URL)),
-        div()
-            .px_1()
-            .text_xs()
-            .text_color(p.text_secondary)
-            .child(t!("Rust + GPUI ile yazılmış, hiç donmayan hafif dosya yöneticisi."))
-            .into_any_element(),
         section(p, t!("Açık kaynak")),
-        link_row(
-            p,
-            "icons8-credit",
-            L::Image,
-            "Icons8",
-            Some("icons8.com"),
-            |_, _| open_url("https://icons8.com/icon/Ey9jEx96rxU0/undo"),
-        ),
-        expander(
-            "libs",
-            p,
-            L::Library,
-            t!("Üçüncü taraf kütüphaneler"),
-            None,
-            None,
-            move || {
-                [
-                    ("GPUI", "Apache-2.0"),
-                    ("Velopack", "MIT"),
-                    ("windows-rs", "MIT / Apache-2.0"),
-                    ("Lucide icons", "ISC"),
-                    ("zip, sevenz-rust2, tar, flate2, zstd", "MIT / Apache-2.0"),
-                    ("notify", "CC0 / Artistic-2.0"),
-                    ("chrono, serde, toml", "MIT / Apache-2.0"),
-                ]
-                .iter()
-                .map(|(n, l)| sub(&pp, n, Some(l), div().into_any_element()))
-                .collect()
-            },
-            cx,
-        ),
-        expander(
-            "emoji-license",
-            p,
-            L::ScrollText,
-            t!("Emoji verileri"),
-            Some("Unicode License v3"),
-            None,
-            || {
-                let notice = include_str!("../assets/emoji/unicode-license.txt");
-                notice.replace("\r\n", "\n").split("\n\n").map(|paragraph| {
-                    div().px_4().py_1().whitespace_normal().text_sm().text_color(p.text)
-                        .child(paragraph.trim().replace('\n', " ")).into_any_element()
-                }).collect()
-            },
-            cx,
-        ),
+        link_row(p, "gh", L::Code, "GitHub", Some(REPO_URL.trim_start_matches("https://")), |_, _| open_url(REPO_URL)),
+        link_row(p, "gh-issue", L::MessageSquare, t!("Hata bildir"), None, |_, _| open_url(ISSUES_URL)),
+        link_row(p, "gh-notes", L::ScrollText, t!("Sürüm notları"), None, |_, _| open_url(RELEASES_URL)),
     ];
-    // System › Updates (design 1.11, M21): the update card, the switches for our own updates and the skipped version. WHY: people
-    // looked for the update channel under General and Advanced; About was the one place they did not look
-    part_at(v.len(), Sub::Updates);
-    v.push(update_card(p, &s));
-    // the Store edition is updated by the Store: the switches for our own updates have nothing to switch there
-    let own_updates: Vec<AnyElement> = if rf_win::package::is_packaged() {
-        Vec::new()
-    } else {
-        vec![
-        card(
-            p,
-            L::Download,
-            t!("Güncellemeleri kendiliğinden denetle ve indir"),
-            Some(t!("Arka planda denetlenir ve indirilir; bir sonraki açılışta uygulanır.")),
-            sw("auto-upd", p, s.auto_update, |s, v| s.auto_update = v),
-        ),
-        card(
-            p,
-            L::Sparkles,
-            t!("Güncelleme kanalı"),
-            Some(if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) && s.beta_updates == crate::settings::UpdateChannel::Stable {
-                t!("Bu kopya bir test sürümüdür: kanal Kararlı olsa da kendi kanalının sonraki sürümlerini alır, kararlı sürüm çıkınca ona geçer.")
-            } else {
-                t!("Kararlı yalnızca yayınlanan sürümleri alır, Canary betaları da, Nightly günlük yapıları da (bozulabilirler). Kararlı'ya dönünce, bir sonraki kararlı sürüm çıkana kadar şimdiki kanalın güncellemeleri gelmeye devam eder.")
-            }),
-            update_channel_control(p, &s),
-        ),
-        ]
-    };
-    v.extend(own_updates);
-    v.push(skipped_update_card(p, &s));
-    // The "What's new" tab after an update: its switch (on by default), and a row that opens the page of this version again when it has one
-    v.push(card(
-        p,
-        L::Sparkles,
-        t!("Güncellemeden sonra yenilikleri göster"),
-        Some(t!("Güncellemeden sonra açılan ilk pencerede, yeni sürümün getirdiklerini anlatan bir sekme bir kez açılır.")),
-        sw("whats-new", p, s.show_whats_new, |s, v| s.show_whats_new = v),
-    ));
-    // About and help › Help and tips (design 1.12): what's new in this version and the folder of the log and the settings, after
-    // Quick setup and the tips
-    part_at(v.len(), Sub::GeneralStartup);
-    if crate::whats_new::has_page_for_running_version() {
-        // (deferred: this click runs inside the window's update, which the workspace's own window update cannot nest in)
-        v.push(link_row(p, "whats-new-open", L::Sparkles, t!("Yenilikler"), Some(t!("Bu sürümde neler yeni, bir sekmede.")), |_, cx| {
-            cx.defer(|cx| {
-                crate::workspace::show_whats_new(cx);
-            });
-        }));
-    }
-    // in skewfiles itself: it is a file manager, and the folder opened in File Explorer even with skewfiles as the default
-    // one (issue 1163)
-    v.push(link_row(p, "open-log", L::FolderOpen, t!("Kayıt ve ayar klasörünü aç"), settings::app_dir().map(|d| d.display().to_string()).as_deref(), |_, cx| {
-        if let Some(d) = settings::app_dir() {
-            crate::open_main_window_in_front(Some(rf_core::history::Location::Path(d)), cx);
-        }
-    }));
     v
-}
-
-/// The skipped version (design 1.11): the update toast's "Skip" writes it, and nothing showed it or took it back. The row is
-/// always there, so the search finds it whatever the value; with nothing skipped it says so and has nothing to click.
-fn skipped_update_card(p: &Palette, s: &Settings) -> AnyElement {
-    let control = match &s.dismissed_update {
-        Some(_) => button("skipped-update-undo", p, t!("Geri al"), |_, cx| settings::update(cx, |s| s.dismissed_update = None)),
-        None => div().into_any_element(),
-    };
-    let desc = match &s.dismissed_update {
-        Some(v) => t!("{v} sürümünü atladınız: bu sürüm için güncelleme bildirimi gösterilmez.").replace("{v}", v),
-        None => t!("Atlanan bir sürüm yok.").to_string(),
-    };
-    card(p, L::SkipForward, t!("Atlanan sürüm"), Some(desc.as_str()), control)
 }
 
 /// Shows or hides a section of the Home page (`Settings::home_hidden`).

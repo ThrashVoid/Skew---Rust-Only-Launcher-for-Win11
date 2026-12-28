@@ -1,0 +1,185 @@
+//! What the explorer takes from Skew: its colour, light or dark, and its language, as long as the explorer's own settings leave
+//! them open. Skew keeps its settings in a file for each profile, and the dock writes the colour it found in the wallpaper beside
+//! them. The explorer only reads both, and reads again when they change.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+
+use gpui::App;
+
+use crate::i18n::Lang;
+use crate::settings::{Settings, SettingsExt as _, ThemePref};
+
+/// The colour while the dock has not written one: a quiet light grey, `skew_shapes::color::PLAIN`.
+const PLAIN: u32 = 0xC3C9D6;
+/// What `ACCENT` holds for "Windows' own".
+const WINDOWS: u32 = u32::MAX;
+
+static ACCENT: AtomicU32 = AtomicU32::new(PLAIN);
+/// 0 as Windows, 1 light, 2 dark.
+static THEME: AtomicU8 = AtomicU8::new(0);
+static LANGUAGE: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
+
+/// `skew_platform::util::data_dir`.
+pub fn data_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("SKEW_HOME") {
+        return p.into();
+    }
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("skew")
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Look {
+    accent: Option<u32>,
+    theme: u8,
+    language: String,
+}
+
+/// The settings of the profile in use, as `skew_core::profile` finds them.
+fn settings_file(data: &Path) -> PathBuf {
+    let named = std::fs::read_to_string(data.join("profile.txt")).unwrap_or_default();
+    let named = named.trim();
+    let fits = (1..=40).contains(&named.len()) && named.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let folder = |id: &str| data.join("profiles").join(id);
+    if fits && folder(named).is_dir() { folder(named) } else { folder("main") }.join("config.toml")
+}
+
+fn look(data: &Path) -> Look {
+    let text = std::fs::read_to_string(settings_file(data)).unwrap_or_default();
+    let all: toml::Table = toml::from_str(&text).unwrap_or_default();
+    let get = |part: &str, name: &str| all.get(part).and_then(|p| p.get(name)).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let wallpaper = || std::fs::read_to_string(data.join("accent")).ok().and_then(|c| rf_win::accent::parse_hex(&c)).unwrap_or(PLAIN);
+    Look {
+        accent: match get("look", "accent").as_str() {
+            "windows" => None,
+            own => Some(rf_win::accent::parse_hex(own).unwrap_or_else(wallpaper)),
+        },
+        theme: match get("look", "theme").as_str() {
+            "light" => 1,
+            "dark" => 2,
+            _ => 0,
+        },
+        language: get("general", "language"),
+    }
+}
+
+/// Reads Skew's settings; whether anything is different now.
+pub fn read() -> bool {
+    let l = look(&data_dir());
+    let accent = l.accent.unwrap_or(WINDOWS);
+    let mut changed = ACCENT.swap(accent, Ordering::Relaxed) != accent;
+    changed |= THEME.swap(l.theme, Ordering::Relaxed) != l.theme;
+    let mut language = LANGUAGE.write();
+    changed |= *language != l.language;
+    *language = l.language;
+    changed
+}
+
+/// The colour for `rf_win::accent::set_override`: the explorer's own where one is chosen, else Skew's. `None` is Windows' own.
+pub fn accent(own: &str) -> Option<u32> {
+    rf_win::accent::parse_hex(own).or_else(|| Some(ACCENT.load(Ordering::Relaxed)).filter(|&c| c != WINDOWS))
+}
+
+pub fn theme(own: ThemePref) -> ThemePref {
+    match (own, THEME.load(Ordering::Relaxed)) {
+        (ThemePref::System, 1) => ThemePref::Light,
+        (ThemePref::System, 2) => ThemePref::Dark,
+        _ => own,
+    }
+}
+
+pub fn language(own: Lang) -> Lang {
+    let skew = LANGUAGE.read();
+    if own == Lang::System && !skew.is_empty() && *skew != "auto" { rf_i18n::match_tag(&skew) } else { own }
+}
+
+/// Switches off what Skew leaves out or does itself, whatever a settings file says.
+pub fn leave_out(s: &mut Settings) {
+    s.dock_enabled = false;
+    s.desktop_only = false;
+    s.catch_explorer_windows = false;
+    s.quick_search = false;
+    s.cursor_blur = false;
+    s.cursor_shake = false;
+    s.hyperdrive_enabled = false;
+    s.auto_update = false;
+    s.addons_auto_update = false;
+    s.seasonal_decor = false;
+    s.show_whats_new = false;
+    s.quick_setup_closed = true;
+    s.tips_off = true;
+    s.star_asked = true;
+    s.donate_never = true;
+}
+
+/// Reads again when Skew's settings or the wallpaper's colour change.
+#[cfg(windows)]
+pub fn follow(cx: &mut App) {
+    use futures::StreamExt as _;
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
+    // (a folder that is not there cannot be watched: without Skew there is nothing to follow)
+    let watch = |dir: &Path| {
+        let tx = tx.clone();
+        rf_win::watch::watch_dir(dir, std::time::Duration::from_millis(100), move || {
+            let _ = tx.unbounded_send(());
+        })
+        .ok()
+    };
+    let data = data_dir();
+    let mut profile = settings_file(&data);
+    let watches = (watch(&data), profile.parent().and_then(watch));
+    let tx_kept = tx.clone();
+    cx.spawn(async move |cx| {
+        let mut watches = watches;
+        while rx.next().await.is_some() {
+            while rx.try_recv().is_ok() {}
+            let now = settings_file(&data);
+            if now != profile {
+                profile = now;
+                let tx = tx_kept.clone();
+                watches.1 = profile.parent().and_then(|d| {
+                    rf_win::watch::watch_dir(d, std::time::Duration::from_millis(100), move || {
+                        let _ = tx.unbounded_send(());
+                    })
+                    .ok()
+                });
+            }
+            if read() {
+                let _ = cx.update(|cx| {
+                    cx.global::<Settings>().clone().apply_side_effects();
+                    crate::settings::apply_window_theme(cx);
+                    cx.refresh_windows();
+                });
+            }
+        }
+        drop(watches);
+    })
+    .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skews_settings_are_read_as_skew_reads_them() {
+        let data = std::env::temp_dir().join(format!("skewfiles-look-{}", std::process::id()));
+        let put = |name: &str, text: &str| {
+            let f = data.join(name);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        };
+        assert_eq!(look(&data), Look { accent: Some(PLAIN), ..Look::default() }, "no Skew");
+        put("accent", "#7aa2f7\n");
+        put("profiles/main/config.toml", "[general]\nlanguage = \"de\"\n[look]\ntheme = \"dark\"\naccent = \"\"\n");
+        assert_eq!(look(&data), Look { accent: Some(0x7AA2F7), theme: 2, language: "de".into() }, "the wallpaper's colour");
+        put("profiles/work/config.toml", "[look]\naccent = \"windows\"\n");
+        put("profile.txt", "work");
+        assert_eq!(look(&data), Look::default(), "another profile, Windows' colour");
+        put("profile.txt", "../main");
+        assert_eq!(look(&data).language, "de", "nothing leads out of the profiles");
+        put("profiles/main/config.toml", "[look]\naccent = \"#112233\"\n");
+        assert_eq!(look(&data).accent, Some(0x112233));
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+}

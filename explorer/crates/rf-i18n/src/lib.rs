@@ -159,7 +159,7 @@ const NATIVE: &[(&str, &str)] = &[
 ];
 
 /// Picks the translation for a Windows language tag ("de-AT", "zh-TW", "sr-Cyrl-RS").
-fn match_tag(tag: &str) -> Lang {
+pub fn match_tag(tag: &str) -> Lang {
     let tag = tag.trim();
     let lower = tag.to_ascii_lowercase();
     let lang = lower.split('-').next().unwrap_or("");

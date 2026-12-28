@@ -3064,7 +3064,7 @@ impl Default for Settings {
             accent_commandbar: false,
             open_rules: Vec::new(),
             open_packaged_alone: false,
-            run_in_background: true,
+            run_in_background: false,
             hide_tray_icon: false,
             show_perf_info: false,
             notify_long_ops: true,
@@ -3384,7 +3384,8 @@ impl Default for Settings {
             open_after_extract: false,
             recycle_after_extract: false,
             search_index: true,
-            name_index: true,
+            // (the names of every file on the disks are kept in memory for it: only for who asks)
+            name_index: false,
             index_excluded: Vec::new(),
             index_let_in: Vec::new(),
             history_excluded: Vec::new(),

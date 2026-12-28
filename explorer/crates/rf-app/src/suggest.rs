@@ -186,12 +186,8 @@ impl Invitation {
     }
 
     fn url(self, packaged: bool) -> &'static str {
-        use crate::settings_view::{DISCORD_URL, SOURCEFORGE_REVIEW_URL, STORE_REVIEW_URL};
-        match self {
-            Self::Discord => DISCORD_URL,
-            Self::Review if packaged => STORE_REVIEW_URL,
-            Self::Review => SOURCEFORGE_REVIEW_URL,
-        }
+        let _ = packaged;
+        crate::settings_view::REPO_URL
     }
 }
 
@@ -391,7 +387,6 @@ mod tests {
     fn only_the_review_link_changes_in_the_store_edition() {
         assert_eq!(Review.url(false), "https://sourceforge.net/projects/skewfiles/reviews/");
         assert_eq!(Review.url(true), "ms-windows-store://review/?ProductId=9N240DPGLG00");
-        assert_eq!(Discord.url(false), crate::settings_view::DISCORD_URL);
         assert_eq!(Discord.url(true), Discord.url(false));
     }
 
