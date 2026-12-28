@@ -16,6 +16,7 @@ skew-motion = { path = "crates/motion" }
 skew-compose = { path = "crates/compose" }
 skew-platform = { path = "crates/platform" }
 skew-files = { path = "crates/files" }
+skew-ground = { path = "crates/ground" }
 skew-window = { path = "crates/window" }
 skew-desktop = { path = "crates/desktop" }
 skew-cut = { path = "crates/cut" }

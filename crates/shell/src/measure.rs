@@ -89,6 +89,11 @@ fn times() -> (f64, f64) {
         ((ticks(GetSystemTimePreciseAsFileTime()).saturating_sub(ticks(born))) as f64 / 1e4, (ticks(kernel) + ticks(user)) as f64 / 1e4)
     }
 }
+/// How far the start had come, and when. If it takes long, this says where.
+static STEPS: Mutex<Vec<(&str, f64)>> = Mutex::new(vec![]);
+pub fn step(name: &'static str) {
+    STEPS.lock().unwrap_or_else(|e| e.into_inner()).push((name, times().0));
+}
 /// The processor time the calling thread has used.
 pub fn own_time() -> std::time::Duration {
     let (mut born, mut end, mut kernel, mut user) = Default::default();
@@ -170,6 +175,9 @@ impl Measure {
         let (at, used) = self.rest.unwrap_or((Instant::now(), 0.0));
         let _ = writeln!(s, "idle {:.3}", (times().1 - used) / at.elapsed().as_secs_f64().max(0.001) / 10.0);
         let _ = writeln!(s, "memory.start {:.1}\nmemory {:.1}", mb(self.before), mb(private()));
+        for (name, at) in STEPS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            let _ = writeln!(s, "# start {at:.0} {name}");
+        }
         for (i, (name, ms)) in shown.iter().enumerate().filter(|(_, x)| x.1 > SLOW_SHOWN) {
             let _ = writeln!(s, "# slow {ms:.1} to show {name}, number {i}");
         }

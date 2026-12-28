@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod acts;
+mod alone;
 mod app;
 mod clips;
 mod disk;
@@ -42,6 +43,7 @@ const HELP: &str = "skew [option]
   --debloat     turn off what is annoying in Windows, and take it back; with --undo all without the window
   --wallpaper   choose moving wallpapers and widgets
   --desktop     what shows them behind the icons; Skew starts it by itself; with --quit it ends
+  --ground      the desktop while Windows runs without Explorer; Skew starts it by itself
   --apps        what Start knows, one app a line, to a file if one is named: how it is listed, whether it has an icon
   --quit        end the running copy
   --restore     bring the Windows taskbar back, and let Explorer open folders again
@@ -56,7 +58,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
-    if matches!(first, "--render" | "--tasks" | "--files" | "--video" | "--view" | "--debloat" | "--wallpaper" | "--desktop" | "--apps" | "--help" | "-h" | "/?" | "--version") {
+    if matches!(first, "--render" | "--tasks" | "--files" | "--video" | "--view" | "--debloat" | "--wallpaper" | "--desktop" | "--ground" | "--apps" | "--help" | "-h" | "/?" | "--version") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
@@ -77,6 +79,7 @@ fn main() {
         "--debloat" => skew_debloat::run(&args[1..]),
         "--wallpaper" => skew_desktop::choose(&args[1..]),
         "--desktop" => skew_desktop::run(&args[1..]),
+        "--ground" => skew_ground::run(&args[1..]),
         "--apps" => jobs::list_apps(args.get(1).cloned()),
         "" | "--try" => run(first == "--try", None),
         "--measure" => run(true, Some(measure::Measure::new(args.get(1).map(Into::into)))),
@@ -92,6 +95,7 @@ fn main() {
         "--restore" => {
             skew_files::takeover::give_back();
             saving::restore();
+            skew_platform::alone::back();
             taskbar::restore()
         }
         "--quit" => {
@@ -125,12 +129,14 @@ fn run(trial: bool, measure: Option<measure::Measure>) {
             _ => std::thread::sleep(Duration::from_millis(50)),
         }
     }
+    skew_platform::ahead::read();
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("SKEW_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
     let how = app::Run { trial, hands_off: measure.is_some() || var("SKEW_TEST").is_some(), screens };
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden, and Windows saving energy.
         saving::restore();
+        skew_platform::alone::look();
         taskbar::give_back(PATIENCE);
         guard::start();
     }
@@ -144,6 +150,7 @@ fn run(trial: bool, measure: Option<measure::Measure>) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             saving::finish();
+            skew_platform::alone::back();
             taskbar::give_back(PATIENCE);
             install::failed(&e);
             std::process::exit(1);

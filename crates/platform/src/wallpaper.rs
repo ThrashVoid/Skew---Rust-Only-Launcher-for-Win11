@@ -3,8 +3,10 @@ use crate::image::{self, Pixels};
 use crate::util::take;
 use windows::core::*;
 use windows::Win32::Foundation::RECT;
+use windows::Win32::Graphics::Gdi::{GetSysColor, COLOR_DESKTOP};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
 
 fn desktop() -> Result<IDesktopWallpaper> {
     unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }
@@ -48,7 +50,19 @@ pub fn current(x: i32, y: i32) -> Picture {
             Ok(Picture::Colour(c as u8, (c >> 8) as u8, (c >> 16) as u8))
         }
     };
-    read().unwrap_or(Picture::Colour(20, 22, 30))
+    read().unwrap_or_else(|_| plain())
+}
+
+/// Without Explorer nobody may be there to ask for each screen, so this is the one for all of them.
+fn plain() -> Picture {
+    let mut path = [0u16; 1024];
+    let asked = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, path.len() as u32, Some(path.as_mut_ptr() as _), Default::default()) };
+    let path = crate::util::text(&path);
+    if asked.is_ok() && std::path::Path::new(&path).is_file() {
+        return Picture::File(path);
+    }
+    let c = unsafe { GetSysColor(COLOR_DESKTOP) };
+    Picture::Colour(c as u8, (c >> 8) as u8, (c >> 16) as u8)
 }
 
 /// The desktop at `w`×`h`, cropped the way Windows fills the screen.
@@ -79,7 +93,11 @@ fn crop(i: &Pixels, w: u32, h: u32) -> Pixels {
 }
 
 pub fn set(path: &str) -> bool {
-    unsafe { desktop().and_then(|d| d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path))).is_ok() }
+    let path = HSTRING::from(path);
+    unsafe {
+        let asked = desktop().and_then(|d| d.SetWallpaper(PCWSTR::null(), &path));
+        asked.or_else(|_| SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(path.as_ptr() as _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE)).is_ok()
+    }
 }
 
 /// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.

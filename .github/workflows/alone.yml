@@ -1,0 +1,55 @@
+# Skew without Explorer, on fresh computers: scripts/alone-test.ps1.
+name: alone
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [scripts/alone-test.ps1, .github/workflows/alone.yml, crates/ground/**, crates/platform/src/alone.rs, crates/shell/src/alone.rs, crates/shell/src/guard.rs]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alone-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      matrix:
+        target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustup target add ${{ matrix.target }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: alone-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**') }}
+          restore-keys: alone-${{ matrix.target }}-
+      - run: cargo build --release --locked -p skew-shell --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/skew.exe
+          if-no-files-found: error
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        part: [memory, use, kill, crash, orphan, leave]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.os == 'windows-11-arm' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
+          path: bin
+      - run: .\scripts\alone-test.ps1 -Exe bin\skew.exe -Out alone -Part ${{ matrix.part }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 alone
+        if: always()
+        shell: pwsh

@@ -47,12 +47,12 @@ pub struct Lister {
     owners: RefCell<HashMap<isize, Owner>>,
 }
 
-fn class(h: HWND) -> String {
+pub(crate) fn class(h: HWND) -> String {
     let mut b = [0u16; 128];
     let n = unsafe { GetClassNameW(h, &mut b) };
     String::from_utf16_lossy(&b[..n.max(0) as usize])
 }
-fn cloaked(h: HWND) -> bool {
+pub(crate) fn cloaked(h: HWND) -> bool {
     let mut v = 0u32;
     unsafe {
         let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut v as *mut _ as _, 4);
@@ -92,7 +92,7 @@ fn on_taskbar(h: HWND) -> bool {
         if !GetPropW(h, w!("ITaskList_Deleted")).is_invalid() || cloaked(h) {
             return false;
         }
-        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "SkewGround" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
     }
 }
 
@@ -325,6 +325,46 @@ pub fn minimize(h: isize) {
         }
     }
 }
+/// Win+Left and Win+Right: one half of the screen, or back to where it was if it is there already.
+pub fn halve(h: isize, left: bool) {
+    static BEFORE: std::sync::Mutex<Option<(isize, Rect)>> = std::sync::Mutex::new(None);
+    unsafe {
+        let w = hwnd(h);
+        let style = GetWindowLongW(w, GWL_STYLE) as u32;
+        if h == 0 || style & WS_THICKFRAME.0 == 0 || matches!(class(w).as_str(), "Progman" | "WorkerW" | "SkewGround") {
+            return;
+        }
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
+            return;
+        }
+        if IsZoomed(w).as_bool() {
+            // The edges cannot be told while it is maximised.
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+        let (mut r, mut q) = (RECT::default(), RECT::default());
+        if GetWindowRect(w, &mut r).is_err() || DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            return;
+        }
+        let work = i.rcWork;
+        let middle = (work.left + work.right) / 2;
+        let half = if left { RECT { right: middle, ..work } } else { RECT { left: middle, ..work } };
+        let place = RECT { left: half.left - (q.left - r.left), top: half.top - (q.top - r.top), right: half.right + (r.right - q.right), bottom: half.bottom + (r.bottom - q.bottom) };
+        let mut before = BEFORE.lock().unwrap_or_else(|e| e.into_inner());
+        let to = match *before {
+            Some((x, was)) if x == h && r == place => {
+                *before = None;
+                was
+            }
+            Some((x, _)) if x == h => from(place),
+            _ => {
+                *before = Some((h, from(r)));
+                from(place)
+            }
+        };
+        let _ = SetWindowPos(w, None, to.x as i32, to.y as i32, to.w as i32, to.h as i32, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
 /// Win+Up and Win+Down, for a window that has the buttons for it.
 pub fn resize(h: isize, up: bool) {
     unsafe {
@@ -381,7 +421,10 @@ pub fn elevated(pid: u32) -> bool {
 }
 
 fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT, q: RECT) -> bool {
-    if matches!(class, "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "IslandWindow" | "Windows.UI.Core.CoreWindow" | "ForegroundStaging" | "MultitaskingViewFrame") {
+    if matches!(
+        class,
+        "Progman" | "WorkerW" | "SkewGround" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "IslandWindow" | "Windows.UI.Core.CoreWindow" | "ForegroundStaging" | "MultitaskingViewFrame"
+    ) {
         return false;
     }
     // Programs that draw their own title bar clear `WS_CAPTION`, or resize to `rcWork` without

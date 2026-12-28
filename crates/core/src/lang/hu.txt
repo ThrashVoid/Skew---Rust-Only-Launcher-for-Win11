@@ -1079,3 +1079,6 @@ Apps, with commas between them = Alkalmazások, vesszővel elválasztva
 Currencies, such as USD, EUR, INR = Pénznemek, pl. USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Rögzíts alkalmazásokat a dokkra, vagy add meg őket a widgetek ablakában
 No rates for these currencies right now = Ezekhez a pénznemekhez most nincs árfolyam
+Run without Explorer = Futás az Intéző nélkül
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Memóriát szabadít fel. Az Intéző kicsivel a bejelentkezés után kilép, amint egyetlen mappája sincs nyitva
+Explorer has left. It comes back when Skew ends, or when you turn this off = Az Intéző kilépett. Visszajön, ha a Skew leáll, vagy ha ezt kikapcsolod

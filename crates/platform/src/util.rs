@@ -265,6 +265,19 @@ pub fn open(target: &str) -> bool {
     run(target, "", false)
 }
 pub fn run(target: &str, args: &str, admin: bool) -> bool {
+    let args = if args.is_empty() && crate::alone::would_return(target) && crate::alone::on() { "shell:MyComputerFolder" } else { args };
+    if crate::alone::needs(target) && crate::alone::on() {
+        // That can take a second, and some ask from the thread of the interface.
+        let (target, args) = (target.to_string(), args.to_string());
+        thread("open", move || {
+            crate::alone::ready();
+            execute(&target, &args, admin);
+        });
+        return true;
+    }
+    execute(target, args, admin)
+}
+fn execute(target: &str, args: &str, admin: bool) -> bool {
     let dir = std::path::Path::new(target).parent().filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     unsafe {
         let r = ShellExecuteW(None, if admin { w!("runas") } else { w!("open") }, &HSTRING::from(target), &HSTRING::from(args), &HSTRING::from(dir), SW_SHOWNORMAL);
