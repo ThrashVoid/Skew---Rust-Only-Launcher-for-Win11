@@ -1,7 +1,7 @@
 //! Notes in the log when the UI thread stops answering for a while, always on and cheap.
 //!
 //! WHY (issue 748: "the application freezes" on a right click, and the log had nothing to say about it). The detailed stall trace
-//! (`RUSTYFILES_TRACE_STALL`) wakes the UI thread every 10 ms and is off unless asked for, so a freeze a user meets leaves no trace.
+//! (`SKEWFILES_TRACE_STALL`) wakes the UI thread every 10 ms and is off unless asked for, so a freeze a user meets leaves no trace.
 //!
 //! HOW. A message-only window is made on the UI thread; a thread of its own sends it `WM_NULL` every [`EVERY`] with a time limit. A
 //! UI thread that does not take it within [`HELD_FOR`] is held: the thread keeps asking until it answers, and the log says once,
@@ -59,7 +59,7 @@ pub fn start(what: &'static str) {
             // (a line of its own, after the first: the question for a DLL waits for the loader's lock, which the held thread may have)
             let overlays = overlays_in(|dll| unsafe { GetModuleHandleW(&HSTRING::from(dll)) }.is_ok());
             if !overlays.is_empty() {
-                log::warn!("ui held: another program's overlay is loaded in rustyfiles: {}", overlays.join(", "));
+                log::warn!("ui held: another program's overlay is loaded in skewfiles: {}", overlays.join(", "));
             }
             // (asked again until it answers: then how long it was held in all)
             while !answers_within(h, Duration::from_secs(5)) {

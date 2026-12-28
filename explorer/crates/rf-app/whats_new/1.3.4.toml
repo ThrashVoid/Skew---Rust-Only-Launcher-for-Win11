@@ -49,8 +49,8 @@ icon = "zap"
 en = "A lighter interface"
 tr = "Daha hafif bir arayüz"
 [card.text]
-en = "rustyfiles draws its windows with a library of its own: the first window comes about 9 % sooner, the program is 8.5 MB smaller, and an idle window no longer uses the processor at all."
-tr = "rustyfiles pencerelerini kendi kitaplığıyla çiziyor: ilk pencere yaklaşık %9 daha erken geliyor, program 8,5 MB küçüldü ve boşta duran bir pencere artık işlemciyi hiç kullanmıyor."
+en = "skewfiles draws its windows with a library of its own: the first window comes about 9 % sooner, the program is 8.5 MB smaller, and an idle window no longer uses the processor at all."
+tr = "skewfiles pencerelerini kendi kitaplığıyla çiziyor: ilk pencere yaklaşık %9 daha erken geliyor, program 8,5 MB küçüldü ve boşta duran bir pencere artık işlemciyi hiç kullanmıyor."
 
 [[card]]
 icon = "archive"

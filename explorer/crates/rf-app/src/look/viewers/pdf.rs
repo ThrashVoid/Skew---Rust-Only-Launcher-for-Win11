@@ -86,7 +86,7 @@ pub(crate) fn open_pdf(path: PathBuf, wait: Duration) -> Opened {
     let (req, req_rx) = mpsc::channel::<(u32, u32)>();
     let (out_tx, out) = futures::channel::mpsc::unbounded::<Out>();
     std::thread::Builder::new()
-        .name("directlook-pdf".into())
+        .name("skewlook-pdf".into())
         .spawn(move || worker(path, opened_tx, req_rx, out_tx))
         .ok();
     let result = opened_rx.recv_timeout(wait).unwrap_or_else(|_| Err(t!("PDF açılamadı.").to_string()));
@@ -159,7 +159,7 @@ fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, 
         Ok(p) => p,
         Err(e) => {
             let msg = match e.downcast_ref::<PdfError>() {
-                Some(PdfError::Password) => t!("Bu PDF parola ile korunuyor; DirectLook parolalı PDF'leri henüz açmıyor."),
+                Some(PdfError::Password) => t!("Bu PDF parola ile korunuyor; Skew Look parolalı PDF'leri henüz açmıyor."),
                 _ => t!("Bu dosya PDF olarak okunamadı; bozuk olabilir."),
             };
             let _ = opened.send(Err(msg.to_string()));
@@ -222,7 +222,7 @@ pub struct PdfView {
     window_width: Option<u32>,
     /// Waits for the window's width to stay the same (`SETTLE`); None once it has.
     settling: Option<Task<()>>,
-    /// Drawn in the preview pane, on this colour; None in DirectLook's own window.
+    /// Drawn in the preview pane, on this colour; None in SkewLook's own window.
     pane: Option<Hsla>,
     /// The width of the view as it was last drawn: the pane is only a part of its window.
     width: Rc<Cell<f32>>,

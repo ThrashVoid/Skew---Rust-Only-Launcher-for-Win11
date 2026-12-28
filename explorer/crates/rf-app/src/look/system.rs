@@ -15,7 +15,7 @@ use crate::look::config::LookSettings;
 /// Tek örnek borusunda Hızlı Bakış isteğinin öneki.
 const IPC_PREFIX: &str = "\u{1}look:";
 
-/// `rustyfiles --look <yol> [top,pin]`.
+/// `skewfiles --look <yol> [top,pin]`.
 pub fn parse_look_args(args: &[&str]) -> Option<(PathBuf, ShowOpts)> {
     if args.first().copied() != Some("--look") {
         return None;
@@ -85,7 +85,7 @@ pub fn show_filtered(path: PathBuf, opts: ShowOpts, cx: &mut App) {
     LookManager::show(path, opts, cx);
 }
 
-/// Whether the user lets DirectLook preview this file (Settings › DirectLook › File types).
+/// Whether the user lets SkewLook preview this file (Settings › SkewLook › File types).
 pub(super) fn allowed(path: &Path, cx: &App) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     LookFilter::from_settings(cx.global::<LookSettings>()).allows(&name)
@@ -198,12 +198,12 @@ fn handle(m: HookMsg, cx: &mut App) {
     }
 }
 
-/// Önizleme rustyfiles içinden açıldı: Explorer seçimi izlenmez.
+/// Önizleme skewfiles içinden açıldı: Explorer seçimi izlenmez.
 pub fn app_source(cx: &mut App) {
     cx.default_global::<LookSystem>().source = None;
 }
 
-/// The preview shows a file of rustyfiles' list, not one of Explorer or the desktop (the system-wide preview).
+/// The preview shows a file of skewfiles' list, not one of Explorer or the desktop (the system-wide preview).
 pub fn from_app(cx: &mut App) -> bool {
     cx.default_global::<LookSystem>().source.is_none()
 }

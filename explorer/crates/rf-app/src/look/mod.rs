@@ -44,7 +44,7 @@ fn rect(r: [f32; 4]) -> Rect {
 }
 
 fn backdrop(s: &LookSettings) -> WindowBackgroundAppearance {
-    // (opaque with "ClearType text" while rustyfiles' material is Solid)
+    // (opaque with "ClearType text" while skewfiles' material is Solid)
     crate::theme::cleartype_material(match s.look_backdrop {
         LookBackdrop::Mica => WindowBackgroundAppearance::MicaBackdrop,
         LookBackdrop::Acrylic => WindowBackgroundAppearance::Blurred,
@@ -172,7 +172,7 @@ impl LookManager {
         };
         // (a name of its own on Linux: the compositor's rules can float the preview instead of tiling it beside the list, issue 2)
         #[cfg(target_os = "linux")]
-        let options = gpui::WindowOptions { app_id: Some("com.rustyfiles.directlook".into()), ..options };
+        let options = gpui::WindowOptions { app_id: Some("com.skewfiles.skewlook".into()), ..options };
         let show_in_taskbar = s.look_show_in_taskbar;
         match cx.open_window_sync(options, move |window, cx| {
             let hwnd = window::hwnd_of(window);
@@ -214,7 +214,7 @@ impl LookManager {
         }
     }
 
-    /// Two files side by side (Space on two selected files in rustyfiles): in the open window,
+    /// Two files side by side (Space on two selected files in skewfiles): in the open window,
     /// else in a new one.
     pub fn compare(left: PathBuf, right: PathBuf, cx: &mut App) {
         trace::start();
@@ -381,7 +381,7 @@ impl LookManager {
     }
 }
 
-/// What a Space toggle does for the active DirectLook preview (issue 4764).
+/// What a Space toggle does for the active SkewLook preview (issue 4764).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToggleAction {
     /// No preview is open: open one for the requested file.

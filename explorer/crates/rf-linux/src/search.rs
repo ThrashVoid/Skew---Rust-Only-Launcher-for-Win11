@@ -105,7 +105,7 @@ fn walk<'s>(sc: &rayon::Scope<'s>, sh: &'s Shared<'s>, dir: PathBuf) {
         }
         if sh.matcher.is_match(&name) {
             // A symlink is listed (never recursed into above), resolving its target metadata so
-            // symlinks to directories open as folders inside rustyfiles; broken symlinks fall back to lstat.
+            // symlinks to directories open as folders inside skewfiles; broken symlinks fall back to lstat.
             let link = kind.is_symlink();
             let path = de.path();
             let Ok(meta) = (if link { std::fs::metadata(&path).or_else(|_| de.metadata()) } else { de.metadata() }) else { continue };

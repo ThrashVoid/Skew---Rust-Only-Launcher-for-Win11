@@ -595,7 +595,7 @@ pub mod filemanager1 {
 
     pub const BUS_NAME: &str = "org.freedesktop.FileManager1";
     pub const OBJECT_PATH: &str = "/org/freedesktop/FileManager1";
-    pub const SERVICE_FILE: &str = "org.rustyfiles.FileManager1.service";
+    pub const SERVICE_FILE: &str = "org.skewfiles.FileManager1.service";
 
     const NAME_FLAG_ALLOW_REPLACEMENT: u32 = 0x1;
     const NAME_FLAG_REPLACE_EXISTING: u32 = 0x2;
@@ -655,7 +655,7 @@ pub mod filemanager1 {
         CONTROL.get_or_init(|| Mutex::new(Control { handler: None, wanted: false, running: false, wake_wr: None }))
     }
 
-    /// D-Bus activation service file installed in `$XDG_DATA_HOME/dbus-1/services/` when rustyfiles
+    /// D-Bus activation service file installed in `$XDG_DATA_HOME/dbus-1/services/` when skewfiles
     /// is chosen as the default file manager (#5412).
     pub fn service_text(exe: &str) -> String {
         let cmd = if exe.bytes().any(|b| b.is_ascii_whitespace() || matches!(b, b'"' | b'\'' | b'\\')) {
@@ -686,12 +686,12 @@ pub mod filemanager1 {
     }
 
     /// Whether this process should own `org.freedesktop.FileManager1` on the session bus:
-    /// only when rustyfiles is currently the default file manager (or explicitly requested for
+    /// only when skewfiles is currently the default file manager (or explicitly requested for
     /// testing), so Dolphin/Nautilus/Nemo stay undisturbed otherwise (#5412).
     ///
     /// Reads `mimeapps.list` directly instead of spawning `xdg-mime` so startup stays off the disk/shell.
     pub fn should_serve() -> bool {
-        if std::env::var_os("RUSTYFILES_DBUS_FILEMANAGER1").is_some() {
+        if std::env::var_os("SKEWFILES_DBUS_FILEMANAGER1").is_some() {
             return true;
         }
         is_current_default()
@@ -701,9 +701,9 @@ pub mod filemanager1 {
         default_dir_handler_in_config().as_deref().is_some_and(is_our_entry)
     }
 
-    /// The desktop ids rustyfiles may be the default file manager under: the per-user entry it
+    /// The desktop ids skewfiles may be the default file manager under: the per-user entry it
     /// writes itself, and the one the `.deb`, `.rpm` and AppImage packages install. A desktop's
-    /// own "Default applications" page and `xdg-mime default rustyfiles.desktop inode/directory`
+    /// own "Default applications" page and `xdg-mime default skewfiles.desktop inode/directory`
     /// write the packaged id, which must count as ours too (issue 5412).
     pub(crate) fn is_our_entry(id: &str) -> bool {
         id == crate::default_fm::DESKTOP_ID || id == super::taskbar_progress::PACKAGE_DESKTOP_ID
@@ -769,7 +769,7 @@ pub mod filemanager1 {
         if is_default {
             return true;
         }
-        // User picked another default file manager outside RustyFiles (e.g. KDE/GNOME settings):
+        // User picked another default file manager outside SkewFiles (e.g. KDE/GNOME settings):
         // remove our user-level D-Bus service file so it stops shadowing the system one (#5412).
         if let Some(path) = service_file {
             let _ = std::fs::remove_file(path);
@@ -796,11 +796,11 @@ pub mod filemanager1 {
     }
 
     /// Registers the callback that acts on incoming `FileManager1` requests and starts the D-Bus
-    /// listener immediately when rustyfiles is the default file manager. Removes any stale
+    /// listener immediately when skewfiles is the default file manager. Removes any stale
     /// user-level `.service` file when another file manager is now the default.
     pub fn start(handler: impl Fn(Request) + Send + Sync + 'static) {
         let handler: Handler = Arc::new(handler);
-        let forced = std::env::var_os("RUSTYFILES_DBUS_FILEMANAGER1").is_some();
+        let forced = std::env::var_os("SKEWFILES_DBUS_FILEMANAGER1").is_some();
         let is_default = !forced && is_current_default();
         let serve_now = reconcile_service(forced, is_default, service_path().as_deref());
         let mut st = control().lock().unwrap_or_else(|e| e.into_inner());
@@ -1036,11 +1036,11 @@ pub mod filemanager1 {
 pub mod taskbar_progress {
     use super::*;
 
-    const OBJECT_PATH: &str = "/com/rustyfiles/linux";
+    const OBJECT_PATH: &str = "/com/skewfiles/linux";
     const INTERFACE: &str = "com.canonical.Unity.LauncherEntry";
     const MEMBER: &str = "Update";
-    /// Desktop entry installed by the `.deb`, `.rpm`, and AppImage packages (`packaging/linux/rustyfiles.desktop`).
-    pub(crate) const PACKAGE_DESKTOP_ID: &str = "rustyfiles.desktop";
+    /// Desktop entry installed by the `.deb`, `.rpm`, and AppImage packages (`packaging/linux/skewfiles.desktop`).
+    pub(crate) const PACKAGE_DESKTOP_ID: &str = "skewfiles.desktop";
 
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub enum State {
@@ -1116,10 +1116,10 @@ pub mod taskbar_progress {
     /// Picks the `.desktop` entry ID matching this installation so Plasma, GNOME Dock and Plank
     /// attach progress to the running window's launcher item:
     /// 1. The entry that launched this exact process (`GIO_LAUNCHED_DESKTOP_FILE` with matching PID,
-    ///    or `BAMF_DESKTOP_FILE_HINT` naming rustyfiles), which also covers AppImage integrations.
-    /// 2. The packaged `.deb`/`.rpm`/AppImage entry (`rustyfiles.desktop`) when installed.
-    /// 3. The per-user entry (`com.rustyfiles.linux.desktop`) written for local/source builds.
-    /// 4. Fallback to `rustyfiles.desktop`.
+    ///    or `BAMF_DESKTOP_FILE_HINT` naming skewfiles), which also covers AppImage integrations.
+    /// 2. The packaged `.deb`/`.rpm`/AppImage entry (`skewfiles.desktop`) when installed.
+    /// 3. The per-user entry (`com.skewfiles.linux.desktop`) written for local/source builds.
+    /// 4. Fallback to `skewfiles.desktop`.
     pub(crate) fn desktop_id_in(
         launched_desktop_file: Option<&str>,
         launched_pid: Option<u32>,
@@ -1134,7 +1134,7 @@ pub mod taskbar_progress {
         }
         if let Some(id) = bamf_hint
             .and_then(desktop_filename)
-            .filter(|id| id.to_ascii_lowercase().contains("rustyfiles"))
+            .filter(|id| id.to_ascii_lowercase().contains("skewfiles"))
         {
             return id;
         }
@@ -1320,24 +1320,24 @@ mod tests {
     #[test]
     fn filemanager1_service_file_quotes_only_when_needed() {
         assert_eq!(
-            filemanager1::service_text("/usr/bin/rustyfiles"),
-            "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/bin/rustyfiles --no-window\n"
+            filemanager1::service_text("/usr/bin/skewfiles"),
+            "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/bin/skewfiles --no-window\n"
         );
         assert_eq!(
-            filemanager1::service_text("/home/u/My Apps/rustyfiles.AppImage"),
-            "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=\"/home/u/My Apps/rustyfiles.AppImage\" --no-window\n"
+            filemanager1::service_text("/home/u/My Apps/skewfiles.AppImage"),
+            "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=\"/home/u/My Apps/skewfiles.AppImage\" --no-window\n"
         );
-        let mimeapps = "[Added Associations]\ninode/directory=other.desktop;\n[Default Applications]\ninode/directory=com.rustyfiles.linux.desktop;org.kde.dolphin.desktop;\n";
-        assert_eq!(filemanager1::parse_default_dir_handler(mimeapps).as_deref(), Some("com.rustyfiles.linux.desktop"));
-        assert_eq!(filemanager1::parse_default_dir_handler("[Added Associations]\ninode/directory=com.rustyfiles.linux.desktop;\n"), None);
+        let mimeapps = "[Added Associations]\ninode/directory=other.desktop;\n[Default Applications]\ninode/directory=com.skewfiles.linux.desktop;org.kde.dolphin.desktop;\n";
+        assert_eq!(filemanager1::parse_default_dir_handler(mimeapps).as_deref(), Some("com.skewfiles.linux.desktop"));
+        assert_eq!(filemanager1::parse_default_dir_handler("[Added Associations]\ninode/directory=com.skewfiles.linux.desktop;\n"), None);
     }
 
-    /// Issue 5412: a packaged rustyfiles is the default under `rustyfiles.desktop`, a build from
-    /// the source tree under `com.rustyfiles.linux.desktop`; both must count, or the running app
+    /// Issue 5412: a packaged skewfiles is the default under `skewfiles.desktop`, a build from
+    /// the source tree under `com.skewfiles.linux.desktop`; both must count, or the running app
     /// leaves "Show in folder" unanswered in the first case.
     #[test]
     fn filemanager1_counts_the_packaged_and_the_per_user_entry_as_ours() {
-        assert!(filemanager1::is_our_entry("rustyfiles.desktop"));
+        assert!(filemanager1::is_our_entry("skewfiles.desktop"));
         assert!(filemanager1::is_our_entry(crate::default_fm::DESKTOP_ID));
         assert!(!filemanager1::is_our_entry("org.kde.dolphin.desktop"));
         assert!(!filemanager1::is_our_entry(""));
@@ -1350,12 +1350,12 @@ mod tests {
         let cfg = dir.join("config");
         let data = dir.join("data");
         std::fs::create_dir_all(&cfg).unwrap();
-        let service = data.join("dbus-1/services/org.rustyfiles.FileManager1.service");
+        let service = data.join("dbus-1/services/org.skewfiles.FileManager1.service");
         std::fs::create_dir_all(service.parent().unwrap()).unwrap();
-        std::fs::write(&service, filemanager1::service_text("/usr/bin/rustyfiles")).unwrap();
+        std::fs::write(&service, filemanager1::service_text("/usr/bin/skewfiles")).unwrap();
 
-        // While RustyFiles is the default, serving stays active and the service file remains.
-        std::fs::write(cfg.join("mimeapps.list"), "[Default Applications]\ninode/directory=com.rustyfiles.linux.desktop;\n").unwrap();
+        // While SkewFiles is the default, serving stays active and the service file remains.
+        std::fs::write(cfg.join("mimeapps.list"), "[Default Applications]\ninode/directory=com.skewfiles.linux.desktop;\n").unwrap();
         let is_default = filemanager1::default_dir_handler_in(Some(&cfg), Some(&data), "KDE", "", "").as_deref()
             == Some(crate::default_fm::DESKTOP_ID);
         assert!(filemanager1::reconcile_service(false, is_default, Some(&service)));
@@ -1376,7 +1376,7 @@ mod tests {
     #[test]
     fn unity_update_encoding_matches_dbus_wire_layout() {
         let body = taskbar_progress::encode_unity_update(
-            "application://rustyfiles.desktop",
+            "application://skewfiles.desktop",
             taskbar_progress::State::Normal(0.5),
         );
         let raw = encode_message(
@@ -1384,7 +1384,7 @@ mod tests {
             FLAG_NO_REPLY_EXPECTED,
             7,
             &[
-                HeaderField::Path("/com/rustyfiles/linux"),
+                HeaderField::Path("/com/skewfiles/linux"),
                 HeaderField::Interface("com.canonical.Unity.LauncherEntry"),
                 HeaderField::Member("Update"),
                 HeaderField::Signature("sa{sv}"),
@@ -1400,7 +1400,7 @@ mod tests {
 
         // Verify the body's sa{sv} encoding byte-by-byte: app_uri, dict array length, 3 entries.
         let mut r = Reader::new(&msg.body, true);
-        assert_eq!(r.string(), Some("application://rustyfiles.desktop"));
+        assert_eq!(r.string(), Some("application://skewfiles.desktop"));
         let dict_len = r.u32().unwrap() as usize;
         r.pad(8).unwrap();
         let dict_end = r.pos + dict_len;
@@ -1497,10 +1497,10 @@ mod tests {
         });
         let mut bus = SessionBus::handshake(client).unwrap();
         let body = taskbar_progress::encode_unity_update(
-            "application://rustyfiles.desktop",
+            "application://skewfiles.desktop",
             taskbar_progress::State::Normal(0.25),
         );
-        bus.send_signal("/com/rustyfiles/linux", "com.canonical.Unity.LauncherEntry", "Update", "sa{sv}", &body).unwrap();
+        bus.send_signal("/com/skewfiles/linux", "com.canonical.Unity.LauncherEntry", "Update", "sa{sv}", &body).unwrap();
         server_thread.join().unwrap();
     }
 
@@ -1515,42 +1515,42 @@ mod tests {
         let dirs = [user_data.clone(), sys_data.clone()];
 
         // Neither installed: fall back to the packaged name.
-        assert_eq!(taskbar_progress::desktop_id_in(None, None, 42, None, &dirs), "rustyfiles.desktop");
+        assert_eq!(taskbar_progress::desktop_id_in(None, None, 42, None, &dirs), "skewfiles.desktop");
 
-        // Local/source install with only com.rustyfiles.linux.desktop.
-        std::fs::write(user_data.join("applications/com.rustyfiles.linux.desktop"), "[Desktop Entry]\n").unwrap();
-        assert_eq!(taskbar_progress::desktop_id_in(None, None, 42, None, &dirs), "com.rustyfiles.linux.desktop");
+        // Local/source install with only com.skewfiles.linux.desktop.
+        std::fs::write(user_data.join("applications/com.skewfiles.linux.desktop"), "[Desktop Entry]\n").unwrap();
+        assert_eq!(taskbar_progress::desktop_id_in(None, None, 42, None, &dirs), "com.skewfiles.linux.desktop");
 
-        // Packaged .deb/.rpm install alongside a per-user default-fm entry prefers rustyfiles.desktop.
-        std::fs::write(sys_data.join("applications/rustyfiles.desktop"), "[Desktop Entry]\n").unwrap();
-        assert_eq!(taskbar_progress::desktop_id_in(None, None, 42, None, &dirs), "rustyfiles.desktop");
+        // Packaged .deb/.rpm install alongside a per-user default-fm entry prefers skewfiles.desktop.
+        std::fs::write(sys_data.join("applications/skewfiles.desktop"), "[Desktop Entry]\n").unwrap();
+        assert_eq!(taskbar_progress::desktop_id_in(None, None, 42, None, &dirs), "skewfiles.desktop");
 
         // Inherited GIO_LAUNCHED_DESKTOP_FILE from a parent terminal (different PID) is ignored.
         assert_eq!(
             taskbar_progress::desktop_id_in(Some("/usr/share/applications/org.kde.konsole.desktop"), Some(99), 42, None, &dirs),
-            "rustyfiles.desktop"
+            "skewfiles.desktop"
         );
 
         // Matching PID launcher entry (e.g. AppImageLauncher) wins.
         assert_eq!(
             taskbar_progress::desktop_id_in(
-                Some("/home/u/.local/share/applications/appimagekit_1234-rustyfiles.desktop"),
+                Some("/home/u/.local/share/applications/appimagekit_1234-skewfiles.desktop"),
                 Some(42),
                 42,
                 None,
                 &dirs,
             ),
-            "appimagekit_1234-rustyfiles.desktop"
+            "appimagekit_1234-skewfiles.desktop"
         );
 
-        // BAMF hint only counts when it names rustyfiles.
+        // BAMF hint only counts when it names skewfiles.
         assert_eq!(
             taskbar_progress::desktop_id_in(None, None, 42, Some("/usr/share/applications/other.desktop"), &dirs),
-            "rustyfiles.desktop"
+            "skewfiles.desktop"
         );
         assert_eq!(
-            taskbar_progress::desktop_id_in(None, None, 42, Some("/var/lib/snapd/desktop/applications/rustyfiles_rustyfiles.desktop"), &dirs),
-            "rustyfiles_rustyfiles.desktop"
+            taskbar_progress::desktop_id_in(None, None, 42, Some("/var/lib/snapd/desktop/applications/skewfiles_skewfiles.desktop"), &dirs),
+            "skewfiles_skewfiles.desktop"
         );
 
         let _ = std::fs::remove_dir_all(&dir);

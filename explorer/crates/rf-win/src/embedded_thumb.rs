@@ -317,7 +317,7 @@ fn cr3_previews(head: &[u8]) -> Option<Previews> {
     (!jpegs.is_empty()).then_some(Previews { jpegs, orientation, main: None })
 }
 
-// DirectLook chooses a larger minimum size than thumbnails. Share the PRVW ranges and CMT1
+// SkewLook chooses a larger minimum size than thumbnails. Share the PRVW ranges and CMT1
 // orientation, leaving the candidate size and file length checks to the RAW preview reader.
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn cr3_preview_ranges(file: &mut File) -> Option<(Vec<(u32, u32)>, Option<u8>)> {
@@ -644,7 +644,7 @@ mod tests {
 
     #[cfg(not(target_os = "linux"))]
     #[test]
-    fn directlook_uses_the_cr3_preview_and_its_orientation() {
+    fn skewlook_uses_the_cr3_preview_and_its_orientation() {
         use crate::look::decode::{DecodedSource, decode_raw_preview};
 
         let file = cr3_with(CR3_PREVIEW_UUID);

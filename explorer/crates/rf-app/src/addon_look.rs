@@ -1,9 +1,9 @@
-//! `look.json` in the add-ons' folder: rustyfiles' look as an add-on draws it. Its theme with the colours it resolved to (the
+//! `look.json` in the add-ons' folder: skewfiles' look as an add-on draws it. Its theme with the colours it resolved to (the
 //! user's theme folder's included), the accent, the interface font and its size, the window material (HyperGlass with its five
 //! values) and the language. It is written again whenever one of them changes, so an add-on that watches the file follows at once.
 //!
 //! WHY: an add-on was started with `--theme` and `--lang` only, and nothing told it the accent, the font, the material or the
-//! colours of a theme folder. So each add-on guessed: one read rustyfiles' own `settings.toml` (whose layout is no promise, and
+//! colours of a theme folder. So each add-on guessed: one read skewfiles' own `settings.toml` (whose layout is no promise, and
 //! which is in another folder for a portable copy or a test copy), one kept a palette of its own. docs/addons.md describes the file;
 //! following it is a rule of the add-on list (the user, 2026-12-24).
 
@@ -45,7 +45,7 @@ fn material_name(m: crate::settings::BackdropPref) -> &'static str {
 pub fn describe(s: &crate::settings::Settings, p: &crate::theme::Palette, font: &str) -> Value {
     use crate::settings::ThemePref;
     let theme = if s.theme == ThemePref::Black { "black" } else if p.dark { "dark" } else { "light" };
-    // (the Black theme is opaque black whatever the material, as rustyfiles' own windows are)
+    // (the Black theme is opaque black whatever the material, as skewfiles' own windows are)
     let material = if s.theme == ThemePref::Black { crate::settings::BackdropPref::Solid } else { s.backdrop_in_use() };
     let glass = (material == crate::settings::BackdropPref::Glass).then(|| {
         json!({
@@ -90,8 +90,8 @@ pub fn describe(s: &crate::settings::Settings, p: &crate::theme::Palette, font: 
 /// What was last written: the same look is not written again.
 static WRITTEN: Mutex<String> = Mutex::new(String::new());
 
-/// Writes the file for the look rustyfiles has now, off the interface thread, when it differs from the last one written. Only the
-/// main process writes it (DirectLook and the Dock follow the same settings).
+/// Writes the file for the look skewfiles has now, off the interface thread, when it differs from the last one written. Only the
+/// main process writes it (SkewLook and the Dock follow the same settings).
 pub fn refresh(cx: &App) {
     if crate::background::side_process() || crate::background::one_shot() {
         return;

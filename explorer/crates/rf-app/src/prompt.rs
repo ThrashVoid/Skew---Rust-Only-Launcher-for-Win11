@@ -1,5 +1,5 @@
 //! A small Fluent dialog (title, message, optional text box, buttons) drawn by the app, so
-//! questions look like the rest of rustyfiles instead of a Win32 message box. One at a time;
+//! questions look like the rest of skewfiles instead of a Win32 message box. One at a time;
 //! the workspace of its window paints it on top — unless that window could not hold it (see
 //! `show_inner`).
 
@@ -1152,8 +1152,8 @@ mod dialog_material_tests {
             (surface.glass(), surface.background(false), surface == Popup::Card)
         };
         assert_eq!(dialog_material(Automatic, true, true), (true, Transparent, false), "Automatic keeps the glass");
-        assert_eq!(dialog_material(Solid, true, true), (false, Opaque, true), "issue 3660: Solid, not HyperGlass");
-        assert_eq!(dialog_material(Mica, true, true), (false, MicaBackdrop, false), "issue 3660: Mica, not HyperGlass");
+        assert_eq!(dialog_material(Solid, true, true), (false, Opaque, true), "issue 3660: Solid, not Skew Glass");
+        assert_eq!(dialog_material(Mica, true, true), (false, MicaBackdrop, false), "issue 3660: Mica, not Skew Glass");
         assert_eq!(dialog_material(Acrylic, true, true), (false, Blurred, false));
         assert_eq!(dialog_material(Glass, true, true), (true, Transparent, false));
         assert_eq!(dialog_material(Mica, false, true), (false, Opaque, true), "no materials on this Windows: plain");

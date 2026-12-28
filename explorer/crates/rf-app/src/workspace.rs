@@ -174,7 +174,7 @@ impl Render for TabDragPopupView {
     }
 }
 
-/// Live tab temporarily snapped into another RustyFiles window's tab bar mid-drag.
+/// Live tab temporarily snapped into another SkewFiles window's tab bar mid-drag.
 struct SnappedTab {
     hwnd: isize,
     handle: AnyWindowHandle,
@@ -326,7 +326,7 @@ struct TabDragPopupHost {
     last_cursor: Option<(i32, i32)>,
     last_move: Option<std::time::Instant>,
     snapped: Option<SnappedTab>,
-    /// Another RustyFiles window currently hovered by the floating pill (below its tab bar), highlighted as a drop target.
+    /// Another SkewFiles window currently hovered by the floating pill (below its tab bar), highlighted as a drop target.
     hovered_target: Option<WeakEntity<Workspace>>,
     /// The dragged tab's name, for the half it would take in another window.
     title: SharedString,
@@ -570,7 +570,7 @@ fn show_tab_drag_popup(
                     h.last_move = Some(now);
                     return (TabDragStep::ShowPill(tab_drag_popup_rect(c, h.cursor_offset, h.pill, mon_scale)), 0);
                 }
-                // 2. Floating pill over another RustyFiles window: snap into its tab bar, or highlight its body as a drop target.
+                // 2. Floating pill over another SkewFiles window: snap into its tab bar, or highlight its body as a drop target.
                 let mut hovered_ws: Option<WeakEntity<Workspace>> = None;
                 // the pointer's place in that window, for the split its edges make (discussion 3230)
                 let mut hovered_at: Option<Point<Pixels>> = None;
@@ -692,7 +692,7 @@ fn show_tab_drag_popup(
 static TAB_DRAGGED: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(-1);
 
 /// Whether a tab let go of over the rectangle of its own window (`own`) is let go of over another window all the same: the one it shows
-/// snapped into, or another rustyfiles window (one of `others`) lying on top of its own there (`on_top`, the window under the pointer).
+/// snapped into, or another skewfiles window (one of `others`) lying on top of its own there (`on_top`, the window under the pointer).
 /// The window a tab is dragged from holds the mouse until the button comes up, so the release comes to it, and its own drop targets under
 /// the pointer took it though that window hid them: a snapped tab stayed in both windows (issue 4266). Another program's window on top is
 /// left out: it can be see-through where nothing is drawn, and this window's drop targets take the release there as before.
@@ -1100,7 +1100,7 @@ pub struct Workspace {
     tabs_vertical: bool,
     /// Last rendered width (logical px) of each tab in `self.tabs`, used for accurate cross-window tab-bar snapping.
     tab_widths: Vec<f32>,
-    /// True while a tab dragged from another RustyFiles window is hovering over this window's body.
+    /// True while a tab dragged from another SkewFiles window is hovering over this window's body.
     ext_tab_drag_over: bool,
     /// The split a tab dragged over the folder's edge would make (discussion 3230).
     tab_split: Option<tab_split::TabSplit>,
@@ -1290,7 +1290,7 @@ impl MainPlacement {
     }
 }
 
-/// Where the lists of the session's tabs stood when their window closed. rustyfiles goes on in the background then, and the window
+/// Where the lists of the session's tabs stood when their window closed. skewfiles goes on in the background then, and the window
 /// that opens with the same tabs again starts where one was (issue 6233: it started at the top). Only for this run: after a start of
 /// the program the lists begin at the top.
 #[derive(Default)]
@@ -1344,7 +1344,7 @@ fn name_pin(path: PathBuf, own: String, window: &mut Window, cx: &mut Context<Wo
 /// pins or the language change; test runs (several instances) leave the user's list alone.
 fn update_jump_list(places: &crate::places::Places, names: &[(PathBuf, String)]) {
     static LAST: std::sync::Mutex<Option<(Vec<(String, PathBuf)>, Vec<(String, PathBuf)>, [&'static str; 4])>> = std::sync::Mutex::new(None);
-    if !places.loaded || !places.extras_loaded || std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTYFILES_INSTANCE").is_some() {
+    if !places.loaded || !places.extras_loaded || std::env::var_os("SKEWFILES_MULTI_INSTANCE").is_some() || std::env::var_os("SKEWFILES_INSTANCE").is_some() {
         return;
     }
     // as the sidebar shows them: a built in title in the UI language and a folder name as it is
@@ -1398,7 +1398,7 @@ fn update_jump_list(places: &crate::places::Places, names: &[(PathBuf, String)])
 /// How long the jump list waits after a change of its content before it is written (see `update_jump_list`).
 const JUMP_LIST_SETTLE: std::time::Duration = std::time::Duration::from_millis(400);
 
-/// Settings, asked for from outside a window (DirectLook's tray icon, the tray menu, a start with `--settings=<page>`): the window
+/// Settings, asked for from outside a window (SkewLook's tray icon, the tray menu, a start with `--settings=<page>`): the window
 /// that has Settings open comes forward on that tab; otherwise a Settings tab is opened in an existing window (issue 3376), and
 /// a new window is opened only when none is open. Says whether the request is taken care of (see `route_ipc_shown`).
 pub fn show_settings(cx: &mut App) -> bool {
@@ -1643,7 +1643,7 @@ pub(crate) fn reread_archive(archive: &Path, cx: &mut App) {
 }
 
 /// Whether any app window (not a menu / flyout popup) is still open.
-/// The open main windows (not Settings, DirectLook or popups).
+/// The open main windows (not Settings, SkewLook or popups).
 pub fn main_windows(cx: &App) -> Vec<AnyWindowHandle> {
     let open = cx.windows();
     cx.try_global::<OpenWorkspaces>()
@@ -1667,7 +1667,7 @@ pub(crate) fn browser_windows(cx: &App) -> Vec<AnyWindowHandle> {
         .unwrap_or_default()
 }
 
-/// The folder shown in the active tab/pane of the most recently active non-picker rustyfiles window (issue 5544).
+/// The folder shown in the active tab/pane of the most recently active non-picker skewfiles window (issue 5544).
 /// Returns `None` when no main window is open or its active tab is not a filesystem folder (e.g. Home, Recycle Bin, cloud).
 #[cfg(windows)]
 pub(crate) fn active_folder(cx: &App) -> Option<PathBuf> {
@@ -1693,7 +1693,7 @@ pub(crate) fn active_folder(cx: &App) -> Option<PathBuf> {
     None
 }
 
-/// The folders open in the tabs of rustyfiles' windows (not an Open / Save dialog's), each once, in the order of the windows and their
+/// The folders open in the tabs of skewfiles' windows (not an Open / Save dialog's), each once, in the order of the windows and their
 /// tabs. Issue 226: the dialog offers them as tabs of its own, one click away.
 #[cfg(windows)]
 pub(crate) fn open_folders(cx: &App) -> Vec<PathBuf> {
@@ -1791,14 +1791,14 @@ fn win_e_place_for(launch_to: Option<u32>) -> &'static str {
 }
 
 /// A second launch's message that asks for a file to be shown selected in its folder
-/// (`rustyfiles /select,<file>`, like Explorer).
+/// (`skewfiles /select,<file>`, like Explorer).
 pub const SELECT_PREFIX: &str = "\u{1}select:";
 
 /// A file to select in the window that just opened its folder ("Show in folder" from another app,
 /// see rf_win::shell_window): selected in place, or its folder opened when no window shows it.
 pub const SELECT_HERE_PREFIX: &str = "\u{1}select-here:";
 
-/// A file to show selected from inside rustyfiles itself (the Downloads page's "Show in folder"): a new tab of the last window,
+/// A file to show selected from inside skewfiles itself (the Downloads page's "Show in folder"): a new tab of the last window,
 /// even with "open folders from other programs in a new window" on, which is about other programs (HyperDownload issue 1).
 pub const SELECT_TAB_PREFIX: &str = "\u{1}select-tab:";
 
@@ -1808,7 +1808,7 @@ pub const PROPERTIES_PREFIX: &str = "\u{1}properties:";
 
 /// A second launch on a shell folder (a phone, Network…) reaches the running window as this
 /// prefix plus the folder's parsing name (and, in a saved session, a tab and its name).
-pub const SHELL_PREFIX: &str = "rustyfiles-shell:";
+pub const SHELL_PREFIX: &str = "skewfiles-shell:";
 
 /// How a tab is kept in the saved session: a folder's path, a search's folder, the Recycle Bin,
 /// Downloads, Settings and shell folders (a phone…) by name; other places come back as Home ("").
@@ -1821,9 +1821,9 @@ fn session_text(loc: &Location) -> String {
         Location::Path(p) => rf_core::history::redact_credentials(&p.to_string_lossy()),
         Location::Search { root, .. } if !rf_core::history::is_library_file(root) => root.to_string_lossy().into_owned(),
         Location::RecycleBin => "shell:RecycleBinFolder".into(),
-        Location::Downloads => "rustyfiles:downloads".into(),
+        Location::Downloads => "skewfiles:downloads".into(),
         // (a Settings tab came back as Home after a restart, Discord 2026-12-20)
-        Location::Settings => "rustyfiles:settings".into(),
+        Location::Settings => "skewfiles:settings".into(),
         Location::Shell { parsing, name } => format!("{SHELL_PREFIX}{parsing}\t{name}"),
         _ => String::new(),
     }
@@ -2090,15 +2090,15 @@ pub fn parse_launch(msg: &str) -> (Location, Option<String>) {
     if m.is_empty() { (Location::Home, None) } else { (Location::Path(PathBuf::from(m)), None) }
 }
 
-/// The list that owns the picture DirectLook shows: the one whose shown item is `showing`. None when no list holds it
+/// The list that owns the picture SkewLook shows: the one whose shown item is `showing`. None when no list holds it
 /// (opened from Explorer, or the list was closed since) or when nothing is followed yet.
 fn look_owner_index(showing: Option<&std::path::Path>, targets: &[Option<PathBuf>]) -> Option<usize> {
     let showing = showing?;
     targets.iter().position(|t| t.as_deref() == Some(showing))
 }
 
-/// DirectLook asked for the next or the previous item (an arrow key in its window): the list it shows the picture of moves its
-/// selection by one and DirectLook is sent the item now selected. Only while DirectLook was opened from our list.
+/// SkewLook asked for the next or the previous item (an arrow key in its window): the list it shows the picture of moves its
+/// selection by one and SkewLook is sent the item now selected. Only while SkewLook was opened from our list.
 fn step_quick_look(forward: bool, cx: &mut App) {
     if !crate::folder_view::QUICK_LOOK_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
         return;
@@ -2107,7 +2107,7 @@ fn step_quick_look(forward: bool, cx: &mut App) {
     let Some((handle, view)) = look_owner(showing.as_deref(), cx) else { return };
     let done = handle
         .update(cx, |_, _, cx| {
-            // (over the files whose type DirectLook does not preview: landing on one would close the preview, issue 6176)
+            // (over the files whose type SkewLook does not preview: landing on one would close the preview, issue 6176)
             let filter = crate::look::system::LookFilter::from_settings(crate::look::config::get(cx));
             view.update(cx, |v, cx| {
                 let mut at = v.cursor_entry();
@@ -2132,17 +2132,17 @@ fn step_quick_look(forward: bool, cx: &mut App) {
     }
 }
 
-/// Delete in DirectLook (`ToApp::Delete`): the file it shows, when that is still the item under the cursor of the list it was opened
+/// Delete in SkewLook (`ToApp::Delete`): the file it shows, when that is still the item under the cursor of the list it was opened
 /// from, is deleted the way that list's Delete deletes it (the same question first, Total Commander's with its keys, the Recycle
 /// Bin). The list's window comes forward only when it asks. Once the file is gone the list's cursor goes to the next file (the one
-/// before it after the last) and DirectLook shows that, or closes when no file is left. A file inside an archive, on a server or on a
+/// before it after the last) and SkewLook shows that, or closes when no file is left. A file inside an archive, on a server or on a
 /// phone is not deleted from the preview: nothing happens.
 fn delete_from_quick_look(shown: PathBuf, permanently: bool, cx: &mut App) {
     use std::sync::atomic::Ordering;
     if !crate::folder_view::QUICK_LOOK_OPEN.load(Ordering::Relaxed) {
         return;
     }
-    // (what DirectLook shows must be what the list sent it: an archive's member is shown from a copy, which is not deleted)
+    // (what SkewLook shows must be what the list sent it: an archive's member is shown from a copy, which is not deleted)
     let Some(path) = LOOK_FOLLOWED.lock().unwrap().clone().filter(|f| crate::spring_load::same_path(f, &shown)) else {
         log::info!("look delete: {} is not the file the list sent", shown.display());
         return;
@@ -2164,7 +2164,7 @@ fn delete_from_quick_look(shown: PathBuf, permanently: bool, cx: &mut App) {
     }
     log::info!("look delete: {} (next {:?})", path.display(), next);
     // The delete runs in the Status Center after a question that may be answered at any time or not at all: the file is looked for
-    // until it is gone, while DirectLook still shows it (moved on or closed: given up).
+    // until it is gone, while SkewLook still shows it (moved on or closed: given up).
     cx.spawn(async move |cx| {
         let until = std::time::Instant::now() + std::time::Duration::from_secs(600);
         loop {
@@ -2186,7 +2186,7 @@ fn delete_from_quick_look(shown: PathBuf, permanently: bool, cx: &mut App) {
             if next.is_none() {
                 crate::folder_view::QUICK_LOOK_OPEN.store(false, Ordering::Relaxed);
             }
-            // (this window may have the foreground now, after its question: DirectLook takes the keyboard back)
+            // (this window may have the foreground now, after its question: SkewLook takes the keyboard back)
             rf_win::look::win::allow_any_foreground();
             crate::look::ipc::send(crate::look::ipc::Msg::AfterDelete(next), false);
         });
@@ -2194,7 +2194,7 @@ fn delete_from_quick_look(shown: PathBuf, permanently: bool, cx: &mut App) {
     .detach();
 }
 
-/// The list DirectLook's file came from: of every list that could be the one (each window's tabs, the tab in front first, and in a
+/// The list SkewLook's file came from: of every list that could be the one (each window's tabs, the tab in front first, and in a
 /// dual pane the pane that has the focus first), the one whose item under the cursor is `showing`; else the tab in front of the
 /// newest window.
 fn look_owner(showing: Option<&Path>, cx: &mut App) -> Option<(AnyWindowHandle, Entity<FolderView>)> {
@@ -2414,7 +2414,7 @@ fn select_in_open_folder(file: &std::path::Path, cx: &mut App) -> bool {
 /// The `/select,` file of the first launch, picked up by the first window.
 pub static START_SELECT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-/// DirectLook'a en son gönderilen dosya (seçim değişince yalnız yenisi gider).
+/// SkewLook'a en son gönderilen dosya (seçim değişince yalnız yenisi gider).
 static LOOK_FOLLOWED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
 /// The two files Space compares: exactly two selected, both files. A folder is not compared, nor
@@ -2426,7 +2426,7 @@ fn look_pair(selection: &[(PathBuf, bool)], inside_archive: impl Fn(&Path) -> bo
     }
 }
 
-/// Two files selected in one pane, for the preview pane to offer their diff (issue 1915): the pair Space gives DirectLook
+/// Two files selected in one pane, for the preview pane to offer their diff (issue 1915): the pair Space gives SkewLook
 /// (`look_pair`), the upper one first. A selection of more or fewer, a folder, or an item inside an archive gives none.
 fn two_selected_files(tab: &FolderView) -> Option<(PathBuf, PathBuf)> {
     let mut sel = tab.selected.iter().copied();
@@ -2447,25 +2447,25 @@ fn one_selected_file(tab: &FolderView) -> Option<PathBuf> {
     tab.path_of(ei)
 }
 
-/// True for a picture that a double click or Enter should show in DirectLook (Settings → DirectLook → "Open pictures in
-/// DirectLook") instead of handing it to the system's photo viewer, whose arrows only walk the folder it was given.
+/// True for a picture that a double click or Enter should show in SkewLook (Settings → SkewLook → "Open pictures in
+/// SkewLook") instead of handing it to the system's photo viewer, whose arrows only walk the folder it was given.
 pub(crate) fn opens_in_look(path: &std::path::Path, cx: &App) -> bool {
     let s = cx.global::<crate::settings::Settings>();
     // a picture the preview filter leaves out (issue 5793) goes to its own app as any other file: sent to
-    // DirectLook it was dropped by `show_filtered`, and Enter and the double click did nothing at all
+    // SkewLook it was dropped by `show_filtered`, and Enter and the double click did nothing at all
     // (the settings are in memory only once something asked for them: read here when nothing did yet)
     let allowed = || {
         use crate::look::{config::LookSettings, system::LookFilter};
         let filter = cx.try_global::<LookSettings>().map_or_else(|| LookFilter::from_settings(&LookSettings::load()), LookFilter::from_settings);
         filter.allows(&path.to_string_lossy())
     };
-    picture_opens_in_look(path, s.look_pictures_open, s.directlook_enabled, true) && allowed()
+    picture_opens_in_look(path, s.look_pictures_open, s.skewlook_enabled, true) && allowed()
 }
 
 /// `opens_in_look` without the settings around it. Pure.
-fn picture_opens_in_look(path: &std::path::Path, look_pictures_open: bool, directlook_enabled: bool, filter_allows: bool) -> bool {
+fn picture_opens_in_look(path: &std::path::Path, look_pictures_open: bool, skewlook_enabled: bool, filter_allows: bool) -> bool {
     look_pictures_open
-        && directlook_enabled
+        && skewlook_enabled
         && filter_allows
         && path
             .extension()
@@ -2473,7 +2473,7 @@ fn picture_opens_in_look(path: &std::path::Path, look_pictures_open: bool, direc
             .is_some_and(|x| crate::look::viewers::image::EXTENSIONS.contains(&x.as_str()))
 }
 
-/// Shows `path` in DirectLook the way Space does (`toggle_quick_look`): the list keeps its item selected, and the arrows in the
+/// Shows `path` in SkewLook the way Space does (`toggle_quick_look`): the list keeps its item selected, and the arrows in the
 /// preview — the keys and the ones on the picture — step to the items beside it. For `opens_in_look`.
 pub(crate) fn open_in_quick_look(path: PathBuf, size: u64) {
     *LOOK_FOLLOWED.lock().unwrap() = Some(path.clone());
@@ -2482,7 +2482,7 @@ pub(crate) fn open_in_quick_look(path: PathBuf, size: u64) {
     crate::folder_view::QUICK_LOOK_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Ctrl+Enter (`FolderView::open_in_directlook`): `path` in DirectLook, in the preview already open when there is one (Space's
+/// Ctrl+Enter (`FolderView::open_in_skewlook`): `path` in SkewLook, in the preview already open when there is one (Space's
 /// Toggle would close it), else in a new one.
 pub(crate) fn show_in_quick_look(path: PathBuf, size: u64) {
     let open = crate::folder_view::QUICK_LOOK_OPEN.load(std::sync::atomic::Ordering::Relaxed);
@@ -2508,7 +2508,7 @@ pub(crate) enum WindowStart {
     Default,
     At(Location),
     RestoreAndAdd(Location),
-    /// A window that was open when rustyfiles restarted itself, as it was.
+    /// A window that was open when skewfiles restarted itself, as it was.
     Saved(crate::restart_windows::SavedWindow),
 }
 
@@ -2579,7 +2579,7 @@ fn startup_folder_candidate(prefs: &crate::settings::Settings) -> Option<PathBuf
     use crate::settings::{NewTabOpens, StartupPref};
     let raw = match prefs.startup {
         StartupPref::NewTab if prefs.new_tab_opens == NewTabOpens::Folder => prefs.new_tab_folder.as_str(),
-        // "Open specific pages" with one folder is the place rustyfiles starts in too: Win+E opened Home with Downloads as the only
+        // "Open specific pages" with one folder is the place skewfiles starts in too: Win+E opened Home with Downloads as the only
         // page (Discord, 2026-12-23: "tabs and startup, both are set to downloads folder ... but Win+E still takes me to homepage").
         // With several pages Win+E has no one folder to open, and keeps Explorer's Home/This PC.
         StartupPref::Pages if prefs.startup_pages.len() == 1 => prefs.startup_pages[0].as_str(),
@@ -2791,7 +2791,7 @@ fn route_ipc_step(msg: String, cx: &mut App) -> RouteStep {
         }
         None => {}
     }
-    // `rustyfiles --settings=<page>` while rustyfiles runs (the Dock's "Dock settings", its control centre)
+    // `skewfiles --settings=<page>` while skewfiles runs (the Dock's "Dock settings", its control centre)
     if let Some(page) = msg.strip_prefix(crate::settings_view::OPEN_PAGE_PREFIX) {
         crate::settings_view::open_link(page.trim(), cx);
         return RouteStep::Done(show_settings(cx));
@@ -2818,7 +2818,7 @@ fn route_ipc_step(msg: String, cx: &mut App) -> RouteStep {
         let start = untargeted_launch_tab(cx.global::<crate::settings::Settings>());
         return RouteStep::Done(crate::open_main_window_made(Some(start), None, None, cx));
     }
-    // `rustyfiles --snip` while this one runs and no dock does (issue 2810): no window of ours comes forward for it
+    // `skewfiles --snip` while this one runs and no dock does (issue 2810): no window of ours comes forward for it
     if crate::snip::is_arg(Some(msg.trim())) {
         crate::snip::start(cx);
         return RouteStep::Done(true);
@@ -2890,7 +2890,7 @@ fn route_ipc_with_startup_folder(msg: String, ours: bool, startup_dir: Option<Pa
             continue;
         }
         // an Open/Save picker is another app's dialog: a launch never becomes one of its tabs
-        // (with only a picker open, rustyfiles started from the Start menu opened in it)
+        // (with only a picker open, skewfiles started from the Start menu opened in it)
         if ws.read(cx).picker.is_some() {
             continue;
         }
@@ -3596,7 +3596,7 @@ impl Workspace {
                 this.cancel_recent_walk(cx);
                 crate::sound_tiles::stop(cx);
             }
-            // (a drag picture left on the screen after a drag goes when rustyfiles comes to the front: issue 80)
+            // (a drag picture left on the screen after a drag goes when skewfiles comes to the front: issue 80)
             if window.is_window_active() {
                 // (a Ctrl let go in another program must not go on here: issue 6684)
                 rf_win::keys::let_go_of_stale_modifiers();
@@ -4092,7 +4092,7 @@ impl Workspace {
         pk.filter_ix.set(ix);
         let patterns = pk.patterns();
         // Save: the name's extension follows the chosen type, as in Windows' own dialog (issue 424)
-        if pk.req.mode == rustyfiles_dialog::proto::Mode::Save {
+        if pk.req.mode == skewfiles_dialog::proto::Mode::Save {
             let typed = pk.name.read(cx).value().to_string();
             if let Some(name) = crate::picker::renamed_for_type(&typed, &before, &patterns) {
                 pk.name.update(cx, |st, cx| st.set_value(name, window, cx));
@@ -4513,9 +4513,9 @@ impl Workspace {
             }
             FolderEvent::QuickLook => this.toggle_quick_look(cx),
             #[cfg(windows)]
-            FolderEvent::CloudDirectLook => {
+            FolderEvent::CloudSkewLook => {
                 if emitter.entity_id() == this.active_tab().entity_id() {
-                    this.request_cloud_preview(cloud_preview::Action::DirectLook, cx);
+                    this.request_cloud_preview(cloud_preview::Action::SkewLook, cx);
                 }
             }
             #[cfg(windows)]
@@ -4525,7 +4525,7 @@ impl Workspace {
                     cx.notify();
                 }
             }
-            FolderEvent::CloseDirectLook => this.close_direct_look(cx),
+            FolderEvent::CloseSkewLook => this.close_skew_look(cx),
             FolderEvent::Refreshed => {
                 if emitter.entity_id() == this.active_tab().entity_id() {
                     this.preview.update(cx, |pv, _| pv.listing_refreshed());
@@ -5673,7 +5673,7 @@ impl Workspace {
             items.insert(5, Item::action(t!("Terminalde aç"), MenuIcon::Lucide(L::SquareTerminal), open));
             // the tab's folder in Windows' own File Explorer, for what only Explorer's menus carry, such as an encryption
             // program's right-click entries (issue 2845). Explorer's own "open in new window" verb, so it is not handed back to us
-            // when rustyfiles is the default; its window is left alone by the catch of Explorer windows
+            // when skewfiles is the default; its window is left alone by the catch of Explorer windows
             #[cfg(windows)]
             items.insert(
                 6,
@@ -5812,7 +5812,7 @@ impl Workspace {
         }
     }
 
-    fn close_direct_look(&mut self, cx: &mut Context<Self>) {
+    fn close_skew_look(&mut self, cx: &mut Context<Self>) {
         crate::look::ipc::send(crate::look::ipc::Msg::Close, false);
         crate::folder_view::QUICK_LOOK_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
         *LOOK_FOLLOWED.lock().unwrap() = None;
@@ -5821,7 +5821,7 @@ impl Workspace {
 
     /// A key pressed while the preview pane has the keyboard. A click in the pane gives it to what was clicked (a sheet, to copy
     /// and search; selectable Markdown text, to keep its selection), and from there the keys of the file list never reached it:
-    /// Space did not open DirectLook and the arrows did not move through the files until the list was clicked again, a click
+    /// Space did not open SkewLook and the arrows did not move through the files until the list was clicked again, a click
     /// elsewhere in the pane being no help (a tester, 2026-12-21: "after clicking anywhere in the right pane Space no longer
     /// works"). Space does what it does in the list, and the keys that move through the list (which nothing in the pane uses) go
     /// to it; either way the list gets the keyboard back. A text box in the pane keeps its keys.
@@ -5855,7 +5855,7 @@ impl Workspace {
         }
     }
 
-    /// Boşluk: DirectLook'a (ayrı süreç) aç/kapat iletisi. DirectLook kapalıyken bir şey yapmaz.
+    /// Boşluk: SkewLook'a (ayrı süreç) aç/kapat iletisi. SkewLook kapalıyken bir şey yapmaz.
     fn toggle_quick_look(&mut self, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         // (the preview plays the sound itself)
@@ -5864,7 +5864,7 @@ impl Workspace {
         if self.active_tab().read(cx).cloud_file().is_some() {
             return self.request_cloud_preview(cloud_preview::Action::Space, cx);
         }
-        // Settings › DirectLook › "Space opens QuickLook": the file goes to QuickLook. A file
+        // Settings › SkewLook › "Space opens QuickLook": the file goes to QuickLook. A file
         // inside an archive is extracted first so QuickLook gets a real copy (issue 2998).
         let settings = cx.global::<crate::settings::Settings>();
         if settings.space_quicklook {
@@ -5874,7 +5874,7 @@ impl Workspace {
             }
             return;
         }
-        // Settings › DirectLook › "Space opens Seer": the file goes to Seer (a file inside an archive has no path it can open)
+        // Settings › SkewLook › "Space opens Seer": the file goes to Seer (a file inside an archive has no path it can open)
         if cx.global::<crate::settings::Settings>().space_seer {
             match self.active_tab().read(cx).preview_target() {
                 Some((path, _)) if crate::archive_view::split_inside(&path).is_none() => crate::seer::space(path),
@@ -5882,11 +5882,11 @@ impl Workspace {
             }
             return;
         }
-        if !cx.global::<crate::settings::Settings>().directlook_enabled {
+        if !cx.global::<crate::settings::Settings>().skewlook_enabled {
             return;
         }
         let open = crate::folder_view::QUICK_LOOK_OPEN.load(Ordering::Relaxed);
-        // two files selected: DirectLook shows them side by side
+        // two files selected: SkewLook shows them side by side
         if !open {
             let tab = self.active_tab().read(cx);
             // (the upper one on the left; a selection of thousands is not walked for this)
@@ -5912,12 +5912,12 @@ impl Workspace {
         }
         let target = self.active_tab().read(cx).preview_target().map(|(p, e)| (p, e.size));
         match (open, target) {
-            (true, None) => return self.close_direct_look(cx),
-            // (a type the user left out of DirectLook: Space does nothing, issue 6179)
+            (true, None) => return self.close_skew_look(cx),
+            // (a type the user left out of SkewLook: Space does nothing, issue 6179)
             (false, Some((path, _))) if !crate::look::system::LookFilter::from_settings(crate::look::config::get(cx)).allows(&path.to_string_lossy()) => return,
             (_, Some((path, size))) => {
                 *LOOK_FOLLOWED.lock().unwrap() = Some(path.clone());
-                // an item inside an archive is extracted first; DirectLook decides whether to
+                // an item inside an archive is extracted first; SkewLook decides whether to
                 // close a visible preview or raise one buried behind this window / minimized (issue 4764)
                 crate::archive_view::look_send(path, size, false);
                 if !open {
@@ -6213,7 +6213,7 @@ impl Workspace {
         }
     }
 
-    /// Opens or closes Quick Jump (`Ctrl+G`): switch to open rustyfiles / Explorer folders,
+    /// Opens or closes Quick Jump (`Ctrl+G`): switch to open skewfiles / Explorer folders,
     /// bookmarks, recent folders, or fuzzy-search every indexed drive.
     pub(crate) fn toggle_quick_jump(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::quick_jump::{JumpMode, QuickJump, QuickJumpEvent};
@@ -6235,7 +6235,7 @@ impl Workspace {
         }
         let (mode, return_to_name) = match self.picker() {
             Some(s) => {
-                use rustyfiles_dialog::proto::Mode;
+                use skewfiles_dialog::proto::Mode;
                 let m = match s.req.mode {
                     Mode::Open => JumpMode::PickerOpen,
                     Mode::Save => JumpMode::PickerSave,
@@ -6271,7 +6271,7 @@ impl Workspace {
             this.quick_jump = None;
             this._quick_jump_sub = None;
             let to_name = std::mem::take(&mut this.quick_jump_return_to_name);
-            let is_save_picker = this.picker().is_some_and(|s| s.req.mode == rustyfiles_dialog::proto::Mode::Save);
+            let is_save_picker = this.picker().is_some_and(|s| s.req.mode == skewfiles_dialog::proto::Mode::Save);
             let restore_focus = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>, prefer_name: bool| {
                 if prefer_name && let Some(s) = this.picker() {
                     s.name.update(cx, |st, cx| st.focus(window, cx));
@@ -9212,10 +9212,10 @@ impl Workspace {
     }
 
     /// The button came up while a tab was dragged. Inside the window the drop targets take it as before; outside, the tab moves into the
-    /// rustyfiles window under the pointer (it becomes that window's last tab, or on an edge of its folder a pane beside its tab in
+    /// skewfiles window under the pointer (it becomes that window's last tab, or on an edge of its folder a pane beside its tab in
     /// front, discussion 3230; a window left with no tab closes), or, over anything
     /// else, into a new window where it was let go of (issue 305: "dragging a tab into another existing window does not snap"). Over the
-    /// window, a release where another rustyfiles window lies on top of it, or while the tab shows snapped into one, counts as outside.
+    /// window, a release where another skewfiles window lies on top of it, or while the tab shows snapped into one, counts as outside.
     fn tab_released_outside(&mut self, ev: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         // (before the state is taken, which lets go of the window the tab is over)
         let split = tab_split::split_in_other_window(cx);
@@ -9303,7 +9303,7 @@ impl Workspace {
                     return;
                 }
                 let loc = this.tabs[ix].left.read(cx).location().clone();
-                // the rustyfiles window under the pointer, if it is one (an Open / Save dialog's is not)
+                // the skewfiles window under the pointer, if it is one (an Open / Save dialog's is not)
                 let me = cx.entity();
                 let list = cx.try_global::<OpenWorkspaces>().map(|g| g.0.clone()).unwrap_or_default();
                 let target = list.into_iter().find_map(|(handle, ws)| {
@@ -10647,7 +10647,7 @@ impl Workspace {
                     .map(|d| d.label.trim().to_string())
                     .filter(|l| !l.is_empty())
                     .unwrap_or_else(|| {
-                        if std::env::var_os("RUSTYFILES_EJECT_FAKE").is_some() {
+                        if std::env::var_os("SKEWFILES_EJECT_FAKE").is_some() {
                             "DENEME".to_string()
                         } else {
                             crate::i18n::t("USB Sürücü").to_string()
@@ -14155,11 +14155,11 @@ fn copy_stand_ins_now(_sources: &[PathBuf], _dest: &Path) -> Option<Vec<PathBuf>
     None
 }
 
-/// The one staging folder under TEMP\rustyfiles-drop that every source sits in. Virtual files are written there at the drop
+/// The one staging folder under TEMP\skewfiles-drop that every source sits in. Virtual files are written there at the drop
 /// (issue 2705) and only swept a day later. The transfer is their last use once every item has arrived. Anything mixed or
 /// elsewhere returns None so a folder the user owns is never removed.
 fn staged_drop_dir(sources: &[PathBuf], temp: &Path) -> Option<PathBuf> {
-    let root = temp.join("rustyfiles-drop");
+    let root = temp.join("skewfiles-drop");
     let mut dir: Option<PathBuf> = None;
     for source in sources {
         let rest = source.strip_prefix(&root).ok()?;
@@ -14181,7 +14181,7 @@ fn staged_drop_dir(sources: &[PathBuf], temp: &Path) -> Option<PathBuf> {
 
 /// The folder under TEMP where drops from archivers are kept (see [`hold_archiver_drop`]).
 fn drops_dir(temp: &Path) -> PathBuf {
-    temp.join("rustyfiles-drops")
+    temp.join("skewfiles-drops")
 }
 
 /// Removes the drops kept more than a day ago: what a transfer that never finished left there (at every start and before a new
@@ -14197,7 +14197,7 @@ pub(crate) fn sweep_old_drops(temp: &Path) {
 
 /// Archivers hand a drop the files they extracted into a folder of their own under TEMP (7-Zip `7zE…`, WinRAR `Rar$DRa…`) and delete
 /// that folder as soon as the drop returns. Our transfer starts after it (and after a "replace?" question) and found nothing: "The
-/// system cannot find the file specified" (issue 139, 131). So while the drop is still going on such files are kept in rustyfiles'
+/// system cannot find the file specified" (issue 139, 131). So while the drop is still going on such files are kept in skewfiles'
 /// own folder under TEMP, hard-linked (instant on the same volume, and the file lives on when the archiver deletes its name) or else
 /// copied, and the transfer takes them from there. Anything else is returned as it was: a user's own files are never touched.
 /// Returns the items to transfer and the folder they were kept in (to remove once they have arrived), if any.
@@ -14351,7 +14351,7 @@ mod archiver_drop_tests {
         std::fs::write(seven.join("doc.txt"), b"inside the archive").unwrap();
         std::fs::write(seven.join("folder").join("deep.txt"), b"deeper").unwrap();
         let (held, here) = hold_archiver_drop(vec![seven.join("doc.txt"), seven.join("folder")], &temp);
-        assert!(held.iter().all(|p| p.starts_with(temp.join("rustyfiles-drops"))), "{held:?}");
+        assert!(held.iter().all(|p| p.starts_with(temp.join("skewfiles-drops"))), "{held:?}");
         let here = here.expect("kept in a folder of its own");
         assert!(held.iter().all(|p| p.starts_with(&here)), "the folder to clean up holds them all");
         // the archiver deletes its folder when the drop returns: what the transfer will read is still there
@@ -14372,12 +14372,12 @@ mod archiver_drop_tests {
     #[test]
     fn one_staging_folder_is_recognised_and_mixed_sources_are_left_alone() {
         let temp = std::env::temp_dir().join(format!("rfstaged{}", std::process::id()));
-        let here = temp.join("rustyfiles-drop").join("123-456-0");
+        let here = temp.join("skewfiles-drop").join("123-456-0");
         let sources = vec![here.join("a.txt"), here.join("folder").join("b.txt")];
         assert_eq!(super::staged_drop_dir(&sources, &temp), Some(here.clone()));
         assert_eq!(super::staged_drop_dir(&[here.join("a.txt"), temp.join("mine.txt")], &temp), None);
         assert_eq!(super::staged_drop_dir(&[here.clone()], &temp), None);
-        assert_eq!(super::staged_drop_dir(&[temp.join("rustyfiles-drop").join("..").join("mine.txt")], &temp), None);
+        assert_eq!(super::staged_drop_dir(&[temp.join("skewfiles-drop").join("..").join("mine.txt")], &temp), None);
     }
 
     /// A drop kept more than a day ago goes at the next sweep (every start); today's stays.
@@ -14900,7 +14900,7 @@ impl Render for Workspace {
         let other_has_list = cx.global::<crate::settings::Settings>().dual_pane_status && self.other_pane(self.active_tab()).is_some_and(|v| !bare(&v));
         let show_statusbar = show_statusbar && (strip_due || other_has_list || !bare(self.active_tab()));
         use crate::settings::BackdropPref;
-        // RUSTYFILES_GLASS=1 forces Glass for this run (nothing is saved); a window whose glass failed is on Mica until the setting changes
+        // SKEWFILES_GLASS=1 forces Glass for this run (nothing is saved); a window whose glass failed is on Mica until the setting changes
         if self.backdrop_pref_seen != Some(backdrop) {
             if self.backdrop_pref_seen.is_some() {
                 // the user chose again: whatever was said about an earlier failure is old
@@ -15255,12 +15255,12 @@ impl Render for Workspace {
                 .text_xs()
                 .text_color(p.text_secondary)
                 .child(Icon::new(L::Star).size(icon::XS).text_color(p.accent))
-                .child(div().flex_1().child(t!("rustyfiles işinize yarıyor mu? GitHub'da bir yıldız, başkalarının da bulmasına yardım eder.")))
+                .child(div().flex_1().child(t!("Skew Files işinize yarıyor mu? GitHub'da bir yıldız, başkalarının da bulmasına yardım eder.")))
                 .child(action("star-yes", t!("Yıldız ver"), true))
                 .child(action("star-no", t!("Bir daha gösterme"), false))
         });
         // one suggestion at a time, when something on screen showed it would help (suggest.rs); never while a copy runs
-        // (something rustyfiles turned on by itself is said first, once, in place of a tip: notices.rs)
+        // (something skewfiles turned on by itself is said first, once, in place of a tip: notices.rs)
         let tip_strip = if self.picker.is_none() {
             // (a folder that does not refresh by itself comes first: what the list shows may be old, issue 6346)
             let tab = &self.tabs[self.active];
@@ -15833,7 +15833,7 @@ impl Render for Workspace {
             // a tab let go of outside the window goes into the window under the pointer, or into a new one (issue 305; the capture
             // phase's listeners run only for a pointer over the element, this one for a pointer outside it)
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, ev: &MouseUpEvent, window, cx| this.tab_released_outside(ev, window, cx)))
-            // and so does one let go of over the window where another rustyfiles window lies on top of it, or while it shows snapped into
+            // and so does one let go of over the window where another skewfiles window lies on top of it, or while it shows snapped into
             // one: this runs before the drop targets under the pointer, which leaves the release to them otherwise (issue 4266)
             .capture_any_mouse_up(cx.listener(|this, ev: &MouseUpEvent, window, cx| {
                 if ev.button == MouseButton::Left && TAB_DRAGGED.load(std::sync::atomic::Ordering::Relaxed) >= 0 {
@@ -15885,8 +15885,8 @@ impl Render for Workspace {
                 });
             }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                // With a DirectLook preview on the screen, Ctrl+W closes the preview and keeps the tab; the next one closes the tab
-                // (issue 2292: DirectLook opens without the keyboard, so the key came here and closed the tab behind it)
+                // With a SkewLook preview on the screen, Ctrl+W closes the preview and keeps the tab; the next one closes the tab
+                // (issue 2292: SkewLook opens without the keyboard, so the key came here and closed the tab behind it)
                 if crate::folder_view::QUICK_LOOK_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
                     crate::look::ipc::send(crate::look::ipc::Msg::Close, false);
                     crate::folder_view::QUICK_LOOK_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -16167,7 +16167,7 @@ impl Render for Workspace {
                             .children(donate_strip)
                             .when(show_statusbar, |d| d.child(status))
                             .children(picker_footer)
-                            // Windows' own Open / Save keys in rustyfiles' dialog (issue 389): Alt+S saves, Alt+O opens (a folder dialog
+                            // Windows' own Open / Save keys in skewfiles' dialog (issue 389): Alt+S saves, Alt+O opens (a folder dialog
                             // takes either), Alt+N goes to the name box; from the list or from the box
                             .when(self.picker.is_some(), |d| {
                                 // the list's arrow keys pick as a click does (PickSession::touched); Escape, when nothing in the
@@ -16195,7 +16195,7 @@ impl Render for Workspace {
                                         return;
                                     }
                                     let Some(s) = this.picker() else { return };
-                                    use rustyfiles_dialog::proto::Mode;
+                                    use skewfiles_dialog::proto::Mode;
                                     match (k.key.as_str(), s.req.mode) {
                                         ("s", Mode::Save | Mode::Folder) | ("o", Mode::Open | Mode::Folder) => {
                                             cx.stop_propagation();
@@ -16398,7 +16398,7 @@ mod tests {
     fn a_picture_the_preview_filter_leaves_out_opens_in_its_own_app() {
         let psd = Path::new(r"C:\x\a.psd");
         assert!(picture_opens_in_look(psd, true, true, true));
-        // excluded from the preview (issue 5793): not sent to DirectLook, so Enter reaches the default app
+        // excluded from the preview (issue 5793): not sent to SkewLook, so Enter reaches the default app
         assert!(!picture_opens_in_look(psd, true, true, false));
         assert!(!picture_opens_in_look(psd, false, true, true));
         assert!(!picture_opens_in_look(Path::new(r"C:\x\a.txt"), true, true, true));
@@ -17852,7 +17852,7 @@ fn window_title_for(custom_name: Option<&str>, active_folder_title: &str, hide_a
     let label = custom_name.map(str::trim).filter(|n| !n.is_empty()).unwrap_or(active_folder_title);
     // The ending takes taskbar and Alt+Tab space and the icon already says which program it is, so it
     // can be left off entirely (issue 5661).
-    if hide_app_name { label.to_string() } else { format!("{label} - rustyfiles") }
+    if hide_app_name { label.to_string() } else { format!("{label} - Skew Files") }
 }
 
 #[cfg(test)]
@@ -17874,11 +17874,11 @@ mod named_session_tests {
 
     #[test]
     fn window_title_keeps_custom_tab_name_across_dual_pane_switches() {
-        assert_eq!(window_title_for(Some("test1"), "Downloads", false), "test1 - rustyfiles");
-        assert_eq!(window_title_for(Some("test1"), "Documents", false), "test1 - rustyfiles");
-        assert_eq!(window_title_for(Some("  test1  "), "Documents", false), "test1 - rustyfiles");
-        assert_eq!(window_title_for(None, "Downloads", false), "Downloads - rustyfiles");
-        assert_eq!(window_title_for(Some("   "), "Downloads", false), "Downloads - rustyfiles");
+        assert_eq!(window_title_for(Some("test1"), "Downloads", false), "test1 - Skew Files");
+        assert_eq!(window_title_for(Some("test1"), "Documents", false), "test1 - Skew Files");
+        assert_eq!(window_title_for(Some("  test1  "), "Documents", false), "test1 - Skew Files");
+        assert_eq!(window_title_for(None, "Downloads", false), "Downloads - Skew Files");
+        assert_eq!(window_title_for(Some("   "), "Downloads", false), "Downloads - Skew Files");
         // With the ending hidden (issue 5661) only the label is left, custom name or folder alike.
         assert_eq!(window_title_for(Some("test1"), "Downloads", true), "test1");
         assert_eq!(window_title_for(None, "Downloads", true), "Downloads");
@@ -18160,12 +18160,12 @@ mod picker_single_pane_tests {
     }
 
     #[test]
-    fn a_tab_let_go_of_over_a_rustyfiles_window_on_top_of_its_own_goes_there() {
+    fn a_tab_let_go_of_over_a_skewfiles_window_on_top_of_its_own_goes_there() {
         use super::tab_release_goes_elsewhere;
         let (own, other, foreign) = (10, 20, 30);
         // its own window is on top there: its drop targets take the tab
         assert!(!tab_release_goes_elsewhere(false, own, own, &[other]));
-        // another rustyfiles window lies on top there: that window takes it
+        // another skewfiles window lies on top there: that window takes it
         assert!(tab_release_goes_elsewhere(false, other, own, &[other]));
         // it shows snapped into another window: it stays there, whichever window is under the pointer
         assert!(tab_release_goes_elsewhere(true, own, own, &[other]));

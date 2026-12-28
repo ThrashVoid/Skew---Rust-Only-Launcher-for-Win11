@@ -4,7 +4,7 @@
 //! its default and a reset of that one row: the Overview's "Settings changed from their defaults" opens it, and a page's own
 //! "Changed N" chip opens it for that page alone. The other chips narrow the search's results (or, with an empty box, list every
 //! setting) to the new, the experimental and the ones that ask for administrator rights. Private and bookkeeping fields never
-//! count: the list is `settings_reset::changed_all`, the reset-all's own list, plus DirectLook's own file
+//! count: the list is `settings_reset::changed_all`, the reset-all's own list, plus SkewLook's own file
 //! (`settings_reset::look_changed_on` for its two pages, issue 6082: its settings were counted nowhere here) and each
 //! changed shortcut by its command (issue 6082: all of them together were one unnamed field).
 
@@ -125,7 +125,7 @@ fn shortcut_rows(s: &Settings) -> Vec<Changed> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<Changed> = Vec::new();
     for (keys, action) in s.keybindings.pairs() {
-        let short = action.strip_prefix("rustyfiles::").unwrap_or(action);
+        let short = action.strip_prefix("skewfiles::").unwrap_or(action);
         if !seen.insert(short.to_string()) {
             continue;
         }
@@ -160,7 +160,7 @@ pub(crate) fn changed_now(s: &Settings) -> Vec<Changed> {
     })
 }
 
-/// DirectLook's settings that differ from their defaults, one row each on the page that draws it (issue 6082). No row names
+/// SkewLook's settings that differ from their defaults, one row each on the page that draws it (issue 6082). No row names
 /// them yet, so they are counted under their page, as a field of `settings.toml` with no label is; the page's own reset puts
 /// them back. Its bookkeeping never counts: `look_changed_on` names only the fields a page reset touches.
 pub(crate) fn look_changed(look: &LookSettings) -> Vec<Changed> {
@@ -170,7 +170,7 @@ pub(crate) fn look_changed(look: &LookSettings) -> Vec<Changed> {
         .collect()
 }
 
-/// Every changed setting of both files, in the left list's order of pages. DirectLook's rows are worked out fresh: its file
+/// Every changed setting of both files, in the left list's order of pages. SkewLook's rows are worked out fresh: its file
 /// has no change count of its own, and its switches update this process's copy as they are used.
 pub(crate) fn changed_all_now(s: &Settings, look: &LookSettings) -> Vec<Changed> {
     let mut out = changed_now(s);
@@ -421,9 +421,9 @@ mod tests {
         assert!(changed(&private).is_empty());
     }
 
-    /// Issue 6082: DirectLook's own settings count too, on their pages, and its bookkeeping does not.
+    /// Issue 6082: SkewLook's own settings count too, on their pages, and its bookkeeping does not.
     #[test]
-    fn directlooks_settings_count_in_the_changed_list() {
+    fn skewlooks_settings_count_in_the_changed_list() {
         assert!(look_changed(&LookSettings::default()).is_empty(), "nothing differs from the defaults");
         let look = LookSettings { look_loop: true, look_topmost: true, look_volume: 0.5, look_topmost_settled: false, ..LookSettings::default() };
         let rows = look_changed(&look);

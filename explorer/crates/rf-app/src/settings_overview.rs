@@ -33,11 +33,11 @@ const fn tile(id: &'static str, title: Option<&'static str>, home: Option<Sub>) 
     Tile { id, title, home }
 }
 
-/// The twelve, in the FAQ's order (design 1.H): how rustyfiles runs, glass, the icons' growth, the update channel, the taskbar that
+/// The twelve, in the FAQ's order (design 1.H): how skewfiles runs, glass, the icons' growth, the update channel, the taskbar that
 /// slides up, HyperIsland, Alt+Tab, live wallpapers, every command, every tray icon, the taskbar layout, where folders from other
 /// programs open.
 pub(crate) const MOST_ASKED: [Tile; 12] = [
-    tile("preset:run_mode", Some("rustyfiles nasıl çalışsın"), Some(Sub::WindowsExplorer)),
+    tile("preset:run_mode", Some("Skew Files nasıl çalışsın"), Some(Sub::WindowsExplorer)),
     tile("preset:glass", Some("Cam"), Some(Sub::AppearanceGlass)),
     tile("dock_magnify", None, None),
     tile("beta_updates", Some("Güncelleme kanalı"), None),
@@ -56,7 +56,7 @@ pub(crate) const MOST_ASKED: [Tile; 12] = [
 pub(crate) const FEATURES: [(&str, &str, L); 8] = [
     ("dock_enabled", "Dock", L::PanelBottom),
     ("shell_desktop_cover", "Masaüstü", L::Monitor),
-    ("directlook_enabled", "DirectLook", L::Eye),
+    ("skewlook_enabled", "Skew Look", L::Eye),
     ("quick_search", "HyperSearch", L::Search),
     ("dock_hyperisland", "HyperIsland", L::Sparkles),
     ("cursor_blur", "HyperMouse", L::MousePointer),
@@ -251,7 +251,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         });
         out.push(row(p, crate::settings_keys::title_now(&title, s), line, vec![undo, go_button(p, ("ov-recent", i), sub, Some(title))]));
     }
-    // (DirectLook's own file counts too, issue 6082: worked out fresh, as it has no change count of its own)
+    // (SkewLook's own file counts too, issue 6082: worked out fresh, as it has no change count of its own)
     let changed = drawn(s, |d| d.differ) + crate::settings_changed::look_changed(&crate::look::config::get(cx).clone()).len();
     if changed > 0 {
         // (the Changed view, design 4.6, M29: grouped by page, each with its own reset; the reset-all stays on Backup and reset)
@@ -288,7 +288,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
 fn feature_state(id: &str, s: &Settings, cx: &mut App) -> (bool, bool) {
     match id {
         "shell_desktop_cover" => crate::desktop_page::switch_of(s, id).map_or((false, false), |(on, _)| (on, true)),
-        "directlook_enabled" => (s.directlook_enabled, true),
+        "skewlook_enabled" => (s.skewlook_enabled, true),
         "quick_search" => (s.quick_search, true),
         "cursor_blur" => (s.cursor_blur, true),
         "ferry_enabled" => (s.ferry_enabled, true),
@@ -297,7 +297,7 @@ fn feature_state(id: &str, s: &Settings, cx: &mut App) -> (bool, bool) {
     }
 }
 
-/// Turns a feature on or off through its hero switch's own path (DirectLook's wakes or ends its process, the organizer writes its
+/// Turns a feature on or off through its hero switch's own path (SkewLook's wakes or ends its process, the organizer writes its
 /// own file).
 fn set_feature(id: &'static str, on: bool, window: &mut Window, cx: &mut App) {
     match id {
@@ -306,7 +306,7 @@ fn set_feature(id: &'static str, on: bool, window: &mut Window, cx: &mut App) {
                 settings::update(cx, |s| set(s, on));
             }
         }
-        "directlook_enabled" => crate::settings_view::set_directlook(on, window, cx),
+        "skewlook_enabled" => crate::settings_view::set_skewlook(on, window, cx),
         "quick_search" => settings::update(cx, |s| s.quick_search = on),
         "cursor_blur" => settings::update(cx, |s| s.cursor_blur = on),
         "ferry_enabled" => settings::update(cx, |s| s.ferry_enabled = on),

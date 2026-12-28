@@ -1,33 +1,33 @@
-//! rustyfiles ↔ DirectLook iletileri (tek örnek borusu üzerinden, satır başına bir ileti).
+//! skewfiles ↔ SkewLook iletileri (tek örnek borusu üzerinden, satır başına bir ileti).
 
 use std::path::PathBuf;
 
 use super::ShowOpts;
 
-/// DirectLook'un tek örnek adı (boru ve kilit).
-pub const APP: &str = "directlook";
+/// SkewLook'un tek örnek adı (boru ve kilit).
+pub const APP: &str = "skewlook";
 
-/// The single-instance name. `RUSTYFILES_LOOK_INSTANCE=<x>` gives a test copy its own
-/// ("directlook-<x>"), so it never talks to the user's running DirectLook.
+/// The single-instance name. `SKEWFILES_LOOK_INSTANCE=<x>` gives a test copy its own
+/// ("skewlook-<x>"), so it never talks to the user's running SkewLook.
 pub fn app_name() -> String {
-    match std::env::var("RUSTYFILES_LOOK_INSTANCE") {
+    match std::env::var("SKEWFILES_LOOK_INSTANCE") {
         Ok(x) if !x.is_empty() => format!("{APP}-{x}"),
         _ => APP.to_string(),
     }
 }
-/// `--parent <pid>`: the rustyfiles process that started DirectLook.
+/// `--parent <pid>`: the skewfiles process that started SkewLook.
 pub const PARENT_ARG: &str = "--parent";
 const PREFIX: &str = "\u{1}dl:";
-const TO_APP_PREFIX: &str = "\u{1}directlook:";
+const TO_APP_PREFIX: &str = "\u{1}skewlook:";
 /// Between the two paths of [`Msg::Compare`].
 const PAIR: char = '\u{1F}';
 
-/// DirectLook'a giden ileti.
+/// SkewLook'a giden ileti.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     /// Göster (komut satırı `--look`).
     Show(PathBuf, ShowOpts),
-    /// Açıksa kapat, değilse göster (rustyfiles'ta Boşluk).
+    /// Açıksa kapat, değilse göster (skewfiles'ta Boşluk).
     Toggle(PathBuf),
     /// Seçim değişti: açıksa bu dosyaya geç, değilse bir şey yapma.
     Follow(PathBuf),
@@ -39,17 +39,17 @@ pub enum Msg {
     Quit,
     /// Yalnız çalışsın (arka planda başlatma).
     Wake,
-    /// The icon in the notification area is to be looked at again (rustyfiles' own came or went; see `app::sync_tray`).
+    /// The icon in the notification area is to be looked at again (skewfiles' own came or went; see `app::sync_tray`).
     TrayAgain,
-    /// The rustyfiles that started DirectLook has ended (see `app::watch_parent`).
+    /// The skewfiles that started SkewLook has ended (see `app::watch_parent`).
     ParentGone,
-    /// The shown file was deleted with Delete in DirectLook (`ToApp::Delete`): show this one, the next file of the list, with the
+    /// The shown file was deleted with Delete in SkewLook (`ToApp::Delete`): show this one, the next file of the list, with the
     /// keyboard (the list's window may have taken it for its question); `None`, no file is left, closes the preview.
     AfterDelete(Option<PathBuf>),
 }
 
 impl Msg {
-    /// Messages that may open or raise a preview window in the DirectLook process and need Windows
+    /// Messages that may open or raise a preview window in the SkewLook process and need Windows
     /// foreground permission when "Focus the window when it opens" is on (issue 4445).
     pub fn grants_foreground(&self) -> bool {
         matches!(self, Msg::Show(..) | Msg::Toggle(..) | Msg::Compare(..))
@@ -109,17 +109,17 @@ impl Msg {
     }
 }
 
-/// DirectLook'tan rustyfiles'a giden ileti.
+/// SkewLook'tan skewfiles'a giden ileti.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToApp {
-    /// Önizleme penceresi kapandı (rustyfiles "açık" bilgisini bırakır).
+    /// Önizleme penceresi kapandı (skewfiles "açık" bilgisini bırakır).
     LookClosed,
-    /// Ayarlar → DirectLook sayfasını aç.
+    /// Ayarlar → SkewLook sayfasını aç.
     OpenSettings,
-    /// An arrow key in DirectLook: the list's selection moves to the next (true) or the previous item, and DirectLook shows that.
+    /// An arrow key in SkewLook: the list's selection moves to the next (true) or the previous item, and SkewLook shows that.
     Step(bool),
-    /// Delete in DirectLook (Shift+Delete: `true`, for good): the shown file is deleted from the list it was opened from, the way
-    /// Delete deletes it there (the same question, the Recycle Bin), and DirectLook goes on to the next file (`Msg::AfterDelete`).
+    /// Delete in SkewLook (Shift+Delete: `true`, for good): the shown file is deleted from the list it was opened from, the way
+    /// Delete deletes it there (the same question, the Recycle Bin), and SkewLook goes on to the next file (`Msg::AfterDelete`).
     Delete(PathBuf, bool),
 }
 
@@ -156,32 +156,32 @@ impl ToApp {
     }
 }
 
-/// The program DirectLook runs in: rustyfiles itself, with `--directlook` first (`app::DISPATCH_ARG`). Started directly, not through
-/// rf-launcher's directlook.exe stub, so a preview waits for no extra process. (On Linux the program is plain "rustyfiles", issue 2.)
+/// The program SkewLook runs in: skewfiles itself, with `--skewlook` first (`app::DISPATCH_ARG`). Started directly, not through
+/// rf-launcher's skewlook.exe stub, so a preview waits for no extra process. (On Linux the program is plain "skewfiles", issue 2.)
 pub fn exe() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
-    let p = me.with_file_name(format!("rustyfiles{}", std::env::consts::EXE_SUFFIX));
+    let p = me.with_file_name(format!("skewfiles{}", std::env::consts::EXE_SUFFIX));
     Some(if p.exists() { p } else { me })
 }
 
-/// What the "Start with Windows" entry of DirectLook starts: rf-launcher's directlook.exe stub next to the program when it is
-/// there (Task Manager's startup list then says "DirectLook", not a second "rustyfiles", and older entries already point at it),
-/// else the program itself with `--directlook` (Linux, a build without the stub).
+/// What the "Start with Windows" entry of SkewLook starts: rf-launcher's skewlook.exe stub next to the program when it is
+/// there (Task Manager's startup list then says "Skew Look", not a second "skewfiles", and older entries already point at it),
+/// else the program itself with `--skewlook` (Linux, a build without the stub).
 pub fn start_with_windows_command() -> Option<(PathBuf, Vec<&'static str>)> {
     let me = std::env::current_exe().ok()?;
-    let stub = me.with_file_name(format!("directlook{}", std::env::consts::EXE_SUFFIX));
+    let stub = me.with_file_name(format!("skewlook{}", std::env::consts::EXE_SUFFIX));
     if cfg!(windows) && stub.exists() {
         return Some((stub, vec!["--background"]));
     }
     Some((exe()?, vec![super::app::DISPATCH_ARG, "--background"]))
 }
 
-/// İletiyi DirectLook'a gönderir; çalışmıyorsa (ve `start` ise) onu bu iletiyle başlatır.
+/// İletiyi SkewLook'a gönderir; çalışmıyorsa (ve `start` ise) onu bu iletiyle başlatır.
 /// Hiç beklemez: arka planda yapılır.
 pub fn send(msg: Msg, start: bool) {
     if msg.grants_foreground() {
-        // Grant foreground permission synchronously while rustyfiles still holds the foreground
-        // lock so DirectLook can activate its window after a previous auto-close (issue 4445).
+        // Grant foreground permission synchronously while skewfiles still holds the foreground
+        // lock so SkewLook can activate its window after a previous auto-close (issue 4445).
         rf_win::look::win::allow_any_foreground();
     }
     std::thread::spawn(move || {
@@ -193,7 +193,7 @@ pub fn send(msg: Msg, start: bool) {
             return;
         }
         let Some(exe) = exe() else {
-            log::warn!("DirectLook: the program could not be found");
+            log::warn!("Skew Look: the program could not be found");
             return;
         };
         let mut cmd = std::process::Command::new(exe);
@@ -203,11 +203,11 @@ pub fn send(msg: Msg, start: bool) {
         } else {
             cmd.args(["--msg", &text]);
         }
-        // (DirectLook leaves with this process when nothing else needs it, a crash included: see `app::watch_parent`)
+        // (SkewLook leaves with this process when nothing else needs it, a crash included: see `app::watch_parent`)
         cmd.args([PARENT_ARG, &std::process::id().to_string()]);
         match cmd.spawn() {
-            // On Linux a child that ends stays a zombie until its parent waits for it, so a DirectLook that left (Quit from
-            // Settings, a crash) stayed in the process list for as long as rustyfiles ran. This thread exists only for the start,
+            // On Linux a child that ends stays a zombie until its parent waits for it, so a SkewLook that left (Quit from
+            // Settings, a crash) stayed in the process list for as long as skewfiles ran. This thread exists only for the start,
             // so it is the one that waits. (Windows keeps no such entry: dropping the handle is enough there.)
             #[cfg(unix)]
             Ok(mut child) => {
@@ -215,7 +215,7 @@ pub fn send(msg: Msg, start: bool) {
             }
             #[cfg(not(unix))]
             Ok(_) => {}
-            Err(e) => log::warn!("directlook başlatılamadı: {e}"),
+            Err(e) => log::warn!("skewlook başlatılamadı: {e}"),
         }
     });
 }
@@ -253,13 +253,13 @@ mod tests {
     }
 
     #[test]
-    fn messages_to_rustyfiles() {
+    fn messages_to_skewfiles() {
         let p = PathBuf::from(r"C:\a b\ş|x.jpg");
         for m in [ToApp::LookClosed, ToApp::OpenSettings, ToApp::Step(true), ToApp::Step(false), ToApp::Delete(p.clone(), false), ToApp::Delete(p, true)] {
             assert_eq!(ToApp::decode(&m.encode()), Some(m.clone()));
         }
         assert_eq!(ToApp::decode(r"C:\Windows"), None);
-        assert_eq!(ToApp::decode("\u{1}directlook:delete|"), None, "no path, nothing to delete");
+        assert_eq!(ToApp::decode("\u{1}skewlook:delete|"), None, "no path, nothing to delete");
     }
 
     #[test]

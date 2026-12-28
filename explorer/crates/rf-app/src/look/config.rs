@@ -1,4 +1,4 @@
-//! DirectLook ayarları: kendi dosyası `directlook.toml` (rustyfiles'ın `settings.toml`'u ile iki
+//! SkewLook ayarları: kendi dosyası `skewlook.toml` (skewfiles'ın `settings.toml`'u ile iki
 //! süreç birbirinin değişikliğini ezmesin diye ayrı). Her değişiklik diskten taze okunur, üzerine
 //! yazılır, kaydedilir.
 
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::{LookBackdrop, LookImageTheme};
 
-/// DirectLook ayarları (varsayılanlar QuickLook'unkiler).
+/// SkewLook ayarları (varsayılanlar QuickLook'unkiler).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LookSettings {
@@ -41,10 +41,10 @@ pub struct LookSettings {
     pub look_ext_allowlist: String,
     pub look_ext_blocklist: String,
     pub look_image_theme: LookImageTheme,
-    /// Hide the dark border padding around PDF pages in DirectLook (issue 1838).
+    /// Hide the dark border padding around PDF pages in SkewLook (issue 1838).
     pub look_pdf_borderless: bool,
     pub look_svg_web: bool,
-    /// 3D models of the types rustyfiles does not draw itself are shown by F3D, where it is installed (`crate::f3d`). Off by default:
+    /// 3D models of the types skewfiles does not draw itself are shown by F3D, where it is installed (`crate::f3d`). Off by default:
     /// it is another program, and keeps a processor core busy while it is open.
     pub look_f3d: bool,
     pub look_loop: bool,
@@ -99,13 +99,13 @@ impl Default for LookSettings {
 impl Global for LookSettings {}
 
 pub fn path() -> Option<PathBuf> {
-    crate::settings::app_dir().map(|d| d.join("directlook.toml"))
+    crate::settings::app_dir().map(|d| d.join("skewlook.toml"))
 }
 
 impl LookSettings {
-    /// DirectLook has work of its own without rustyfiles: the Space key in Explorer and on the desktop. Without it, it leaves when
-    /// rustyfiles does (issue 440: it stayed, idle, holding 200 MB). Its tray icon is no reason to stay: it is on by default, and
-    /// only shows while DirectLook runs anyway.
+    /// SkewLook has work of its own without skewfiles: the Space key in Explorer and on the desktop. Without it, it leaves when
+    /// skewfiles does (issue 440: it stayed, idle, holding 200 MB). Its tray icon is no reason to stay: it is on by default, and
+    /// only shows while SkewLook runs anyway.
     pub fn stays_alone(&self) -> bool {
         self.look_system_wide
     }
@@ -129,7 +129,7 @@ impl LookSettings {
     pub fn load_from(p: &Path) -> LookSettings {
         match rf_core::read_config(p) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
-                log::warn!("directlook.toml: {e}");
+                log::warn!("skewlook.toml: {e}");
                 LookSettings::default()
             }),
             Err(_) => LookSettings::default(),
@@ -160,7 +160,7 @@ impl LookSettings {
             })
         })();
         if let Err(e) = &r {
-            log::warn!("directlook settings: cannot write {}: {e}", p.display());
+            log::warn!("skewlook settings: cannot write {}: {e}", p.display());
         }
         r
     }
@@ -176,9 +176,9 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut LookSettings)) {
     cx.refresh_windows();
     // (the page reads the file again, so a change that was not written seems to do nothing: say why)
     if let Some((p, e)) = failed {
-        let text = format!("{}\n\n{}: {e}", t!("DirectLook ayarları kaydedilemedi. Taşınabilir sürüm, yazılabilir bir klasörde olmalı (Program Files'ın dışında)."), p.display());
+        let text = format!("{}\n\n{}: {e}", t!("Skew Look ayarları kaydedilemedi. Taşınabilir sürüm, yazılabilir bir klasörde olmalı (Program Files'ın dışında)."), p.display());
         if let Some(w) = cx.active_window() {
-            let _ = w.update(cx, |_, window, cx| crate::prompt::notice(t!("DirectLook"), text, window, cx));
+            let _ = w.update(cx, |_, window, cx| crate::prompt::notice(t!("Skew Look"), text, window, cx));
         }
     }
 }
@@ -208,7 +208,7 @@ mod tests {
     fn round_trip_and_unknown_or_missing_keys() {
         let dir = std::env::temp_dir().join(format!("rf-lookcfg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join("directlook.toml");
+        let p = dir.join("skewlook.toml");
         let mut s = LookSettings::default();
         s.look_topmost = false;
         s.look_volume = 0.5;

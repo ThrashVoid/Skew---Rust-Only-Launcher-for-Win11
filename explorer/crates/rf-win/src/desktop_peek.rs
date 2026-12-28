@@ -9,7 +9,7 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, PCWSTR, w};
 
-const MARK: PCWSTR = w!("Rustyfiles.DesktopPeek");
+const MARK: PCWSTR = w!("Skewfiles.DesktopPeek");
 const SLIDE: PCWSTR = w!("VirtualDesktopHotkeySwitcher");
 static SLIDING: AtomicBool = AtomicBool::new(false);
 

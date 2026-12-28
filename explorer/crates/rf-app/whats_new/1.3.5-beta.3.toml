@@ -44,8 +44,8 @@ icon = "archive"
 en = "Edit a file inside an archive"
 tr = "Arşivdeki dosyayı düzenleyin"
 [card.text]
-en = "Open a file from an archive, change it and save it: rustyfiles offers to put it back into the archive."
-tr = "Arşivden bir dosya açın, değiştirip kaydedin; rustyfiles onu arşive geri koymayı öneriyor."
+en = "Open a file from an archive, change it and save it: skewfiles offers to put it back into the archive."
+tr = "Arşivden bir dosya açın, değiştirip kaydedin; skewfiles onu arşive geri koymayı öneriyor."
 
 [[card]]
 icon = "pointer"
@@ -53,8 +53,8 @@ icon = "pointer"
 en = "Drag a tab to another window's side"
 tr = "Sekmeyi başka pencerenin kenarına sürükleyin"
 [card.text]
-en = "A tab dropped on the edge of any rustyfiles window splits that window's view. While you drag, you see where it will go."
-tr = "Bir rustyfiles penceresinin kenarına bırakılan sekme o pencerenin görünümünü ikiye bölüyor. Sürüklerken nereye gideceğini görüyorsunuz."
+en = "A tab dropped on the edge of any skewfiles window splits that window's view. While you drag, you see where it will go."
+tr = "Bir skewfiles penceresinin kenarına bırakılan sekme o pencerenin görünümünü ikiye bölüyor. Sürüklerken nereye gideceğini görüyorsunuz."
 
 [[card]]
 icon = "sparkles"
@@ -62,5 +62,5 @@ icon = "sparkles"
 en = "More 3D models"
 tr = "Daha çok 3B model"
 [card.text]
-en = "With the free program F3D installed, DirectLook can show STEP, USD and other models."
-tr = "Ücretsiz F3D programı kuruluysa DirectLook; STEP, USD ve başka modelleri de gösterebiliyor."
+en = "With the free program F3D installed, SkewLook can show STEP, USD and other models."
+tr = "Ücretsiz F3D programı kuruluysa SkewLook; STEP, USD ve başka modelleri de gösterebiliyor."

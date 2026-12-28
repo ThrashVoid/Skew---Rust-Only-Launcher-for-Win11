@@ -15,7 +15,7 @@ pub enum Tip {
     FileManager,
     /// Folders open here, but the Explorer windows other programs open do not.
     CatchExplorer,
-    /// An archive was browsed here: Windows' default app for archives can be rustyfiles too.
+    /// An archive was browsed here: Windows' default app for archives can be skewfiles too.
     Archives,
     /// Disk usage walked a hard disk whose file table the administrator switch would have read.
     Admin,
@@ -49,7 +49,7 @@ impl Tip {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Facts {
     pub now_ms: i64,
-    /// rustyfiles is the default file manager.
+    /// skewfiles is the default file manager.
     pub file_manager: bool,
     /// A portable copy that can go away: it is not offered as the default file manager (issue 6401).
     pub can_go_away: bool,
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn only_the_review_link_changes_in_the_store_edition() {
-        assert_eq!(Review.url(false), "https://sourceforge.net/projects/rustyfiles/reviews/");
+        assert_eq!(Review.url(false), "https://sourceforge.net/projects/skewfiles/reviews/");
         assert_eq!(Review.url(true), "ms-windows-store://review/?ProductId=9N240DPGLG00");
         assert_eq!(Discord.url(false), crate::settings_view::DISCORD_URL);
         assert_eq!(Discord.url(true), Discord.url(false));
@@ -504,7 +504,7 @@ struct Now {
     admin: bool,
 }
 
-/// What is read from the disk and the registry for Quick setup: whether the dialogs' DLL is beside the program, whether rustyfiles
+/// What is read from the disk and the registry for Quick setup: whether the dialogs' DLL is beside the program, whether skewfiles
 /// starts with Windows. Read off the interface's thread and kept for a few seconds: Home is drawn often, and each read was a file
 /// look and a registry read on every frame.
 static SLOW: std::sync::Mutex<Option<(std::time::Instant, bool, bool)>> = std::sync::Mutex::new(None);
@@ -547,22 +547,22 @@ impl Item {
         match self {
             Item::FileManager => (
                 L::AppWindow,
-                t!("Klasörler rustyfiles'ta açılsın"),
+                t!("Klasörler Skew Files'ta açılsın"),
                 t!("Win+E, masaüstündeki klasörler ve diğer programların \"Klasörde göster\" komutu"),
             ),
             Item::CatchExplorer => (
                 L::ExternalLink,
                 t!("Explorer pencerelerini yakala"),
-                t!("Explorer'da açılan bir klasör, onu kim açmış olursa olsun rustyfiles'ta açılır"),
+                t!("Explorer'da açılan bir klasör, onu kim açmış olursa olsun Skew Files'ta açılır"),
             ),
             Item::Dock => (L::PanelBottom, t!("Dock"), t!("Görev çubuğu yerine Başlat, uygulamalar, tepsi ve saat; tek anahtarla kapanır")),
             Item::Glass => (L::Sparkles, "HyperGlass", t!("Pencerelerin arkası cam gibi buzlu görünür")),
             Item::Archives => (
                 L::FileArchive,
-                t!("Arşivler rustyfiles'ta açılsın"),
-                t!("Zip, 7z, rar çift tıklayınca açılır; Windows'un sayfasında rustyfiles'ı seçin"),
+                t!("Arşivler Skew Files'ta açılsın"),
+                t!("Zip, 7z, rar çift tıklayınca açılır; Windows'un sayfasında Skew Files'ı seçin"),
             ),
-            Item::Dialogs => (L::FolderOpen, t!("Aç / Kaydet pencereleri"), t!("Diğer programların dosya açma ve kaydetme pencereleri rustyfiles ile açılır")),
+            Item::Dialogs => (L::FolderOpen, t!("Aç / Kaydet pencereleri"), t!("Diğer programların dosya açma ve kaydetme pencereleri Skew Files ile açılır")),
             Item::Background => (L::Zap, t!("Arka planda çalış"), t!("Pencere kapanınca da hazır bekler; klasörler birkaç kat hızlı açılır")),
             Item::StartWithWindows => (L::Power, t!("Windows ile başlat"), t!("Oturum açılınca arka planda başlar")),
             Item::Admin => (
@@ -618,7 +618,7 @@ fn in_background(cx: &mut App, job: impl FnOnce() + Send + 'static) {
     .detach();
 }
 
-/// Windows' Default apps page for rustyfiles: only the user can pick the default app for archives there.
+/// Windows' Default apps page for skewfiles: only the user can pick the default app for archives there.
 fn open_default_apps() {
     let page = format!("ms-settings:defaultapps?registeredAppUser={}", rf_win::default_fm::APP_NAME);
     if let Err(e) = rf_win::shell::open(std::path::Path::new(&page)) {
@@ -696,7 +696,7 @@ fn turn_asked(item: Item, on: bool, window: &mut Window, cx: &mut App) {
 
 /// The first start's question answered with Yes (`installer::ask_first_start`): what the rows of Quick setup do, in one go.
 #[cfg(windows)]
-pub(crate) fn open_folders_in_rustyfiles(dialogs: bool, window: &mut Window, cx: &mut App) {
+pub(crate) fn open_folders_in_skewfiles(dialogs: bool, window: &mut Window, cx: &mut App) {
     turn_asked(Item::FileManager, true, window, cx);
     turn(Item::CatchExplorer, true, cx);
     if dialogs {
@@ -744,15 +744,15 @@ pub(crate) fn invitation(p: &Palette, now_ms: i64, cx: &mut App) -> Option<AnyEl
         Invitation::Discord => (
             s.discord_shown_ms,
             L::Users,
-            t!("rustyfiles Discord sunucusu"),
+            t!("Skew Files Discord sunucusu"),
             t!("Sorularını sor, fikirlerini paylaş ve yeni özellikleri ilk deneyenlerden ol."),
             t!("Discord'a katıl"),
         ),
         Invitation::Review => (
             s.review_shown_ms,
             L::Star,
-            if packaged { t!("rustyfiles'ı Microsoft Store'da değerlendir") } else { t!("rustyfiles'ı SourceForge'da değerlendir") },
-            t!("Deneyimini paylaşarak başkalarının da rustyfiles'ı keşfetmesine yardımcı olabilirsin."),
+            if packaged { t!("Skew Files'ı Microsoft Store'da değerlendir") } else { t!("Skew Files'ı SourceForge'da değerlendir") },
+            t!("Deneyimini paylaşarak başkalarının da Skew Files'ı keşfetmesine yardımcı olabilirsin."),
             t!("Değerlendir"),
         ),
     };
@@ -800,7 +800,7 @@ pub(crate) fn invitation(p: &Palette, now_ms: i64, cx: &mut App) -> Option<AnyEl
         .into_any_element())
 }
 
-/// Quick setup, at the top of Home: what makes the most of rustyfiles, each a click away; closed with its ✕.
+/// Quick setup, at the top of Home: what makes the most of skewfiles, each a click away; closed with its ✕.
 pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
     let s = cx.global::<Settings>();
     let n = now();
@@ -858,7 +858,7 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
                 ),
         )
         .child(div().when(crate::i18n::active().is_rtl(), |d| d.flex()).text_xs().text_color(p.text_secondary).child(t!(
-            "rustyfiles'tan en iyi şekilde yararlanmak için önerilenler. Hiçbiri siz açmadan açılmaz; hepsi Ayarlar'dan geri alınır."
+            "Skew Files'tan en iyi şekilde yararlanmak için önerilenler. Hiçbiri siz açmadan açılmaz; hepsi Ayarlar'dan geri alınır."
         )))
         .child(grid)
         .into_any_element()
@@ -867,15 +867,15 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
 impl Tip {
     fn texts(self) -> (L, &'static str, &'static str) {
         match self {
-            Tip::FileManager => (L::AppWindow, t!("Win+E ve masaüstündeki klasörler hâlâ Explorer'ı açıyor. rustyfiles'ta açılsınlar mı?"), t!("Aç")),
+            Tip::FileManager => (L::AppWindow, t!("Win+E ve masaüstündeki klasörler hâlâ Explorer'ı açıyor. Skew Files'ta açılsınlar mı?"), t!("Aç")),
             Tip::CatchExplorer => (
                 L::ExternalLink,
-                t!("Bazı programlar Explorer'ı kendileri açıyor. O pencereler de rustyfiles'ta açılsın mı?"),
+                t!("Bazı programlar Explorer'ı kendileri açıyor. O pencereler de Skew Files'ta açılsın mı?"),
                 t!("Aç"),
             ),
             Tip::Archives => (
                 L::FileArchive,
-                t!("Arşivler çift tıklayınca da rustyfiles'ta açılabilir: Windows'un sayfasında rustyfiles'ı seçin."),
+                t!("Arşivler çift tıklayınca da Skew Files'ta açılabilir: Windows'un sayfasında Skew Files'ı seçin."),
                 t!("Seç"),
             ),
             Tip::Admin => (
@@ -883,10 +883,10 @@ impl Tip {
                 t!("Bu sabit diskte Disk kullanımı çok daha hızlı çıkabilir. Yönetici izni gereken özellikleri açarsanız Windows bir kez sorar."),
                 t!("Aç"),
             ),
-            Tip::Dock => (L::PanelBottom, t!("rustyfiles Dock'unu denemek ister misiniz? Görev çubuğunun yerine geçer, tek anahtarla kapanır."), t!("Dene")),
+            Tip::Dock => (L::PanelBottom, t!("Skew Files Dock'unu denemek ister misiniz? Görev çubuğunun yerine geçer, tek anahtarla kapanır."), t!("Dene")),
             Tip::Background => (
                 L::Zap,
-                t!("Arka planda çalışma kapalı, bu yüzden rustyfiles her pencerede sıfırdan başlıyor. Açarsanız klasörler birkaç kat hızlı açılır."),
+                t!("Arka planda çalışma kapalı, bu yüzden Skew Files her pencerede sıfırdan başlıyor. Açarsanız klasörler birkaç kat hızlı açılır."),
                 t!("Aç"),
             ),
         }

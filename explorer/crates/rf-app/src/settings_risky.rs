@@ -1,8 +1,8 @@
 //! Keep or undo (notes/settings-redesign/design.md 4.9, decided 6.9, step M30): after a change whose failure leaves no visible way
-//! back inside rustyfiles, a dialog asks "Keep this change?" and undoes it by itself after 15 seconds unless Keep is pressed.
+//! back inside skewfiles, a dialog asks "Keep this change?" and undoes it by itself after 15 seconds unless Keep is pressed.
 //!
-//! Only two settings get it: "Open folders, Win+E and File Explorer in rustyfiles" (`reg:default_fm`: if rustyfiles then fails to
-//! open, no folder opens anywhere) and "Windows key opens rustyfiles' Start" (`shell_win_key`: if our Start does not come, the key
+//! Only two settings get it: "Open folders, Win+E and File Explorer in Skew Files" (`reg:default_fm`: if skewfiles then fails to
+//! open, no folder opens anywhere) and "Windows key opens Skew Files' Start" (`shell_win_key`: if our Start does not come, the key
 //! opens nothing). Both are asked when they are turned on, the direction that takes something over from Windows; turning them off
 //! gives Windows its own back and asks nothing. The question goes with the setting, not with one control: whatever turns them on
 //! asks (a run mode, Quick setup, a reset, a Turn on), review of M30. The Dock switch, "Hide Windows' taskbar" and "Never let it slide up" are not asked:
@@ -131,7 +131,7 @@ pub(crate) fn ask(what: &str, undo: impl Fn(&mut App) + 'static, window: &mut Wi
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fm {
     On,
-    /// On, and in the place of another program's folder handler ("Yine de rustyfiles kullansın").
+    /// On, and in the place of another program's folder handler ("Yine de Skew Files kullansın").
     TakeOver,
     Off,
 }
@@ -192,7 +192,7 @@ pub(crate) fn refresh_after(done: std::sync::mpsc::Receiver<()>, cx: &mut App) {
 }
 
 /// The question after the default file manager was turned on, whichever control did it (the switch, a run mode, Quick setup, the
-/// first start's question, "Yine de rustyfiles kullansın"): design 4.9 ties it to the setting, not to one control (review of M30).
+/// first start's question, "Yine de Skew Files kullansın"): design 4.9 ties it to the setting, not to one control (review of M30).
 /// `was_on`: it was on before (the take-over button), so the undo puts that back: off, which also gives the other program's folder
 /// handler back, then on again. Deferred, so a question asked from another dialog's button opens after that dialog has gone
 /// (`prompt::close` closes the last one asked).
@@ -205,7 +205,7 @@ pub(crate) fn ask_default_fm(was_on: bool, window: &mut Window, cx: &mut App) {
             }
             refresh_after(done, cx);
         };
-        ask(t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"), undo, window, cx);
+        ask(t!("Klasörler, Win+E ve Dosya Gezgini Skew Files'ta açılsın"), undo, window, cx);
     });
 }
 
@@ -214,7 +214,7 @@ pub(crate) fn win_key_on(cx: &App) -> bool {
     cx.global::<crate::settings::Settings>().shell_win_key
 }
 
-/// The question after something other than its own switch turned "Windows key opens rustyfiles' Start" on: a page's or a row's
+/// The question after something other than its own switch turned "Windows key opens Skew Files' Start" on: a page's or a row's
 /// reset, the Changed view's, an undo in Recently changed, a Turn on (review of M30). `was_on`: its value before the change.
 /// Deferred as [`ask_default_fm`] is.
 pub(crate) fn ask_if_win_key_turned_on(was_on: bool, window: &mut Window, cx: &mut App) {
@@ -222,7 +222,7 @@ pub(crate) fn ask_if_win_key_turned_on(was_on: bool, window: &mut Window, cx: &m
         return;
     }
     window.defer(cx, |window, cx| {
-        ask(t!("Windows tuşu rustyfiles Başlat'ını açsın"), |cx| crate::settings::update(cx, |s| s.shell_win_key = false), window, cx);
+        ask(t!("Windows tuşu Skew Files Başlat'ını açsın"), |cx| crate::settings::update(cx, |s| s.shell_win_key = false), window, cx);
     });
 }
 

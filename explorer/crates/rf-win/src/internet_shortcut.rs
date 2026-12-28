@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn edits_a_real_file_and_refuses_external_changes() {
         let dir = std::env::temp_dir().join(format!(
-            "rustyfiles-url-{}-{:?}",
+            "skewfiles-url-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn windows_reloads_new_url_after_save() {
         let dir = std::env::temp_dir().join(format!(
-            "rustyfiles-url-shell-{}-{:?}",
+            "skewfiles-url-shell-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn shell_cache_reader_child() {
-        let Some(dir) = std::env::var_os("RUSTYFILES_URL_TEST_READER") else {
+        let Some(dir) = std::env::var_os("SKEWFILES_URL_TEST_READER") else {
             return;
         };
         let dir = std::path::PathBuf::from(dir);
@@ -414,7 +414,7 @@ mod tests {
     #[test]
     fn saving_refreshes_windows_reader_in_another_process() {
         let dir = std::env::temp_dir().join(format!(
-            "rustyfiles-url-cross-{}-{:?}",
+            "skewfiles-url-cross-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -429,7 +429,7 @@ mod tests {
                 "internet_shortcut::tests::shell_cache_reader_child",
                 "--nocapture",
             ])
-            .env("RUSTYFILES_URL_TEST_READER", &dir)
+            .env("SKEWFILES_URL_TEST_READER", &dir)
             .spawn()
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -451,7 +451,7 @@ mod tests {
     #[test]
     fn saving_utf16_preserves_original_encoding_and_metadata() {
         let dir = std::env::temp_dir().join(format!(
-            "rustyfiles-url-utf16-{}-{:?}",
+            "skewfiles-url-utf16-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));

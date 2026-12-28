@@ -1,4 +1,4 @@
-//! DirectLook image decoding, including a separate fast path for embedded RAW previews.
+//! SkewLook image decoding, including a separate fast path for embedded RAW previews.
 
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -291,7 +291,7 @@ fn with_image_crate_frames(
     }
     let mut dec = reader.into_decoder()?;
     let (orientation, exif) = dec.exif_metadata().ok().flatten().map(|r| exif_fields(&r, default_orientation)).unwrap_or((default_orientation, Vec::new()));
-    // DirectLook decodes JPEGs here, bypassing the pane's colour transform (#2171).
+    // SkewLook decodes JPEGs here, bypassing the pane's colour transform (#2171).
     let profile = if manage_jpeg && format == image::ImageFormat::Jpeg && dec.color_type() == image::ColorType::Rgb8 {
         dec.icc_profile().ok().flatten().filter(|p| p.get(16..20) == Some(b"RGB "))
     } else {
@@ -338,7 +338,7 @@ fn svg(bytes: &[u8], max_side: u32) -> anyhow::Result<Decoded> {
 }
 
 /// What usvg may reach for while it reads an SVG file that comes from anywhere: an `<image href>` may only carry its picture inside the file
-/// (`data:`). usvg's default opens whatever path the href names, so showing a folder with an SVG in it made rustyfiles read
+/// (`data:`). usvg's default opens whatever path the href names, so showing a folder with an SVG in it made skewfiles read
 /// any local file, or connect to another computer's share and offer the user's sign-in there (reported privately). Icon packs
 /// were already drawn this way (`icon_theme.rs`). The system's fonts are one list for the whole program, read by the first
 /// drawing that has text in it: reading them is slow, and most drawings have none.
@@ -684,7 +684,7 @@ pub fn dimensions(path: &Path) -> Option<(u32, u32)> {
         let tree = resvg::usvg::Tree::from_data(&bytes, &resvg::usvg::Options::default(), &svg_resolvers()).ok()?;
         return Some((tree.size().width().round() as u32, tree.size().height().round() as u32));
     }
-    // (issue 1318: read from the file's own header; without Windows' JPEG XL codec the WIC reading below fails and DirectLook's
+    // (issue 1318: read from the file's own header; without Windows' JPEG XL codec the WIC reading below fails and SkewLook's
     // window stayed at 800 × 600 around a picture a thumbnail handler gave)
     if ext == "jxl" {
         if let Some(d) = std::fs::File::open(path).ok().and_then(|f| jxl_size(&mut std::io::BufReader::new(f))) {
@@ -1032,7 +1032,7 @@ mod tests {
         assert!(d.frames[0].0.width <= 256 && d.frames[0].0.height <= 256, "{}x{}", d.frames[0].0.width, d.frames[0].0.height);
     }
 
-    /// Issue 1318: a JPEG XL file's size comes from its own header, so DirectLook fits the window to it even where Windows has no
+    /// Issue 1318: a JPEG XL file's size comes from its own header, so SkewLook fits the window to it even where Windows has no
     /// JPEG XL codec (the picture then came from a thumbnail handler and the window stayed at 800 × 600).
     #[test]
     fn a_jpeg_xl_header_gives_the_picture_size() {
@@ -1276,7 +1276,7 @@ mod tests {
     }
 
     #[test]
-    fn directlook_converts_a_linear_jpeg_but_keeps_the_converter_samples() {
+    fn skewlook_converts_a_linear_jpeg_but_keeps_the_converter_samples() {
         use image::ImageEncoder;
         let png = png::Decoder::new(Cursor::new(include_bytes!("../../tests/data/linear16.png"))).read_info().unwrap();
         let mut bytes = Vec::new();
@@ -1342,7 +1342,7 @@ mod tests {
         file
     }
 
-    /// DirectLook shows a TIFF as the preview pane does; the converter goes on getting the pixels as they are in the file.
+    /// SkewLook shows a TIFF as the preview pane does; the converter goes on getting the pixels as they are in the file.
     #[test]
     fn a_tiff_is_shown_upright_in_its_own_colours() {
         let dir = std::env::temp_dir().join(format!("rf-look-tiff-{}", std::process::id()));

@@ -3,7 +3,7 @@
 //! A page's reset puts the fields drawn on that page back to [`Settings::default`]'s values and leaves every other field as it
 //! is; the reset-all does the same for every field of every page. Two groups of fields are never touched by either, because
 //! they are not settings of the pages at all:
-//! - [`KEEP_ALWAYS`]: the run's own bookkeeping (what was offered or answered already, how often rustyfiles started, what the
+//! - [`KEEP_ALWAYS`]: the run's own bookkeeping (what was offered or answered already, how often skewfiles started, what the
 //!   tips have shown) and one-time migrations. Resetting them would only make a one-time notice or migration happen again.
 //! - [`KEEP_PRIVATE`]: this machine's own history (the last session's tabs and panes, the searches typed, the folders the
 //!   dialogs last opened in, the weather city, Ferry's name and inbox, the window placement). These are the fields
@@ -19,11 +19,11 @@
 //! a page that no longer drew it). A field kept with its page without a control of its own (the sidebar's width, the bookmarks
 //! bar's height, a migrated switch) is reset by that page too; the reset-all reaches every field a page resets.
 //!
-//! DirectLook's pages draw most of their settings from a file of its own (`directlook.toml`, [`LookSettings`]): [`look_changed_on`]
+//! SkewLook's pages draw most of their settings from a file of its own (`skewlook.toml`, [`LookSettings`]): [`look_changed_on`]
 //! and [`reset_look_fields`] do for it what the rest does for [`Settings`].
 //!
 //! This module is pure: it names fields and copies values. The page applies the result through `settings::update`, so the saved
-//! file, the dock process, DirectLook's reload and the icon caches all follow the usual path.
+//! file, the dock process, SkewLook's reload and the icon caches all follow the usual path.
 
 use crate::look::config::LookSettings;
 use crate::settings::Settings;
@@ -82,33 +82,33 @@ pub(crate) const KEEP_PRIVATE: &[&str] = &[
     "settings_recent", "settings_page",
 ];
 
-/// DirectLook's own settings, in `directlook.toml` (look/config.rs: a file of its own, so the two processes do not write over each
+/// SkewLook's own settings, in `skewlook.toml` (look/config.rs: a file of its own, so the two processes do not write over each
 /// other's changes): the fields each of its pages puts back, by the rule of [`fields_on`] (what the page draws, and the state kept
-/// with no control of its own). WHY: the DirectLook pages' "Reset to defaults" reset nothing of this file (design 1.7, inventory-d
+/// with no control of its own). WHY: the SkewLook pages' "Reset to defaults" reset nothing of this file (design 1.7, inventory-d
 /// §6); only the three switches kept in `settings.toml` went back.
 pub(crate) const LOOK_FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::LookWindow, &["look_auto_reload", "look_backdrop", "look_backdrop_color", "look_close_on_lost_focus", "look_fit_each_file", "look_focus_on_open", "look_hold_to_close", "look_ignore_quicklook", "look_show_in_taskbar", "look_show_reload", "look_software_render", "look_svg_web", "look_system_wide", "look_text_detect_format", "look_topmost", "look_transition", "look_tray_icon"]),
     (Sub::LookContent, &["look_ext_allow_mode", "look_ext_allowlist", "look_ext_blocklist", "look_f3d", "look_image_theme", "look_loop", "look_muted", "look_pdf_borderless", "look_text_font", "look_text_font_size", "look_text_line_numbers", "look_text_wrap"]),
 ];
 
-/// DirectLook's bookkeeping, which no reset touches: `look_topmost_settled`, the one-time turn of "Always on top" off was made
+/// SkewLook's bookkeeping, which no reset touches: `look_topmost_settled`, the one-time turn of "Always on top" off was made
 /// (`LookSettings::load`); a reset would make it again. And `look_volume`, the volume its player was left at. (Named for the coverage test, which holds the lists against the struct.)
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const LOOK_KEEP: &[&str] = &["look_topmost_settled", "look_volume"];
 
-/// The DirectLook fields a reset of `sub` puts back (none for a page that is not DirectLook's).
+/// The SkewLook fields a reset of `sub` puts back (none for a page that is not SkewLook's).
 pub fn look_fields_on(sub: Sub) -> Vec<&'static str> {
     LOOK_FIELDS_ON.iter().find(|(s, _)| *s == sub).map(|(_, fields)| fields.to_vec()).unwrap_or_default()
 }
 
-/// The DirectLook fields of `look` that a reset of `sub` would put back (for the confirmation).
+/// The SkewLook fields of `look` that a reset of `sub` would put back (for the confirmation).
 pub fn look_changed_on(look: &LookSettings, sub: Sub) -> Vec<&'static str> {
     let mine = toml::Table::try_from(look.clone()).unwrap_or_default();
     let theirs = toml::Table::try_from(LookSettings::default()).unwrap_or_default();
     look_fields_on(sub).into_iter().filter(|f| mine.get(*f) != theirs.get(*f)).collect()
 }
 
-/// Puts the DirectLook fields of `sub` back to [`LookSettings::default`]'s values, leaving the rest of the file as it is.
+/// Puts the SkewLook fields of `sub` back to [`LookSettings::default`]'s values, leaving the rest of the file as it is.
 pub fn reset_look_fields(look: &mut LookSettings, sub: Sub) {
     let defaults = toml::Table::try_from(LookSettings::default()).unwrap_or_default();
     let mut table = toml::Table::try_from(look.clone()).unwrap_or_default();
@@ -125,7 +125,7 @@ pub fn reset_look_fields(look: &mut LookSettings, sub: Sub) {
     }
     match toml::Value::Table(table).try_into::<LookSettings>() {
         Ok(back) => *look = back,
-        Err(e) => log::warn!("directlook settings: the reset could not be read back: {e}"),
+        Err(e) => log::warn!("skewlook settings: the reset could not be read back: {e}"),
     }
 }
 
@@ -331,10 +331,10 @@ mod tests {
         assert_eq!(table.get("delete_to_bin"), Some(&toml::Value::Boolean(true)), "a reset field goes back to its default in the file");
     }
 
-    /// Every field of DirectLook's file is reset by one of its pages or kept, once (read from the struct's source, so a new field
+    /// Every field of SkewLook's file is reset by one of its pages or kept, once (read from the struct's source, so a new field
     /// fails here until it is placed); and a page's reset puts its own fields back and leaves the other page's.
     #[test]
-    fn directlooks_pages_reset_its_own_file() {
+    fn skewlooks_pages_reset_its_own_file() {
         let src = include_str!("look/config.rs");
         let body = src.split_once("pub struct LookSettings {").unwrap().1.split_once("\n}").unwrap().0;
         let fields: Vec<&str> = body.lines().filter_map(|l| l.trim().strip_prefix("pub ")?.split_once(':').map(|(n, _)| n.trim())).collect();

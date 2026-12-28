@@ -151,7 +151,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// Records a file opened from here in `recently-used.xbel`, so Home's "Recent" has it and so do the other programs' recent lists
-/// (nothing else wrote it: only GTK's and KDE's programs do, so a file opened from rustyfiles was never there). A folder or an
+/// (nothing else wrote it: only GTK's and KDE's programs do, so a file opened from skewfiles was never there). A folder or an
 /// address is not recorded. Best effort: a list that cannot be read or written is left alone.
 pub fn note(path: &Path) {
     if !path.is_absolute() || !path.is_file() {
@@ -217,7 +217,7 @@ fn with_recorded(text: &str, path: &Path, mime: &str, stamp: &str) -> Option<Str
         }
     }
     let entry = format!(
-        "  <bookmark href=\"{uri}\" added=\"{stamp}\" modified=\"{stamp}\" visited=\"{stamp}\">\n    <info>\n      <metadata owner=\"http://freedesktop.org\">\n        <mime:mime-type type=\"{}\"/>\n        <bookmark:applications>\n          <bookmark:application name=\"rustyfiles\" exec=\"&apos;rustyfiles %u&apos;\" modified=\"{stamp}\" count=\"1\"/>\n        </bookmark:applications>\n      </metadata>\n    </info>\n  </bookmark>\n",
+        "  <bookmark href=\"{uri}\" added=\"{stamp}\" modified=\"{stamp}\" visited=\"{stamp}\">\n    <info>\n      <metadata owner=\"http://freedesktop.org\">\n        <mime:mime-type type=\"{}\"/>\n        <bookmark:applications>\n          <bookmark:application name=\"skewfiles\" exec=\"&apos;Skew Files %u&apos;\" modified=\"{stamp}\" count=\"1\"/>\n        </bookmark:applications>\n      </metadata>\n    </info>\n  </bookmark>\n",
         mime.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
     );
     if text.trim().is_empty() {

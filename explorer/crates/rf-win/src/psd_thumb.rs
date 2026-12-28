@@ -93,7 +93,7 @@ fn header(h: &[u8; 26]) -> Option<Header> {
 /// Most bytes a whole picture may take as RGBA (what the image crate allows one picture).
 const WHOLE_MAX: u64 = 512 << 20;
 
-/// The merged image at its full size, its transparency with it, out of the whole file's bytes (DirectLook, the converter).
+/// The merged image at its full size, its transparency with it, out of the whole file's bytes (SkewLook, the converter).
 ///
 /// The `psd` crate did this before. It cut the file up by the lengths it found there without asking whether they fit, so a damaged
 /// file of 34 bytes ended the program (reported privately). Here every length is checked, and the layers are not read at all.

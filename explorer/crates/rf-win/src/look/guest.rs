@@ -1,10 +1,10 @@
-//! Another program's window shown inside DirectLook: it is started hidden, loses its frame, and from then on lies over a part of
-//! DirectLook's window and goes where that goes (the 3D models' viewer, F3D).
+//! Another program's window shown inside SkewLook: it is started hidden, loses its frame, and from then on lies over a part of
+//! SkewLook's window and goes where that goes (the 3D models' viewer, F3D).
 //!
 //! WHY IT IS NEITHER A CHILD NOR OWNED. Windows ties the input of two threads together when one's window belongs to the other's: a
-//! click in the guest would take the keyboard from DirectLook, so Space and Esc would no longer close it, and a guest that hangs would
+//! click in the guest would take the keyboard from SkewLook, so Space and Esc would no longer close it, and a guest that hangs would
 //! hang the file manager. So it is a window of its own that never takes the activation, and a thread here keeps it in its place, right
-//! above DirectLook and under everything that lies over it.
+//! above SkewLook and under everything that lies over it.
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};

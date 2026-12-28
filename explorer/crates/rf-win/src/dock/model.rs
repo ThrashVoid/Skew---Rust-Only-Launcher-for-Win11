@@ -93,7 +93,7 @@ impl Place {
         }
     }
 
-    /// The argument rustyfiles opens the place with (the same strings its command line takes): the Recycle Bin's shell name, the
+    /// The argument skewfiles opens the place with (the same strings its command line takes): the Recycle Bin's shell name, the
     /// Downloads folder's path.
     pub fn open_argument(self) -> String {
         match self {
@@ -436,7 +436,7 @@ pub fn merge(pins: &[PinnedApp], groups: Vec<(String, Vec<Task>)>, foreground: i
     items
 }
 
-/// Applies rustyfiles' own `Settings::app_icon` override to any Dock item representing `rustyfiles.exe` — including pins
+/// Applies skewfiles' own `Settings::app_icon` override to any Dock item representing `skewfiles.exe` — including pins
 /// whose saved `icon` in `dock-pins.json` pointed at a previously chosen `.ico` file (issue #4891).
 fn apply_own_app_icon(items: &mut [DockItem], own: Option<Option<IconSource>>) {
     let Some(chosen) = own else { return };
@@ -850,12 +850,12 @@ mod tests {
     }
 
     #[test]
-    fn own_app_icon_override_updates_rustyfiles_pin_even_with_stored_ico_and_restores_default() {
-        let exe = PathBuf::from(r"C:\Users\u\AppData\Local\rustyfiles\current\rustyfiles.exe");
+    fn own_app_icon_override_updates_skewfiles_pin_even_with_stored_ico_and_restores_default() {
+        let exe = PathBuf::from(r"C:\Users\u\AppData\Local\skewfiles\current\skewfiles.exe");
         let old_ico = PathBuf::from(r"C:\icons\old.ico");
         let new_ico = PathBuf::from(r"C:\icons\new.ico");
         let rf_pin = PinnedApp {
-            name: "rustyfiles".into(),
+            name: "skewfiles".into(),
             aumid: None,
             exe: Some(exe.to_string_lossy().to_lowercase()),
             launch: Launch::Exe { path: exe.clone(), args: String::new() },
@@ -869,12 +869,12 @@ mod tests {
         let first_icon = |items: &[DockItem]| items.iter().find_map(|i| if let DockItem::App(a) = i { Some(a.icon.clone()) } else { None }).unwrap();
         assert_eq!(first_icon(&items), IconSource::File(old_ico));
 
-        // Choosing a new custom icon overrides rustyfiles' pin without touching other apps
+        // Choosing a new custom icon overrides skewfiles' pin without touching other apps
         apply_own_app_icon(&mut items, Some(Some(IconSource::File(new_ico.clone()))));
         let icons: Vec<IconSource> = items.iter().filter_map(|i| if let DockItem::App(a) = i { Some(a.icon.clone()) } else { None }).collect();
         assert_eq!(icons, vec![IconSource::File(new_ico), IconSource::File(PathBuf::from(r"C:\Apps\other.exe"))]);
 
-        // Clearing back to Default restores rustyfiles.exe's own icon
+        // Clearing back to Default restores skewfiles.exe's own icon
         apply_own_app_icon(&mut items, Some(None));
         assert_eq!(first_icon(&items), IconSource::File(exe));
     }

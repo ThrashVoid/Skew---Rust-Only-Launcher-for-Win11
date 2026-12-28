@@ -241,9 +241,9 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    /// To be run where rustyfiles is the shell: its own taskbar window is there, and it is not Explorer's.
+    /// To be run where skewfiles is the shell: its own taskbar window is there, and it is not Explorer's.
     #[test]
-    #[ignore = "needs a session with rustyfiles as the shell"]
+    #[ignore = "needs a session with Skew Files as the shell"]
     fn our_own_taskbar_window_is_not_explorer() {
         use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
         let tray = unsafe { FindWindowW(windows::core::w!("Shell_TrayWnd"), None) };

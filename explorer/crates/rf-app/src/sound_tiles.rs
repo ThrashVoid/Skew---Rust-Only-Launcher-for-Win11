@@ -38,7 +38,7 @@ const LENGTH_FROM: f32 = 72.0;
 /// The pointer rests this long before a sound starts, so that crossing the grid is silent.
 const REST: Duration = Duration::from_millis(140);
 const TICK: Duration = Duration::from_millis(33);
-/// The player is sent a new place at most this often while the pointer moves (as DirectLook's timeline does).
+/// The player is sent a new place at most this often while the pointer moves (as SkewLook's timeline does).
 const SEEK_EVERY: Duration = Duration::from_millis(80);
 /// The pointer goes this far before it moves the sound: a hand that only rests on a tile hears it from the start.
 const SCRUB_AFTER: f32 = 6.0;
@@ -394,7 +394,7 @@ impl Hovered {
     }
 }
 
-/// Starts the sound at the volume DirectLook was left at. Blocking (it reads that volume).
+/// Starts the sound at the volume SkewLook was left at. Blocking (it reads that volume).
 fn open_player(path: &Path) -> Option<Playing> {
     crate::sound_helper::play(path.to_path_buf(), crate::look::config::LookSettings::load().look_volume)
 }

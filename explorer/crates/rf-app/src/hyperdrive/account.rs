@@ -148,7 +148,7 @@ pub(crate) fn reconnect(name: String, window: &mut Window, cx: &mut App) {
 pub(crate) fn reconnect_label() -> &'static str { t!("Yeniden bağlan") }
 
 /// "Remove account" of an account's menu (issues 5914 and 6333: one added by mistake, or one that signs in and does not open, stayed
-/// in the sidebar for good). Asks first; only rustyfiles' own list of accounts changes, nothing in the cloud.
+/// in the sidebar for good). Asks first; only skewfiles' own list of accounts changes, nothing in the cloud.
 pub(crate) fn remove(name: String, window: &mut Window, cx: &mut App) {
     let generation = {
         let state = MANAGER.lock();
@@ -158,7 +158,7 @@ pub(crate) fn remove(name: String, window: &mut Window, cx: &mut App) {
         }
         state.generation
     };
-    let text = t!("{name} hesabı rustyfiles'tan kaldırılır. Buluttaki dosya ve klasörler olduğu gibi kalır.").replace("{name}", &name);
+    let text = t!("{name} hesabı Skew Files'tan kaldırılır. Buluttaki dosya ve klasörler olduğu gibi kalır.").replace("{name}", &name);
     prompt::show(remove_label(), Some(text), None, vec![
         Button::new(t!("Kaldır"), Kind::Danger, move |_, window, cx| {
             {
@@ -197,7 +197,7 @@ pub(crate) fn remove_label() -> &'static str { t!("Hesabı kaldır") }
 fn delete(generation: u64, name: &str) -> Result<(), CloudError> {
     let client = connect()?;
     if client.generation != generation { return Err(CloudError::Disconnected); }
-    // (the same lock as a setup's: another window of rustyfiles may be writing the list)
+    // (the same lock as a setup's: another window of skewfiles may be writing the list)
     let lock = std::fs::File::options().create(true).truncate(false).write(true)
         .open(super::data_dir().ok_or(CloudError::Disconnected)?.join("setup.lock")).map_err(|_| CloudError::Disconnected)?;
     lock.try_lock().map_err(|_| CloudError::Busy)?;

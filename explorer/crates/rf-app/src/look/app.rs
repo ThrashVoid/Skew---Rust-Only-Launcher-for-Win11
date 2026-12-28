@@ -1,6 +1,6 @@
-//! DirectLook programının girişi: ayrı süreç, kendi tek örnek borusu, kendi bildirim alanı simgesi.
-//! rustyfiles'tan iletiler (`ipc::Msg`) ve isteğe bağlı sistem geneli klavye kancasıyla çalışır.
-//! rustyfiles'ın `settings.toml`'undan yalnız dil ve temayı okur, hiç yazmaz.
+//! SkewLook programının girişi: ayrı süreç, kendi tek örnek borusu, kendi bildirim alanı simgesi.
+//! skewfiles'tan iletiler (`ipc::Msg`) ve isteğe bağlı sistem geneli klavye kancasıyla çalışır.
+//! skewfiles'ın `settings.toml`'undan yalnız dil ve temayı okur, hiç yazmaz.
 
 use crate::settings::SettingsExt as _;
 #[cfg(target_os = "linux")]
@@ -11,7 +11,7 @@ use super::config::LookSettings;
 use super::ipc::{Msg, ToApp, app_name};
 use super::{LookManager, ShowOpts, ToggleAction};
 
-/// Açılış argümanları: `--msg <ileti>` (rustyfiles), `--look <yol> [top,pin]` (komut satırı),
+/// Açılış argümanları: `--msg <ileti>` (skewfiles), `--look <yol> [top,pin]` (komut satırı),
 /// `--background` (Windows'la başlama, ön ısıtma).
 pub fn parse_args(args: &[&str]) -> Msg {
     match args.first().copied() {
@@ -28,15 +28,15 @@ pub fn parse_args(args: &[&str]) -> Msg {
 
 fn tray_labels() -> rf_win::tray::Labels {
     rf_win::tray::Labels {
-        tooltip: "DirectLook".into(),
-        open: crate::t!("DirectLook ayarları").into(),
+        tooltip: "Skew Look".into(),
+        open: crate::t!("Skew Look ayarları").into(),
         new_window: String::new(),
         settings: String::new(),
         quit: crate::t!("Çıkış").into(),
     }
 }
 
-/// An arrow key: tells rustyfiles to move its selection by one (see `ToApp::Step`). Nothing happens when rustyfiles is not running
+/// An arrow key: tells skewfiles to move its selection by one (see `ToApp::Step`). Nothing happens when skewfiles is not running
 /// or the preview was not opened from it: it then has no list to step through.
 pub(crate) fn step(forward: bool) {
     std::thread::spawn(move || {
@@ -44,7 +44,7 @@ pub(crate) fn step(forward: bool) {
     });
 }
 
-/// Delete (Shift+Delete: `permanently`) on the shown file: rustyfiles deletes it from the list the preview was opened from, asking
+/// Delete (Shift+Delete: `permanently`) on the shown file: skewfiles deletes it from the list the preview was opened from, asking
 /// its own question, and answers with `Msg::AfterDelete`. Nothing is deleted here: the list holds the file and knows the user's
 /// way of deleting (the Recycle Bin, Total Commander's question). The window that asks may come in front of this one, so this
 /// process lets it take the foreground.
@@ -55,21 +55,21 @@ pub(crate) fn delete(path: std::path::PathBuf, permanently: bool) {
     });
 }
 
-/// Ayarlar sayfasını rustyfiles'ta açar (çalışmıyorsa başlatır).
+/// Ayarlar sayfasını skewfiles'ta açar (çalışmıyorsa başlatır).
 fn open_settings() {
     std::thread::spawn(|| {
         if rf_win::single_instance::send_to(&rf_win::single_instance::instance_name(), &ToApp::OpenSettings.encode()) {
             return;
         }
         if let Ok(me) = std::env::current_exe() {
-            let _ = std::process::Command::new(me.with_file_name("rustyfiles.exe")).arg("--settings=preview/directlook").spawn();
+            let _ = std::process::Command::new(me.with_file_name("skewfiles.exe")).arg("--settings=preview/skewlook").spawn();
         }
     });
 }
 
-/// DirectLook's own icon: when its setting is on and rustyfiles has none (rustyfiles running in
-/// the background has one, with the settings in its menu): one icon, not two. `app_has_icon`: rustyfiles' icon is there now (its
-/// sign, `background::tray_sign`); the setting alone left no icon at all once rustyfiles had quit with background mode on.
+/// SkewLook's own icon: when its setting is on and skewfiles has none (skewfiles running in
+/// the background has one, with the settings in its menu): one icon, not two. `app_has_icon`: skewfiles' icon is there now (its
+/// sign, `background::tray_sign`); the setting alone left no icon at all once skewfiles had quit with background mode on.
 fn tray_wanted(own_setting: bool, app_has_icon: bool) -> bool {
     own_setting && !app_has_icon
 }
@@ -121,7 +121,7 @@ fn sync_tray(cx: &App) {
         rf_win::tray::hide();
     }
     if app_has_icon {
-        // one thread sleeps until rustyfiles' icon is gone (it quit, crashed, or background mode was turned off), then ours is
+        // one thread sleeps until skewfiles' icon is gone (it quit, crashed, or background mode was turned off), then ours is
         // looked at again; no polling
         static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if !WAITING.swap(true, std::sync::atomic::Ordering::AcqRel) {
@@ -164,7 +164,7 @@ fn handle(msg: Msg, cx: &mut App) {
         Msg::Reload => {
             cx.set_global(LookSettings::load());
             look_for_f3d(cx);
-            // rustyfiles' settings too: language, theme, and whether it has a tray icon
+            // skewfiles' settings too: language, theme, and whether it has a tray icon
             let settings = crate::settings::Settings::load();
             let changed = crate::settings::window_theme_changed(cx.global::<crate::settings::Settings>(), &settings);
             cx.set_global(settings);
@@ -175,7 +175,7 @@ fn handle(msg: Msg, cx: &mut App) {
             sync_tray(cx);
         }
         Msg::Quit => {
-            // A standalone rustyfiles picker can send Quit as it hands back the save path.
+            // A standalone skewfiles picker can send Quit as it hands back the save path.
             if cx.default_global::<PngSaves>().request_quit() {
                 quit(cx);
             } else {
@@ -184,19 +184,19 @@ fn handle(msg: Msg, cx: &mut App) {
         }
         Msg::Wake => {}
         Msg::TrayAgain => sync_tray(cx),
-        // (with a preview on screen it stays: closing that preview finds rustyfiles gone and leaves then, issue 440)
+        // (with a preview on screen it stays: closing that preview finds skewfiles gone and leaves then, issue 440)
         Msg::ParentGone => {
             if !cx.global::<LookSettings>().stays_alone() && !LookManager::is_visible(cx) {
-                log::info!("look: the rustyfiles that started DirectLook has ended, and nothing else needs it: leaving");
+                log::info!("look: the Skew Files that started Skew Look has ended, and nothing else needs it: leaving");
                 handle(Msg::Quit, cx);
             }
         }
     }
 }
 
-/// The rustyfiles that started DirectLook (`--parent <pid>`, see `ipc::send`) is waited for on a thread of its own; when it ends,
-/// DirectLook leaves too unless it serves the whole system or shows a preview. Issue 440 made it leave when a preview closed with
-/// rustyfiles gone, but one that had shown nothing stayed for good after rustyfiles crashed or was ended (seven stayed behind seven
+/// The skewfiles that started SkewLook (`--parent <pid>`, see `ipc::send`) is waited for on a thread of its own; when it ends,
+/// SkewLook leaves too unless it serves the whole system or shows a preview. Issue 440 made it leave when a preview closed with
+/// skewfiles gone, but one that had shown nothing stayed for good after skewfiles crashed or was ended (seven stayed behind seven
 /// ended test copies, 2026-12-13).
 fn watch_parent(args: &[String], tx: futures::channel::mpsc::UnboundedSender<Msg>) {
     let Some(pid) = parent_of(args) else { return };
@@ -212,10 +212,10 @@ fn parent_of(args: &[String]) -> Option<u32> {
     args.get(at + 1)?.parse().ok()
 }
 
-/// The first argument of rustyfiles.exe that runs DirectLook in it (rf-launcher's directlook.exe passes it on).
-pub const DISPATCH_ARG: &str = "--directlook";
+/// The first argument of skewfiles.exe that runs SkewLook in it (rf-launcher's skewlook.exe passes it on).
+pub const DISPATCH_ARG: &str = "--skewlook";
 
-/// DirectLook: `rustyfiles.exe --directlook ...` (see [`DISPATCH_ARG`]).
+/// SkewLook: `skewfiles.exe --skewlook ...` (see [`DISPATCH_ARG`]).
 pub fn main() {
     // (not in the installation folder: see `rf_win::ownfolder`)
     rf_win::ownfolder::leave();
@@ -223,15 +223,15 @@ pub fn main() {
     rf_win::fp_guard::install();
     rf_win::shell::suppress_critical_error_dialogs();
     rf_win::thumbs::keep_gdiplus_alive();
-    // Into rustyfiles.log too, as the app's own lines (the file takes lines from several processes). WHY (issue 660): DirectLook has no
+    // Into skewfiles.log too, as the app's own lines (the file takes lines from several processes). WHY (issue 660): SkewLook has no
     // console, so its warnings went to a stderr nobody reads; "no audio-related lines in the log" while its sound failed to open.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
         .target(env_logger::Target::Pipe(Box::new(crate::logfile::Tee::new())))
         .format_timestamp_millis()
         .init();
-    crate::background::DIRECTLOOK_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::background::SKEWLOOK_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
 
-    // (the tray icon is DirectLook's own: resource 2 of rustyfiles.exe, see rustyfiles.rc)
+    // (the tray icon is SkewLook's own: resource 2 of skewfiles.exe, see skewfiles.rc)
     rf_win::tray::set_icon_resource(2);
     let raw: Vec<String> = std::env::args().skip(1).skip_while(|a| a == DISPATCH_ARG).collect();
     let first = parse_args(&raw.iter().map(String::as_str).collect::<Vec<_>>());
@@ -255,11 +255,11 @@ pub fn main() {
         let _ = tray_tx.unbounded_send(e);
     });
 
-    // (DirectLook opens on the card: the fast start is for the file manager's own window only, see `fast_start::before_app`)
+    // (SkewLook opens on the card: the fast start is for the file manager's own window only, see `fast_start::before_app`)
     crate::fast_start::before_app(false);
     gpui_platform_windows::hybrid::set_mode(crate::settings::start_renderer_mode(false));
     crate::run_ui(rf_ui::Interface::Viewer, move |cx| {
-        // rustyfiles'ın ayarları: yalnız dil, tema, tarih biçimi için okunur, asla yazılmaz
+        // skewfiles'ın ayarları: yalnız dil, tema, tarih biçimi için okunur, asla yazılmaz
         cx.set_global(crate::settings::Settings::load());
         if !rf_win::encoding::user_locale_is_turkish() {
             rf_core::textload::set_locale_hint(None);
@@ -271,10 +271,10 @@ pub fn main() {
         cx.set_global(LookSettings::load());
         look_for_f3d(cx);
         sync_tray(cx);
-        // önizleme penceresi kapanınca DirectLook çalışmayı sürdürür (arka planda bekler)
+        // önizleme penceresi kapanınca SkewLook çalışmayı sürdürür (arka planda bekler)
         cx.set_quit_mode(QuitMode::Explicit);
-        // A drive that is about to be ejected: a preview of a file on it closes (issue 4225: Windows' event log named directlook.exe
-        // beside rustyfiles.exe as holding the disk; the file shown, its folder's watch and the working directory are handles on it).
+        // A drive that is about to be ejected: a preview of a file on it closes (issue 4225: Windows' event log named skewlook.exe
+        // beside skewfiles.exe as holding the disk; the file shown, its folder's watch and the working directory are handles on it).
         // The working directory is left by `rf_win::removal` itself.
         {
             let (tx, mut rx) = futures::channel::mpsc::unbounded::<(char, std::sync::mpsc::Sender<()>)>();
@@ -295,7 +295,7 @@ pub fn main() {
                 let stays = cx.global::<LookSettings>().stays_alone();
                 std::thread::spawn(move || {
                     let told = rf_win::single_instance::send_to(&rf_win::single_instance::instance_name(), &ToApp::LookClosed.encode());
-                    // rustyfiles is gone and nothing else needs DirectLook (issue 440): it leaves too
+                    // skewfiles is gone and nothing else needs SkewLook (issue 440): it leaves too
                     if !told && !stays && let Some(tx) = AGAIN.get() {
                         let _ = tx.unbounded_send(Msg::Quit);
                     }
@@ -357,7 +357,7 @@ mod tests {
     use crate::look::ShowOpts;
     use crate::look::ipc::Msg;
 
-    /// The rustyfiles that started DirectLook is named after `--parent`, behind the message or `--background`; a start from Windows
+    /// The skewfiles that started SkewLook is named after `--parent`, behind the message or `--background`; a start from Windows
     /// or the command line has none, and the first argument still decides the message.
     #[test]
     fn the_parent_is_read_after_its_flag() {
@@ -381,9 +381,9 @@ mod tests {
     #[test]
     fn one_icon_in_the_notification_area_and_never_none() {
         use super::tray_wanted;
-        assert!(tray_wanted(true, false), "rustyfiles has no icon (it quit, or background mode is off): ours is there");
-        assert!(!tray_wanted(true, true), "rustyfiles' icon is there: not two");
-        assert!(!tray_wanted(false, false) && !tray_wanted(false, true), "turned off in DirectLook's settings");
+        assert!(tray_wanted(true, false), "Skew Files has no icon (it quit, or background mode is off): ours is there");
+        assert!(!tray_wanted(true, true), "Skew Files' icon is there: not two");
+        assert!(!tray_wanted(false, false) && !tray_wanted(false, true), "turned off in Skew Look's settings");
     }
 
     #[test]

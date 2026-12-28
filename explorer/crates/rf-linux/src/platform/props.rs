@@ -1,4 +1,4 @@
-//! A picture's or a recording's details on Linux (the hover card, the preview pane, DirectLook's player), under the same labels
+//! A picture's or a recording's details on Linux (the hover card, the preview pane, SkewLook's player), under the same labels
 //! rf-win fills from the Windows property system. There is no such system here, so they are read from the file's own header:
 //! a picture's size, bit depth, camera and the time it was taken (EXIF); the length of MP4/MOV, MKV/WebM, MP3, FLAC and WAV, and
 //! the sample rate and channels of the last three. Only the start of a file is read (a hover asks for it). Blocking: off the

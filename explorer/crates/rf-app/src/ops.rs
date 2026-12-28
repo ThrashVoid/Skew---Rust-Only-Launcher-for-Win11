@@ -1196,7 +1196,7 @@ impl FolderView {
             let items = self.cloud_selection();
             if items.is_empty() { return }
             let what = if items.len() == 1 { format!("“{}”", items[0].0) } else { crate::i18n::items(items.len()) };
-            let mut message = format!("{what} — {}\n\n{}", target.1.address().display(), t!("Silinen öğeler Windows Geri Dönüşüm Kutusu'na taşınmaz. Bu işlem rustyfiles içinde geri alınamaz."));
+            let mut message = format!("{what} — {}\n\n{}", target.1.address().display(), t!("Silinen öğeler Windows Geri Dönüşüm Kutusu'na taşınmaz. Bu işlem Skew Files içinde geri alınamaz."));
             if items.iter().any(|(_, dir)| *dir) {
                 message.push(' ');
                 message.push_str(t!("Seçili klasörlerin tüm içeriği de silinecek."));
@@ -1230,7 +1230,7 @@ impl FolderView {
         self.delete_paths(paths, permanent, window, cx);
     }
 
-    /// Whether [`delete_paths`] asks before deleting these files from a disk folder (DirectLook's Delete brings the list's window
+    /// Whether [`delete_paths`] asks before deleting these files from a disk folder (SkewLook's Delete brings the list's window
     /// forward only then).
     pub(crate) fn delete_will_ask(&self, paths: &[PathBuf], permanent: bool, cx: &App) -> bool {
         let s = cx.global::<crate::settings::Settings>();
@@ -1417,7 +1417,7 @@ impl FolderView {
                 self.expect_new_item_listed(name, open_rename);
             } else {
                 let name = crate::archive_view::unique_name(t!("Yeni metin belgesi"), ".txt", &taken);
-                let tmp = std::env::temp_dir().join(format!("rustyfiles-new-{}", std::process::id()));
+                let tmp = std::env::temp_dir().join(format!("skewfiles-new-{}", std::process::id()));
                 let file = tmp.join(&name);
                 if std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&file, b"")).is_ok() {
                     crate::archive_view::add_into(cx, archive, std::path::PathBuf::from(inner), vec![file]);
@@ -2568,7 +2568,7 @@ pub(crate) fn delete_asks(tc_question: bool, device: bool, permanent: bool, pref
         || match pref {
             DeletePref::Always => true,
             // Explorer's way: a permanent delete is asked, and one to the Recycle Bin too when the bin's "Display delete confirmation
-            // dialog" is on (issue 4356: ticked in the bin's settings, and rustyfiles deleted without a question)
+            // dialog" is on (issue 4356: ticked in the bin's settings, and skewfiles deleted without a question)
             DeletePref::PermanentOnly => permanent || bin_asks(),
             DeletePref::Never => false,
         }

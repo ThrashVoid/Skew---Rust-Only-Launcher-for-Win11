@@ -17,8 +17,8 @@ action = "shortcuts"
 en = "Pictures in the clipboard history"
 tr = "Pano geçmişinde resimler"
 [card.text]
-en = "Win+V shows a small picture of each image you copied, so screenshots are easy to tell apart. Turn on rustyfiles' clipboard history and emoji panel in Settings › Keyboard and mouse › Shortcuts."
-tr = "Win+V kopyaladığınız her resmin küçük bir görüntüsünü gösteriyor; ekran görüntülerini ayırt etmek kolaylaştı. rustyfiles'ın pano geçmişini ve emoji panelini Ayarlar › Klavye ve fare › Kısayollar'dan açabilirsiniz."
+en = "Win+V shows a small picture of each image you copied, so screenshots are easy to tell apart. Turn on skewfiles' clipboard history and emoji panel in Settings › Keyboard and mouse › Shortcuts."
+tr = "Win+V kopyaladığınız her resmin küçük bir görüntüsünü gösteriyor; ekran görüntülerini ayırt etmek kolaylaştı. skewfiles'ın pano geçmişini ve emoji panelini Ayarlar › Klavye ve fare › Kısayollar'dan açabilirsiniz."
 
 [[card]]
 icon = "sparkles"

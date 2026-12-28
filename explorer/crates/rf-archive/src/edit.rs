@@ -1,6 +1,6 @@
 //! Editing archives: [`add`] files / folders under an inner directory and [`delete`] entries.
 //!
-//! Every edit rewrites the archive into `<archive>.rustyfiles.part` next to it and atomically renames that
+//! Every edit rewrites the archive into `<archive>.skewfiles.part` next to it and atomically renames that
 //! over the original on success. Errors and cancellation remove the `.part` file and leave the
 //! original untouched.
 //!

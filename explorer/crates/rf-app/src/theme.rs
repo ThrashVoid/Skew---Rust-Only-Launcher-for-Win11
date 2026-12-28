@@ -1,4 +1,4 @@
-//! rustyfiles palette: Windows 11 Fluent surfaces + SwiftUI-like softness
+//! skewfiles palette: Windows 11 Fluent surfaces + SwiftUI-like softness
 //! (rounded corners, gentle fills, calm secondary text).
 
 use gpui::*;
@@ -76,7 +76,7 @@ fn hexa(c: u32, a: f32) -> Hsla {
 /// Windows' accent palette as last read (`None`: not read yet). Read again when Windows says it changed ([`follow_system_accent`]).
 static WINDOWS_ACCENT: std::sync::Mutex<Option<Option<rf_win::accent::AccentPalette>>> = std::sync::Mutex::new(None);
 
-/// The accent palette the app wears: the colour the user chose for rustyfiles (Settings > Appearance), else the user's Windows
+/// The accent palette the app wears: the colour the user chose for skewfiles (Settings > Appearance), else the user's Windows
 /// accent palette.
 fn system_accent() -> Option<rf_win::accent::AccentPalette> {
     match rf_win::accent::override_color() {
@@ -380,7 +380,7 @@ impl Palette {
 
     /// The palette of a window other than the main one, which asked Windows for `material`: where that comes out opaque, its ground is
     /// opaque too. Windows 10 has Acrylic and HyperGlass in the main window only, so with one of them chosen the palette's thin wash was
-    /// painted over nothing: DirectLook was a light grey with white text on it (issue 6397). A colour of the user's theme stays.
+    /// painted over nothing: SkewLook was a light grey with white text on it (issue 6397). A colour of the user's theme stays.
     pub fn on_material(self, material: WindowBackgroundAppearance, window: &Window) -> Self {
         let glass = crate::glass::shown(crate::look::window::hwnd_of(window));
         if needs_own_ground(material, glass, self.window_bg.a) { self.matte() } else { self }
@@ -461,7 +461,7 @@ pub fn window_material(wanted: WindowBackgroundAppearance) -> WindowBackgroundAp
     }
 }
 
-/// [`window_material`] for a window other than the main one (Properties, Downloads, DirectLook): an opaque one with "ClearType text"
+/// [`window_material`] for a window other than the main one (Properties, Downloads, SkewLook): an opaque one with "ClearType text"
 /// while the material is Solid, so that GPUI draws its text with ClearType. These windows paint their own ground in Solid anyway.
 pub fn cleartype_material(wanted: WindowBackgroundAppearance) -> WindowBackgroundAppearance {
     if cleartype_solid() { WindowBackgroundAppearance::Opaque } else { window_material(wanted) }
@@ -485,7 +485,7 @@ fn properties_acrylic_for(linux: bool, kind: crate::settings::BackdropPref, blac
 }
 
 /// Whether the Properties and HyperDownload windows get HyperGlass now: the same switch as the main window (the Glass material, or
-/// `RUSTYFILES_GLASS=1` for one run), never in the Black theme, and only where the engine runs (Windows). They open on Mica and
+/// `SKEWFILES_GLASS=1` for one run), never in the Black theme, and only where the engine runs (Windows). They open on Mica and
 /// turn see-through once the engine has drawn (`glass_watch::WindowGlass`).
 pub fn window_glass() -> bool {
     let kind = if crate::glass::forced() { crate::settings::BackdropPref::Glass } else { crate::settings::backdrop_kind() };
@@ -978,9 +978,9 @@ mod tests {
         use gpui::WindowBackgroundAppearance::{Blurred, MicaBackdrop, Opaque};
         let wash = Palette::dark().window_bg.a;
         assert!(wash < 1.0 && Palette::dark().matte().window_bg.a == 1.0);
-        assert!(needs_own_ground(Opaque, false, wash), "DirectLook on Windows 10 beside an Acrylic main window (issue 6397)");
+        assert!(needs_own_ground(Opaque, false, wash), "Skew Look on Windows 10 beside an Acrylic main window (issue 6397)");
         assert!(!needs_own_ground(MicaBackdrop, false, wash) && !needs_own_ground(Blurred, false, wash));
-        assert!(!needs_own_ground(Opaque, true, wash), "HyperGlass is the ground");
+        assert!(!needs_own_ground(Opaque, true, wash), "Skew Glass is the ground");
         assert!(!needs_own_ground(Opaque, false, 1.0), "Solid, or a colour of the user's theme");
     }
 

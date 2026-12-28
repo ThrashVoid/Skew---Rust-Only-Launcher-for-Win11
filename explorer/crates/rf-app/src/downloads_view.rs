@@ -25,7 +25,7 @@ use crate::hyperdownload::Rpc;
 use crate::t;
 use crate::theme::{self, Palette};
 
-/// The start argument (and the message to a running rustyfiles) that opens HyperDownload's window.
+/// The start argument (and the message to a running skewfiles) that opens HyperDownload's window.
 pub const LAUNCH_ARG: &str = "--downloads";
 
 /// How often the add-on is asked.
@@ -69,7 +69,7 @@ pub struct Live {
     pub eta: Option<u64>,
     /// A magnet whose file list is still asked of the peers (nothing to show in numbers yet).
     pub searching: bool,
-    /// A torrent whose main file is a video or a sound rustyfiles can play: its number in the torrent (from 1) and its name, for
+    /// A torrent whose main file is a video or a sound skewfiles can play: its number in the torrent (from 1) and its name, for
     /// Watch while it downloads.
     pub watch: Option<(usize, String)>,
 }
@@ -125,8 +125,8 @@ pub fn live_of(v: &Value) -> Live {
     }
 }
 
-/// A torrent's main file when rustyfiles can play it while it downloads (its number from 1, its name). The Status Center's card
-/// offered Watch only for a torrent rustyfiles itself had started; one a browser handed over (a magnet link) never got it (the
+/// A torrent's main file when skewfiles can play it while it downloads (its number from 1, its name). The Status Center's card
+/// offered Watch only for a torrent skewfiles itself had started; one a browser handed over (a magnet link) never got it (the
 /// user, 2026-12-24: "it downloads the torrent but doesn't offer to play the video, as torwatch did"). Pure.
 pub fn watchable(v: &Value) -> Option<(usize, String)> {
     if v.get("hdKind").and_then(Value::as_str) != Some("torrent") || v.get("hdSeeding").and_then(Value::as_bool) == Some(true) {
@@ -293,7 +293,7 @@ impl DownloadsView {
         }
         let pref = cx.global::<crate::settings::Settings>().confirm_delete;
         if !should_ask_recycle(pref, rf_win::recycle_settings::windows_asks_before_recycling()) {
-            // reuse rustyfiles' Recycle Bin path so progress, undo and bin refresh behave like every other view
+            // reuse skewfiles' Recycle Bin path so progress, undo and bin refresh behave like every other view
             crate::status_center::delete(cx, vec![path.clone()], false);
             self.forget_when_gone(path, cx);
             return;
@@ -376,7 +376,7 @@ impl DownloadsView {
     }
 
     /// Pauses, resumes or cancels one download (off the UI thread).
-    /// Opens a torrent's file in DirectLook from the add-on's local stream, as the Status Center's Watch does.
+    /// Opens a torrent's file in SkewLook from the add-on's local stream, as the Status Center's Watch does.
     fn watch(&mut self, gid: String, file: usize, name: String, cx: &mut Context<Self>) {
         let Some(rpc) = self.rpc.clone() else { return };
         let gid2 = gid.clone();
@@ -388,7 +388,7 @@ impl DownloadsView {
                 log::warn!("downloads: the torrent's stream address did not come");
                 return;
             };
-            // (on the interface thread: sending grants DirectLook the foreground while we still hold it)
+            // (on the interface thread: sending grants SkewLook the foreground while we still hold it)
             let _ = cx.update(|cx| crate::hyperdownload::watch(&gid2, file, crate::look::stream::path(&url, &name), cx));
         })
         .detach();

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-/// An address's scheme as rustyfiles takes it, and as KIO names it.
+/// An address's scheme as skewfiles takes it, and as KIO names it.
 const SCHEMES: [(&str, &str); 4] = [("smb", "smb"), ("nfs", "nfs"), ("dav", "webdav"), ("davs", "webdavs")];
 
 /// The start of the name of KIOFuse's mount folder in `$XDG_RUNTIME_DIR`.
@@ -128,7 +128,7 @@ pub fn mount_label(p: &Path) -> Option<String> {
     label_under(&runtime_dir()?, p)
 }
 
-/// The server's folder, its scheme as rustyfiles takes it, and the folders below it.
+/// The server's folder, its scheme as skewfiles takes it, and the folders below it.
 fn split(runtime: &Path, p: &Path) -> Option<(PathBuf, &'static str, Vec<String>)> {
     if !is_under(runtime, p) {
         return None;

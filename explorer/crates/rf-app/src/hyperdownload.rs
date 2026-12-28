@@ -1,6 +1,6 @@
-//! rustyfiles' side of HyperDownload, the download manager add-on (`addons.rs` installs it; its own repository is
-//! `gelenmedya/hyperdownload`). The add-on is a program of its own: rustyfiles starts it when a download is asked for (`serve`,
-//! with its data in rustyfiles' local data, so a portable copy or a test copy keeps it apart), finds its port and secret in its
+//! skewfiles' side of HyperDownload, the download manager add-on (`addons.rs` installs it; its own repository is
+//! `gelenmedya/hyperdownload`). The add-on is a program of its own: skewfiles starts it when a download is asked for (`serve`,
+//! with its data in skewfiles' local data, so a portable copy or a test copy keeps it apart), finds its port and secret in its
 //! `rpc.json`, and speaks aria2's JSON-RPC to it on 127.0.0.1. A download is a card of the Status Center, like a copy: its bytes, its
 //! speed, pause and cancel.
 
@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 pub const ID: &str = "hyperdownload";
 
-/// The message a second launch (`rustyfiles.exe --hd-follow=<gid>`, started by the add-on's browser host) sends to the running
-/// rustyfiles: show this download as a card of the Status Center.
+/// The message a second launch (`skewfiles.exe --hd-follow=<gid>`, started by the add-on's browser host) sends to the running
+/// skewfiles: show this download as a card of the Status Center.
 pub const FOLLOW_PREFIX: &str = "hd-follow:";
 
 /// The browser extension's ids: while it is loaded unpacked (from the key in its manifest), and as the Chrome Web Store's item
@@ -32,7 +32,7 @@ const HOST_KEYS: &[&str] = &[
 ];
 
 /// After the add-on is installed (and at each start of it): the browser host's files beside the program (`host.json`: this
-/// rustyfiles' data folder, the Downloads folder and its own exe, so that the host started by a browser finds the same running
+/// skewfiles' data folder, the Downloads folder and its own exe, so that the host started by a browser finds the same running
 /// program and shows its downloads here) and the browsers' registration of the host (current user's registry, its own keys only).
 pub fn register_host() {
     // (read only: `load` also moves the base that this process's next save is compared with, and this runs on a worker thread)
@@ -40,10 +40,10 @@ pub fn register_host() {
 }
 
 /// What `host.json` says: the add-on's data folder, the folder downloads go to (`settings`' own, else Windows' Downloads) and
-/// the rustyfiles that shows them.
+/// the skewfiles that shows them.
 fn host_file(settings: &crate::settings::Settings, data: &Path, me: Option<&Path>) -> Value {
     let downloads = download_folder(settings).unwrap_or_else(|| data.to_path_buf());
-    json!({ "data": data, "downloads": downloads, "rustyfiles": me })
+    json!({ "data": data, "downloads": downloads, "skewfiles": me })
 }
 
 /// [`register_host`] with the settings as they are NOW.
@@ -59,10 +59,10 @@ pub fn register_host_with(settings: &crate::settings::Settings) {
     let host = host_file(settings, &data, me.as_deref());
     let _ = std::fs::write(dir.join("host.json"), serde_json::to_vec_pretty(&host).unwrap_or_default());
     let origins: Vec<String> = EXTENSION_IDS.iter().map(|id| format!("chrome-extension://{id}/")).collect();
-    let manifest = json!({ "name": HOST_NAME, "description": "hyperdownload, the download manager of rustyfiles", "path": exe, "type": "stdio", "allowed_origins": origins });
+    let manifest = json!({ "name": HOST_NAME, "description": "hyperdownload, the download manager of Skew Files", "path": exe, "type": "stdio", "allowed_origins": origins });
     let manifest_path = dir.join("native-host.json");
     // a copy with settings of its own (a test copy) never points the user's browsers at its add-on
-    let test_copy = std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty());
+    let test_copy = std::env::var_os("SKEWFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty());
     if !test_copy {
         // The add-on's own registration FIRST, and waited for: Firefox's host, "Open with" for .torrent files and magnet links
         // when nothing else takes them (HyperDownload issues 6 and 7). It also writes the browsers' manifest, with the extension
@@ -95,15 +95,15 @@ pub fn register_host_with(settings: &crate::settings::Settings) {
     }
 }
 
-/// Whether the browsers' manifest beside the add-on allows every extension id this rustyfiles knows. Pure.
+/// Whether the browsers' manifest beside the add-on allows every extension id this skewfiles knows. Pure.
 fn manifest_allows_all(manifest: &Value) -> bool {
     let allowed: Vec<&str> = manifest["allowed_origins"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     EXTENSION_IDS.iter().all(|id| allowed.iter().any(|o| o.trim_end_matches('/') == format!("chrome-extension://{id}")))
 }
 
-/// At a start of rustyfiles: when the add-on is installed and its browsers' manifest does not allow an extension id this version
-/// knows (the manifest was written by an older rustyfiles, before the extension was in a store), it is written again. Without
-/// this an updated rustyfiles would only do so the next time IT starts the add-on, which someone who only downloads from the
+/// At a start of skewfiles: when the add-on is installed and its browsers' manifest does not allow an extension id this version
+/// knows (the manifest was written by an older skewfiles, before the extension was in a store), it is written again. Without
+/// this an updated skewfiles would only do so the next time IT starts the add-on, which someone who only downloads from the
 /// browser never does. Blocking (see [`register_host_with`]): call it off the interface thread.
 pub fn refresh_host_if_stale() {
     let Some(exe) = crate::addons::program(ID) else { return };
@@ -116,7 +116,7 @@ pub fn refresh_host_if_stale() {
 
 /// Before the add-on is removed: the browsers forget the host.
 pub fn unregister_host() {
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty()) {
+    if std::env::var_os("SKEWFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty()) {
         return;
     }
     // the add-on's own entries first, while its program is still there (Firefox's host, "Open with", the magnet handler it set)
@@ -223,16 +223,16 @@ pub fn window_exe() -> Option<PathBuf> {
     crate::addons::program(ID).map(|e| e.with_file_name("hyperdownload-window.exe")).filter(|p| p.is_file())
 }
 
-/// Starts hyperdownload's window with `args` (none: its list; `--settings`; `--watch <gid> <file from 1>`), with rustyfiles'
+/// Starts hyperdownload's window with `args` (none: its list; `--settings`; `--watch <gid> <file from 1>`), with skewfiles'
 /// theme, language and look. False when the installed hyperdownload has no window (an older version): the caller does what it
-/// did before (the owner's choice, 2026-12-24: hyperdownload's own window, inalterm-like, with rustyfiles' page kept behind a switch).
+/// did before (the owner's choice, 2026-12-24: hyperdownload's own window, inalterm-like, with skewfiles' page kept behind a switch).
 pub fn open_window(args: Vec<String>, cx: &mut gpui::App) -> bool {
     let Some(exe) = window_exe() else { return false };
     crate::addons_page::start_program_with(exe, args, cx);
     true
 }
 
-/// Watch a torrent's file: hyperdownload's own player when it has one (buffering, tracks, subtitles, resume), else DirectLook on
+/// Watch a torrent's file: hyperdownload's own player when it has one (buffering, tracks, subtitles, resume), else SkewLook on
 /// the engine's stream.
 pub fn watch(gid: &str, file: usize, stream: PathBuf, cx: &mut gpui::App) {
     if open_window(vec!["--watch".into(), gid.to_string(), file.to_string()], cx) {
@@ -260,7 +260,7 @@ fn torrent_notice(gid: &str, title: &str, name: &str, watch: Option<(PathBuf, St
     let r = rf_win::toast_post::show(crate::installer::APP_ID, &toast, move |arg| match arg.as_str() {
         "watch" => {
             if let Some((p, live, file)) = &watch {
-                // hyperdownload's own player when it has one, else DirectLook (this runs on Windows' thread: no app context here)
+                // hyperdownload's own player when it has one, else SkewLook (this runs on Windows' thread: no app context here)
                 match window_exe() {
                     Some(exe) => {
                         let _ = std::process::Command::new(exe).arg("--watch").arg(live).arg(file.to_string()).spawn();
@@ -271,7 +271,7 @@ fn torrent_notice(gid: &str, title: &str, name: &str, watch: Option<(PathBuf, St
         }
         "show" => {
             if let Some(p) = &done {
-                crate::dock::actions::run_rustyfiles(crate::dock::actions::show_in_folder_args(p));
+                crate::dock::actions::run_skewfiles(crate::dock::actions::show_in_folder_args(p));
             }
         }
         _ => {}
@@ -401,14 +401,14 @@ pub fn connect() -> Result<Rpc, Unavailable> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // no console window; not tied to this process (it goes on with the downloads when rustyfiles closes)
+        // no console window; not tied to this process (it goes on with the downloads when skewfiles closes)
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
     }
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     // (the variables of a test copy are not handed on: the add-on has its own folders by its arguments)
-    cmd.env_remove("RUSTYFILES_CONFIG_DIR");
+    cmd.env_remove("SKEWFILES_CONFIG_DIR");
     cmd.spawn().map_err(|e| Unavailable::NoAnswer(format!("{}: {e}", exe.display())))?;
     let until = Instant::now() + Duration::from_secs(15);
     let mut refused = None;
@@ -430,7 +430,7 @@ pub fn connect() -> Result<Rpc, Unavailable> {
 /// the wrong thing. Pure.
 fn not_reached(refused: Option<&str>) -> String {
     match refused {
-        Some(e) => format!("hyperdownload started, but rustyfiles cannot reach it on 127.0.0.1 ({e}). A VPN, a proxy or a DPI bypass program may be in the way."),
+        Some(e) => format!("hyperdownload started, but Skew Files cannot reach it on 127.0.0.1 ({e}). A VPN, a proxy or a DPI bypass program may be in the way."),
         None => "hyperdownload did not start".into(),
     }
 }
@@ -438,11 +438,11 @@ fn not_reached(refused: Option<&str>) -> String {
 /// Downloads in progress by their unfinished file (`<file>.hdpart`): the share done, for that file's icon in its folder.
 static PART_PROGRESS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, f32>>> = std::sync::LazyLock::new(Default::default);
 
-/// How far the download behind this unfinished file (`<file>.hdpart`) is, 0 to 1, while rustyfiles follows it.
+/// How far the download behind this unfinished file (`<file>.hdpart`) is, 0 to 1, while skewfiles follows it.
 pub fn part_progress(part: &Path) -> Option<f32> {
-    // (a debug build can be shown one without a download: `RUSTYFILES_TRY_PART=<file>.hdpart|0.4`)
+    // (a debug build can be shown one without a download: `SKEWFILES_TRY_PART=<file>.hdpart|0.4`)
     #[cfg(debug_assertions)]
-    if let Some((p, f)) = std::env::var("RUSTYFILES_TRY_PART").ok().as_deref().and_then(|v| v.rsplit_once('|'))
+    if let Some((p, f)) = std::env::var("SKEWFILES_TRY_PART").ok().as_deref().and_then(|v| v.rsplit_once('|'))
         && Path::new(p) == part
     {
         return f.parse().ok();
@@ -525,7 +525,7 @@ type Ask = (String, Vec<(String, u64)>, Vec<usize>, std::sync::mpsc::Sender<Opti
 /// the ticked ones (`torrent_choice`). Without a main window the suggested files are taken.
 fn ask_files(name: String, files: Vec<(String, u64)>, suggested: Vec<usize>, reply: std::sync::mpsc::Sender<Option<Vec<usize>>>, cx: &mut gpui::App) {
     let mains = crate::workspace::main_windows(cx);
-    // (only a main window paints the choice: one in front that is Settings or DirectLook would leave the download waiting)
+    // (only a main window paints the choice: one in front that is Settings or SkewLook would leave the download waiting)
     let win = cx.active_window().filter(|w| mains.iter().any(|m| m.window_id() == w.window_id())).or_else(|| mains.first().copied());
     let Some(win) = win else {
         let _ = reply.send(Some(suggested));
@@ -848,7 +848,7 @@ mod tests {
         assert_eq!(history_source(&link, "https://example.com/b.zip", &status), "https://example.com/b.zip");
     }
 
-    /// The store's extension can only talk to the program when the manifest names its id: a manifest an older rustyfiles wrote
+    /// The store's extension can only talk to the program when the manifest names its id: a manifest an older skewfiles wrote
     /// (the unpacked id alone) is found wanting, one with every id is not.
     #[test]
     fn a_manifest_without_a_known_extension_id_is_written_again() {
@@ -866,10 +866,10 @@ mod tests {
         let data = Path::new("data-folder");
         let mut s = crate::settings::Settings::default();
         s.hd_downloads = "chosen-folder".into();
-        let host = host_file(&s, data, Some(Path::new("rustyfiles.exe")));
+        let host = host_file(&s, data, Some(Path::new("skewfiles.exe")));
         assert_eq!(host["downloads"], json!("chosen-folder"));
         assert_eq!(host["data"], json!("data-folder"));
-        assert_eq!(host["rustyfiles"], json!("rustyfiles.exe"));
+        assert_eq!(host["skewfiles"], json!("skewfiles.exe"));
         // none chosen: Windows' Downloads folder (or the data folder where Windows names none), never an empty text
         s.hd_downloads = "  ".into();
         let host = host_file(&s, data, None);
@@ -955,7 +955,7 @@ mod e2e {
         let tmp = std::env::temp_dir().join(format!("rf-hd-e2e-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("out")).unwrap();
-        unsafe { std::env::set_var("RUSTYFILES_CONFIG_DIR", tmp.join("cfg")) };
+        unsafe { std::env::set_var("SKEWFILES_CONFIG_DIR", tmp.join("cfg")) };
         // the add-on, installed as the Add-ons page does it
         use sha2::Digest;
         let sha: String = sha2::Sha256::digest(std::fs::read(&zip).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
@@ -1014,7 +1014,7 @@ mod e2e {
         assert!(connect().is_ok());
         let _ = rpc.call("aria2.shutdown", vec![]);
         std::thread::sleep(Duration::from_millis(800));
-        unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
+        unsafe { std::env::remove_var("SKEWFILES_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

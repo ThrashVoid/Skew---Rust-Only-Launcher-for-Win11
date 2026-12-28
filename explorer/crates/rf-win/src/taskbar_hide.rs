@@ -39,7 +39,7 @@ use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObj
 use windows::core::{BOOL, PCWSTR};
 
 /// The guard program's file name, next to the host's.
-pub const GUARD_FILE: &str = "rustyfiles-shellguard.exe";
+pub const GUARD_FILE: &str = "skewfiles-shellguard.exe";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Lets the guard leave the host's job object, if the job allows it: a job that is closed with kill-on-close (a launcher, a
 /// terminal, a tool that ends "everything it started") would otherwise end the guard together with the host, and then nobody is
@@ -54,7 +54,7 @@ fn guard_creation_flag_sets() -> [u32; 2] {
 }
 
 /// The guard with this process's own rights, whatever is ticked for its file: "Run this program as an administrator" (Properties >
-/// Compatibility) on the guard's exe made every start fail with error 740 from a rustyfiles that runs without those rights, and
+/// Compatibility) on the guard's exe made every start fail with error 740 from a skewfiles that runs without those rights, and
 /// Windows' taskbar stayed under the Dock (reported on Discord, 2026-12-26). The guard needs no more rights than the host.
 fn guard_command(exe: &Path) -> Command {
     let mut cmd = Command::new(exe);
@@ -72,7 +72,7 @@ fn next_guard_seq() -> u32 {
 
 /// The names of the two events of one guard: in the session's own namespace, with the host's process id and the guard's number.
 fn event_names(host_pid: u32, seq: u32) -> (String, String) {
-    (format!("Local\\rustyfiles-beside-ready-{host_pid}-{seq}"), format!("Local\\rustyfiles-beside-done-{host_pid}-{seq}"))
+    (format!("Local\\skewfiles-beside-ready-{host_pid}-{seq}"), format!("Local\\skewfiles-beside-done-{host_pid}-{seq}"))
 }
 
 /// Creates a manual-reset, unsignalled event with this name, and REFUSES one that exists already: `CreateEventW` hands out the
@@ -96,7 +96,7 @@ fn create_new_event(name: &str) -> Result<isize, String> {
 pub struct Config {
     /// The folder with `shell-state.json` (the guard is given the same one).
     pub state_dir: PathBuf,
-    /// `rustyfiles-shellguard.exe`.
+    /// `skewfiles-shellguard.exe`.
     pub guard_exe: PathBuf,
     /// The thickness of the dock's band in device px (`None`: the dock reserves none, `dock_reserve` is off), as far as it is known at
     /// the start. It changes through [`TaskbarHider::set_band`]. Session only, never saved.
@@ -739,7 +739,7 @@ fn run_thread(ctx: Box<Ctx>, tx: Sender<Result<isize, String>>) {
                 return;
             }
         };
-        let class = w!("RustyfilesTaskbarHideWatch");
+        let class = w!("SkewfilesTaskbarHideWatch");
         let wc = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
         RegisterClassExW(&wc);
         let raw = Box::into_raw(ctx);
@@ -777,7 +777,7 @@ fn run_thread(ctx: Box<Ctx>, tx: Sender<Result<isize, String>>) {
 /// the situation ("Explorer does not own the shell window", "Explorer has no visible taskbar right now") are not faults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
-    /// `rustyfiles-shellguard.exe` was not found next to the program.
+    /// `skewfiles-shellguard.exe` was not found next to the program.
     GuardMissing,
     /// The guard was started and did not confirm in time.
     GuardNotConfirmed,
@@ -972,7 +972,7 @@ mod tests {
     #[test]
     fn an_event_name_that_is_in_use_is_refused_not_shared() {
         // a real, named, unsignalled event: no window, no process (the guard still ending in the real use holds such an object)
-        let name = format!("Local\rustyfiles-test-event-{}-{}", std::process::id(), next_guard_seq());
+        let name = format!("Local\\skewfiles-test-event-{}-{}", std::process::id(), next_guard_seq());
         let first = create_new_event(&name).expect("a fresh name works");
         let second = create_new_event(&name);
         assert!(second.is_err(), "the existing object must not be handed out again");

@@ -1,4 +1,4 @@
-//! The file manager and DirectLook share the same static paths and SVG bytes.
+//! The file manager and SkewLook share the same static paths and SVG bytes.
 
 use std::borrow::Cow;
 

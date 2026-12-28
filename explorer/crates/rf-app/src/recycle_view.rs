@@ -1190,11 +1190,11 @@ impl RecycleView {
             .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     }
 
-    /// Opens DirectLook on the one selected item's stored copy (`$R...`), or closes the DirectLook that is open. False when there was
-    /// nothing to do (no single item, a folder, DirectLook switched off).
+    /// Opens SkewLook on the one selected item's stored copy (`$R...`), or closes the SkewLook that is open. False when there was
+    /// nothing to do (no single item, a folder, SkewLook switched off).
     fn look_selected(&mut self, cx: &mut Context<Self>) -> bool {
         use std::sync::atomic::Ordering;
-        if !cx.global::<crate::settings::Settings>().directlook_enabled {
+        if !cx.global::<crate::settings::Settings>().skewlook_enabled {
             return false;
         }
         if crate::folder_view::QUICK_LOOK_OPEN.load(Ordering::Relaxed) {
@@ -1584,7 +1584,7 @@ impl Render for RecycleView {
             .relative()
             .size_full()
             .track_focus(&self.focus)
-            // Space: DirectLook on the selected item's stored copy, as in a folder (a request in issue 1192's thread: "I have to restore
+            // Space: SkewLook on the selected item's stored copy, as in a folder (a request in issue 1192's thread: "I have to restore
             // files back to see what they are"); Space again closes it. The file list's own Space does not see the bin's selection.
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 let m = &ev.keystroke.modifiers;

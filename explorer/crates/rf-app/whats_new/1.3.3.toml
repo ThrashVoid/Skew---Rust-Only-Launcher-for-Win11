@@ -19,8 +19,8 @@ action = "seasonal"
 en = "Snow on the desktop"
 tr = "Masaüstüne kar yağıyor"
 [card.text]
-en = "In season, snow falls over the wallpaper of rustyfiles' desktop, behind the icons. Sliders set how many flakes, how big, how fast and how far they sway."
-tr = "Mevsimi gelince rustyfiles'ın masaüstünde duvar kâğıdının üzerine, simgelerin arkasına kar yağıyor. Kar tanesi sayısını, boyutunu, düşme hızını ve yana salınımını sürgülerle ayarlıyorsunuz."
+en = "In season, snow falls over the wallpaper of skewfiles' desktop, behind the icons. Sliders set how many flakes, how big, how fast and how far they sway."
+tr = "Mevsimi gelince skewfiles'ın masaüstünde duvar kâğıdının üzerine, simgelerin arkasına kar yağıyor. Kar tanesi sayısını, boyutunu, düşme hızını ve yana salınımını sürgülerle ayarlıyorsunuz."
 
 [[card]]
 icon = "move-vertical"
@@ -64,8 +64,8 @@ tr = "Arapça, İbranice ve Farsça (dil listesinde beta olarak işaretli) artı
 [[card]]
 icon = "keyboard"
 [card.title]
-en = "Ctrl+Enter shows a file in DirectLook"
-tr = "Ctrl+Enter dosyayı DirectLook'ta gösteriyor"
+en = "Ctrl+Enter shows a file in SkewLook"
+tr = "Ctrl+Enter dosyayı SkewLook'ta gösteriyor"
 [card.text]
-en = "With the cursor on a file, Ctrl+Enter shows it in DirectLook, whatever program Enter would open it with."
-tr = "İmleç bir dosyanın üzerindeyken Ctrl+Enter, Enter'ın hangi programı açacağından bağımsız olarak dosyayı DirectLook'ta gösteriyor."
+en = "With the cursor on a file, Ctrl+Enter shows it in SkewLook, whatever program Enter would open it with."
+tr = "İmleç bir dosyanın üzerindeyken Ctrl+Enter, Enter'ın hangi programı açacağından bağımsız olarak dosyayı SkewLook'ta gösteriyor."

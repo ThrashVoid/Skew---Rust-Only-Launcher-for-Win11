@@ -1,7 +1,7 @@
 use gpui::*;
 
 gpui::actions!(
-    rustyfiles,
+    skewfiles,
     [
         GoBack,
         BackspaceBack,
@@ -15,7 +15,7 @@ gpui::actions!(
         GoHome,
         Refresh,
         OpenSelected,
-        OpenInDirectLook,
+        OpenInSkewLook,
         SelectNext,
         SelectPrev,
         SelectFirst,
@@ -234,7 +234,7 @@ fn bind_user(cx: &mut App) {
         if crate::keymap_editor::is_cleared(keys) {
             continue;
         }
-        let name = if action.contains("::") { action.to_string() } else { format!("rustyfiles::{action}") };
+        let name = if action.contains("::") { action.to_string() } else { format!("skewfiles::{action}") };
         match cx.build_action(&name, None) {
             Ok(a) => match user_binding(keys, a, cx) {
                 Ok(b) => bindings.push(b),
@@ -303,7 +303,7 @@ pub(crate) fn backspace_is_taken(cx: &App) -> bool {
     own_deleting_keys(cx).iter().any(|k| k == "backspace")
 }
 
-/// "rustyfiles::DuplicateItems" → "DuplicateItems" (settings.toml may hold either).
+/// "skewfiles::DuplicateItems" → "DuplicateItems" (settings.toml may hold either).
 fn short_name(action: &str) -> &str {
     action.rsplit("::").next().unwrap_or(action)
 }
@@ -436,7 +436,7 @@ fn bind(cx: &mut App) {
     bind_defaults(cx, [
         KeyBinding::new("alt-up", GoUp, None),
         KeyBinding::new("alt-home", GoHome, None),
-        // Backspace goes back only from the list itself (issue 171: "after deleting letters rustyfiles navigates up"): a text box
+        // Backspace goes back only from the list itself (issue 171: "after deleting letters skewfiles navigates up"): a text box
         // in the view (the rename box, the filter) passes Backspace on when its caret is at the start, and that went back
         // Parent navigation intercepts the keystroke before actions and waits for release, so holding Backspace cannot run
         // past the last filter character or climb several folders (PR 1248).
@@ -444,8 +444,8 @@ fn bind(cx: &mut App) {
         KeyBinding::new("f5", Refresh, None),
         KeyBinding::new("ctrl-r", Refresh, None),
         KeyBinding::new("enter", OpenSelected, f),
-        // the file under the cursor in DirectLook, the app's own viewer, whatever program Enter would give it to
-        KeyBinding::new("ctrl-enter", OpenInDirectLook, f),
+        // the file under the cursor in SkewLook, the app's own viewer, whatever program Enter would give it to
+        KeyBinding::new("ctrl-enter", OpenInSkewLook, f),
         KeyBinding::new("down", SelectNext, f),
         KeyBinding::new("up", SelectPrev, f),
         KeyBinding::new("home", SelectFirst, f),
@@ -600,7 +600,7 @@ fn bind_layout_shifted(cx: &mut App) {
     let forms = forms.join(" ");
     let said = LAYOUT_FORMS.with(|f| f.replace(forms.clone()));
     if said != forms {
-        log::info!(target: "rustyfiles::start", "shortcuts: Ctrl+Shift+1..6 and the terminal's keys arrive as [{forms}] on this keyboard layout");
+        log::info!(target: "skewfiles::start", "shortcuts: Ctrl+Shift+1..6 and the terminal's keys arrive as [{forms}] on this keyboard layout");
     }
     bind_defaults(cx, bindings);
 }
@@ -674,7 +674,7 @@ mod tests {
         ]);
         let kept = super::Bound(1..3).remaining(&map).unwrap();
         let names: Vec<_> = kept.iter().map(|b| b.action().name()).collect();
-        assert_eq!(names, ["rf_field::NextField", "rustyfiles::ZoomIn"]);
+        assert_eq!(names, ["rf_field::NextField", "skewfiles::ZoomIn"]);
         assert!(super::Bound(1..5).remaining(&map).is_none());
     }
 
@@ -696,9 +696,9 @@ mod tests {
 
     #[test]
     fn saved_shortcuts_keep_their_action_names() {
-        assert_eq!(NewTab.name(), "rustyfiles::NewTab");
+        assert_eq!(NewTab.name(), "skewfiles::NewTab");
         #[cfg(windows)]
-        assert_eq!(crate::shell::desktop::IconsLarge.name(), "rustyfiles_desktop::IconsLarge");
+        assert_eq!(crate::shell::desktop::IconsLarge.name(), "skewfiles_desktop::IconsLarge");
     }
 
     fn key(keys: &str) -> Keystroke {
@@ -812,7 +812,7 @@ mod tests {
         // nothing customized: every built-in binding stays
         assert_eq!(without_customized(defaults(), &Default::default()).len(), 4);
         // settings.toml may name the action with or without its namespace; all of its built-in keys go
-        let custom = ["DuplicateItems".to_string(), short_name("rustyfiles::ZoomIn").to_string()].into_iter().collect();
+        let custom = ["DuplicateItems".to_string(), short_name("skewfiles::ZoomIn").to_string()].into_iter().collect();
         assert_eq!(names(without_customized(defaults(), &custom)), ["NewTab"]);
     }
 

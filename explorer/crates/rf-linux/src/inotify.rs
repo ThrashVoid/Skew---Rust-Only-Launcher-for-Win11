@@ -41,7 +41,7 @@ pub struct Burst {
 struct Failed {
     call: String,
     error: std::io::Error,
-    /// The system setting whose limit is reached. It counts every program of the user together, so rustyfiles need not be at fault.
+    /// The system setting whose limit is reached. It counts every program of the user together, so skewfiles need not be at fault.
     limit: Option<&'static str>,
 }
 

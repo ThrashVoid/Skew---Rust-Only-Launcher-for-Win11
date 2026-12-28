@@ -39,7 +39,7 @@ pub mod dock {
     pub mod actions {
         use std::path::Path;
         pub(crate) fn show_in_folder_args(_path: &Path) -> Vec<String> { Vec::new() }
-        pub(crate) fn run_rustyfiles(_args: Vec<String>) {}
+        pub(crate) fn run_skewfiles(_args: Vec<String>) {}
     }
     pub mod side_card {
         use gpui::*;
@@ -60,7 +60,7 @@ pub mod dock {
         pub fn cards() -> Vec<String> { Vec::new() }
     }
     pub mod control {
-        pub const APP: &str = "rustyfiles-dock";
+        pub const APP: &str = "skewfiles-dock";
         #[derive(Debug, Clone, PartialEq, Eq, Default)]
         pub struct MenuSettings;
         impl MenuSettings {
@@ -89,7 +89,7 @@ pub mod shell {
         pub mod args {
             use std::path::PathBuf;
             pub const ARG: &str = "--desktop-preview";
-            pub const ENV_DIR: &str = "RUSTYFILES_DESKTOP_DIR";
+            pub const ENV_DIR: &str = "SKEWFILES_DESKTOP_DIR";
             #[derive(Debug, Clone, Default)]
             pub struct PreviewArgs {
                 pub folder: Option<PathBuf>,
@@ -228,10 +228,10 @@ pub mod update_splash {
 
 pub mod installer {
     use gpui::*;
-    pub const APP_ID: &str = "com.rustyfiles.linux";
-    pub const REPO: &str = "https://github.com/gelenmedya/rustyfiles";
+    pub const APP_ID: &str = "com.skewfiles.linux";
+    pub const REPO: &str = "https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11";
     pub const DONATE: &str = "https://www.buymeacoffee.com/ozerguzel";
-    pub const IMPORTANT_MARK: &str = "<!-- rustyfiles: important -->";
+    pub const IMPORTANT_MARK: &str = "<!-- skewfiles: important -->";
     pub fn window_app_id() -> &'static str { APP_ID }
 
     #[derive(Debug, Clone, PartialEq, Eq, Default)]

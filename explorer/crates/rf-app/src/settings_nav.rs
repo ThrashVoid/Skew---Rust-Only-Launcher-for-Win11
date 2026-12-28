@@ -105,7 +105,7 @@ pub const CATS: [(Cat, L, &str); 13] = [
     (Cat::Overview, L::Grid2x2, "Genel bakış"),
     // (design 1.1, M14: what was "Windows ile bütünleşme" under the Dock, and the start and background switches of General: asked
     // first and most, R1, and the old page was named after the Dock and shell, not after Explorer, I1537)
-    (Cat::Windows, L::AppWindow, "rustyfiles ve Windows"),
+    (Cat::Windows, L::AppWindow, "Skew Files ve Windows"),
     (Cat::Appearance, L::Palette, "Görünüm"),
     // (design 2.2: FAQ #13, people asked for "new window" and "separate windows", and looked for them under General)
     (Cat::Tabs, L::PanelTop, "Sekmeler ve pencereler"),
@@ -114,9 +114,9 @@ pub const CATS: [(Cat, L, &str); 13] = [
     (Cat::Input, L::Keyboard, "Klavye ve fare"),
     (Cat::Search, L::Search, "Arama"),
     // (design 2.2: "Dock and desktop" says what people did not know, that the Dock brings a desktop, FAQ #8; the shell's switch went
-    // to "rustyfiles ve Windows")
+    // to "Skew Files ve Windows")
     (Cat::Shell, L::PanelBottom, "Dock ve masaüstü"),
-    // (design 2.2, M19: people think "preview" or "Space", not "DirectLook", FAQ #14; the Files category's preview pane moved in)
+    // (design 2.2, M19: people think "preview" or "Space", not "Skew Look", FAQ #14; the Files category's preview pane moved in)
     (Cat::Look, L::Eye, "Önizlemeler"),
     (Cat::Addons, L::Package, "Eklentiler"),
     // (design 2.2, M21: "General" and "Advanced" were junk drawers, and people looked in both for updates and backup; System holds
@@ -152,13 +152,13 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 /// Every sub-page, in the order its category lists them.
 pub static SUBS: [SubInfo; 60] = [
     s(Sub::Overview, Cat::Overview, L::Grid2x2, "Genel bakış", "En çok sorulan ayarlar, son değişiklikler ve özellikler", true),
-    s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
+    s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini Skew Files'ta açılsın ya da Explorer kalsın", true),
     s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
     s(Sub::WindowsDialogs, Cat::Windows, L::AppWindow, "Aç ve Kaydet pencereleri", "Diğer programların Aç, Kaydet ve klasör seçme pencereleri", true),
     s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, vurgu rengi, arka plan, simge teması", true),
     // the one home for "glass" (design 1.2.2, M15; FAQ #2: about thirty answers each had to name three or four switches on two
     // categories, the window's material under Theme and the Dock's solid background under the Dock)
-    s(Sub::AppearanceGlass, Cat::Appearance, L::Sparkles, "Cam ve saydamlık", "HyperGlass, Mica ve düz arka planlar; ekran görüntülerinde ne görünür", true),
+    s(Sub::AppearanceGlass, Cat::Appearance, L::Sparkles, "Cam ve saydamlık", "Skew Glass, Mica ve düz arka planlar; ekran görüntülerinde ne görünür", true),
     // (design 1.2.3, M22: the five "compact" places were on three pages; three meet here with the font and the text size)
     s(Sub::AppearanceText, Cat::Appearance, L::Type, "Yazı ve sıklık", "Yazı tipi, yazı boyutu ve ne kadar sık", true),
     s(Sub::AppearanceWindow, Cat::Appearance, L::AppWindow, "Pencere", "Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu, Windows simgeleri", true),
@@ -186,16 +186,16 @@ pub static SUBS: [SubInfo; 60] = [
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
     s(Sub::FileTypes, Cat::Files, L::FileType, "Dosya türleri", "Hangi dosyanın hangi programla açılacağı", true),
     s(Sub::ContextMenu, Cat::ContextMenu, L::Menu, "Sağ tık menüsü", "Menüdeki komutlar ve menünün davranışı", true),
-    // (design 1.9, M20: the keys of rustyfiles' windows apart from the ones that work everywhere, which were on three pages; and the
+    // (design 1.9, M20: the keys of skewfiles' windows apart from the ones that work everywhere, which were on three pages; and the
     // mouse's page has what Ctrl+wheel and a pinch do, from Layout and sorting)
-    s(Sub::Shortcuts, Cat::Input, L::Keyboard, "rustyfiles'taki kısayollar", "Klavye kısayolları, komut paleti, Total Commander tuşları", true),
-    s(Sub::ShortcutsGlobal, Cat::Input, L::Globe, "Her yerdeki kısayollar", "Win+V, Win+., USB kısayolu, ekran alıntısı: rustyfiles'ın dışında da çalışan tuşlar", true),
+    s(Sub::Shortcuts, Cat::Input, L::Keyboard, "Skew Files'taki kısayollar", "Klavye kısayolları, komut paleti, Total Commander tuşları", true),
+    s(Sub::ShortcutsGlobal, Cat::Input, L::Globe, "Her yerdeki kısayollar", "Win+V, Win+., USB kısayolu, ekran alıntısı: Skew Files'ın dışında da çalışan tuşlar", true),
     s(Sub::Scrolling, Cat::Input, L::Mouse, "Fare ve dokunmatik yüzey", "Akıcı kaydırma, Ctrl+tekerlek, sıkıştırma", true),
     // the pointer's motion blur and shake to find (cursor_blur): named in the family of HyperGlass, HyperTask, HyperSearch, on its
     // own page, as the user and the main session agreed on 2026-12-13
     s(Sub::HyperMouse, Cat::Input, L::MousePointer, "HyperMouse", "İmleç hareket bulanıklığı, sallayınca büyüyen imleç", true),
     s(Sub::HyperSearch, Cat::Search, L::Search, "HyperSearch", "Her yerden arama: kısayolu, web araması, yer imleri", true),
-    s(Sub::FileSearch, Cat::Search, L::FileSearch, "Klasörlerde arama", "Windows Arama dizini, rustyfiles'ın ad dizini, dizine alınan diskler ve klasörler", true),
+    s(Sub::FileSearch, Cat::Search, L::FileSearch, "Klasörlerde arama", "Windows Arama dizini, Skew Files'ın ad dizini, dizine alınan diskler ve klasörler", true),
     s(Sub::DockGeneral, Cat::Shell, L::PanelBottom, "Dock", "Dock'u açma, neleri üstlendiği, boyutu, yeri, gizlenmesi", true),
     // (the 48-row Dock page split in two, design 1.3.2: its look and its behaviour)
     s(Sub::DockLook, Cat::Shell, L::Palette, "Dock'un görünüşü", "Dock tarzı, simgelerin boyutu ve büyümesi, köşeler, yazılar, hareket", true),
@@ -203,18 +203,18 @@ pub static SUBS: [SubInfo; 60] = [
     s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Uygulamalar", "Çalışan ve sabitlenmiş uygulamalar, önizlemeler, HyperIsland", true),
     s(Sub::DockRight, Cat::Shell, L::PanelRight, "Tepsi, saat ve denetim merkezi", "Tepsi simgeleri, ağ ve ses simgeleri, saat, takvim, bildirimler", true),
     // (FAQ #7: about twenty people looked through every page for the switcher's settings)
-    s(Sub::DockAltTab, Cat::Shell, L::AppWindow, "Alt+Tab", "rustyfiles'ın pencere değiştiricisi ya da Windows'unki", true),
-    s(Sub::Desktop, Cat::Shell, L::Monitor, "Masaüstü", "rustyfiles masaüstü ve simgeleri", true),
+    s(Sub::DockAltTab, Cat::Shell, L::AppWindow, "Alt+Tab", "Skew Files'ın pencere değiştiricisi ya da Windows'unki", true),
+    s(Sub::Desktop, Cat::Shell, L::Monitor, "Masaüstü", "Skew Files masaüstü ve simgeleri", true),
     s(Sub::FilesPreview, Cat::Look, L::PanelRight, "Önizleme paneli", "Yeri ve gösterdiği bilgiler", true),
-    s(Sub::LookWindow, Cat::Look, L::Eye, "Boşlukla önizleme (DirectLook)", "DirectLook'u açma, penceresi ve davranışı", true),
-    // (DirectLook's Content and Files to preview, nine rows, as one page; "İçerik" was one word with Properties' "Contains")
-    s(Sub::LookContent, Cat::Look, L::FileText, "DirectLook'un gösterdikleri", "Resim zemini, videolar, metin, önizlenecek dosyalar", true),
+    s(Sub::LookWindow, Cat::Look, L::Eye, "Boşlukla önizleme (Skew Look)", "Skew Look'u açma, penceresi ve davranışı", true),
+    // (SkewLook's Content and Files to preview, nine rows, as one page; "İçerik" was one word with Properties' "Contains")
+    s(Sub::LookContent, Cat::Look, L::FileText, "Skew Look'un gösterdikleri", "Resim zemini, videolar, metin, önizlenecek dosyalar", true),
     s(Sub::Addons, Cat::Addons, L::Package, "Eklenti mağazası", "Eklentileri ve temaları kurma, kaldırma", true),
     // one page per installed add-on that has settings (design 1.10, M23; FAQ #21, "where are setting": they were inside the add-on's
     // row of the store, under all the other cards); not installed, no page (`on_this_system`)
     s(Sub::AddonHyperDownload, Cat::Addons, L::CloudDownload, "hyperdownload", "İndirme klasörü, kendi penceresi, tarayıcı eklentisi", true),
     s(Sub::AddonHyperTask, Cat::Addons, L::Activity, "HyperTask", "Görev Yöneticisi yerine HyperTask, Ctrl+Shift+Esc", true),
-    s(Sub::AddonInalterm, Cat::Addons, L::SquareTerminal, "inalterm", "rustyfiles'ın terminali olarak inalterm", true),
+    s(Sub::AddonInalterm, Cat::Addons, L::SquareTerminal, "inalterm", "Skew Files'ın terminali olarak inalterm", true),
     s(Sub::AddonHypersnip, Cat::Addons, L::Scissors, "hypersnip", "Ekran alıntıları, çizim araçları, kendi ayarları", true),
     s(Sub::AddonHyperdrive, Cat::Addons, L::Cloud, "hyperdrive", "Bulut hesapları sürücü olarak", true),
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
@@ -242,7 +242,7 @@ pub fn cat_of(sub: Sub) -> Cat {
     info(sub).cat
 }
 
-/// Whether a sub-page has something on this system. On Linux the Dock and the rustyfiles desktop do not exist yet (they are
+/// Whether a sub-page has something on this system. On Linux the Dock and the skewfiles desktop do not exist yet (they are
 /// Windows' shell), and their pages were empty: they are left out of the list, the search and the links to them.
 /// An add-on's page is there only while the add-on is installed (design 1.10: the store's row says what it adds).
 pub fn on_this_system(sub: Sub) -> bool {
@@ -308,7 +308,7 @@ pub struct Target {
 
 /// The place `--settings=<address>#<id>` opens. The addresses of the new layout (`dock/start`, `system/backup`) are read first,
 /// then the old `category/sub` pairs, then the bare names, old and new; the old ones keep opening what they opened (the Dock's
-/// Settings button, DirectLook's, the tray menu, links people keep and support answers). An unknown name opens DirectLook's page,
+/// Settings button, SkewLook's, the tray menu, links people keep and support answers). An unknown name opens SkewLook's page,
 /// what the argument was first made for.
 ///
 /// WHY `#id` first (review F7): the id is split off before the name is lowercased, and kept as typed. Ids are field names, already
@@ -351,8 +351,8 @@ fn place_of_name(name: &str) -> Place {
         "advanced" => Place::cat(Cat::Advanced),
         "addons" => Place::sub(Sub::Addons),
         "about" => Place::sub(Sub::About),
-        // (DirectLook's own "Settings": its page, as before the categories)
-        "directlook" => Place::sub(Sub::LookWindow),
+        // (SkewLook's own "Settings": its page, as before the categories)
+        "skewlook" => Place::sub(Sub::LookWindow),
         // (the Overview's other name)
         "home" => Place::sub(drawn_on(New::Overview)),
         other => {
@@ -370,17 +370,17 @@ fn place_of_name(name: &str) -> Place {
 /// Old `category/sub` pairs that open another sub-page now (design 4.13): `shell/integration` was split into the Windows category's
 /// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what opens at the start went
 /// to Tabs and windows › "Klasör ve pencere açma" (`tabs/opening`, M18), and only the tips are left on General's startup page.
-/// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17). DirectLook's category is Previews (`preview`, M19), with
-/// the preview pane from Files and DirectLook's two last pages as one. General's language and backup pages and Advanced's pages are
+/// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17). SkewLook's category is Previews (`preview`, M19), with
+/// the preview pane from Files and SkewLook's two last pages as one. General's language and backup pages and Advanced's pages are
 /// System's now (`system`, M21), with the speed test inside Diagnostics; its seasonal page is Look and feel's Decorations (M22).
 pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("shell/integration", Sub::WindowsExplorer),
     ("general/startup", Sub::WindowsStartup),
     ("general/operations", Sub::FilesCopy),
     ("files/preview", Sub::FilesPreview),
-    ("directlook/window", Sub::LookWindow),
-    ("directlook/content", Sub::LookContent),
-    ("directlook/files", Sub::LookContent),
+    ("skewlook/window", Sub::LookWindow),
+    ("skewlook/content", Sub::LookContent),
+    ("skewlook/files", Sub::LookContent),
     ("general/language", Sub::GeneralLanguage),
     ("general/backup", Sub::GeneralBackup),
     ("general/seasonal", Sub::GeneralSeasonal),
@@ -431,8 +431,8 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::DualPane => Sub::TwinPane,
         P::ContextMenu => Sub::ContextMenu,
         P::PreviewPane => Sub::FilesPreview,
-        P::DirectLook => Sub::LookWindow,
-        P::DirectLookContent => Sub::LookContent,
+        P::SkewLook => Sub::LookWindow,
+        P::SkewLookContent => Sub::LookContent,
         P::HyperSearch => Sub::HyperSearch,
         P::SearchFiles => Sub::FileSearch,
         P::Shortcuts => Sub::Shortcuts,
@@ -526,7 +526,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::WindowsExplorer => "explorer",
         Sub::WindowsStartup => "startup",
         Sub::WindowsDialogs => "dialogs",
-        Sub::LookWindow => "directlook",
+        Sub::LookWindow => "skewlook",
         Sub::LookContent => "content",
         Sub::Addons => "addons",
         Sub::AddonHyperDownload => "hyperdownload",
@@ -563,7 +563,7 @@ mod tests {
             assert_eq!(place_from_arg(&pair).place, Some(Place::sub(want)), "{:?}", i.sub);
         }
         // every category has at least one sub-page that is ready (else it would be an empty entry in the list); on Linux the Dock
-        // and desktop's category has none since its Windows page left for "rustyfiles ve Windows" (M14), and the list leaves it out
+        // and desktop's category has none since its Windows page left for "Skew Files ve Windows" (M14), and the list leaves it out
         for (cat, _, _) in CATS {
             assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu) || (cfg!(target_os = "linux") && cat == Cat::Shell), "{cat:?} has nothing ready");
         }
@@ -580,14 +580,14 @@ mod tests {
         assert_eq!(windows, [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs]);
     }
 
-    /// Previews (design 1.7, M19): the preview pane from Files and DirectLook's pages, its two last ones as one; DirectLook's own
+    /// Previews (design 1.7, M19): the preview pane from Files and SkewLook's pages, its two last ones as one; SkewLook's own
     /// "Settings" and the old addresses still open its page.
     #[test]
-    fn previews_hold_the_pane_and_directlooks_pages() {
+    fn previews_hold_the_pane_and_skewlooks_pages() {
         let previews: Vec<Sub> = subs(Cat::Look).iter().map(|i| i.sub).collect();
         assert_eq!(previews, [Sub::FilesPreview, Sub::LookWindow, Sub::LookContent]);
         assert!(!subs(Cat::Files).iter().any(|i| i.sub == Sub::FilesPreview));
-        for (arg, sub) in [("preview", Sub::FilesPreview), ("files/preview", Sub::FilesPreview), ("directlook", Sub::LookWindow), ("directlook/files", Sub::LookContent), ("preview/content", Sub::LookContent)] {
+        for (arg, sub) in [("preview", Sub::FilesPreview), ("files/preview", Sub::FilesPreview), ("skewlook", Sub::LookWindow), ("skewlook/files", Sub::LookContent), ("preview/content", Sub::LookContent)] {
             assert_eq!(place_from_arg(arg).place, Some(Place::sub(sub)), "--settings={arg}");
         }
     }
@@ -625,8 +625,8 @@ mod tests {
         // a category's own name opens it (its first page)
         assert_eq!(open("files"), Some(Place::cat(Cat::Files)));
         assert_eq!(open("shell"), Some(Place::cat(Cat::Shell)));
-        // DirectLook's own "Settings" (its tray menu) opens its page, as it always did (review)
-        assert_eq!(open("directlook"), Some(Place::sub(Sub::LookWindow)));
+        // SkewLook's own "Settings" (its tray menu) opens its page, as it always did (review)
+        assert_eq!(open("skewlook"), Some(Place::sub(Sub::LookWindow)));
         // Edit panel in the control centre opens the page that holds its card (issue 3067)
         assert_eq!(open("shell/dockright"), Some(Place::sub(Sub::DockRight)));
         // a sub-page of the old page's category holds what the old page had
@@ -681,7 +681,7 @@ mod tests {
         Sub::AddonHypersnip,
         Sub::AddonHyperdrive,
     ];
-    /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
+    /// The categories it made, or gave a new address (`skewlook` is `preview` since M19; the old name still opens SkewLook).
     const NEW_CATS: [Cat; 4] = [Cat::Overview, Cat::Windows, Cat::Look, Cat::Advanced];
 
     /// Design 4.13's table of old arguments, line by line: the old argument, the address that names its place now, the sub-page it
@@ -735,10 +735,10 @@ mod tests {
         ("shell/dockright", "dock/tray", Sub::DockRight, false),
         ("shell/desktop", "dock/desktop", Sub::Desktop, false),
         ("shell/integration", "windows/explorer", Sub::WindowsExplorer, false),
-        ("directlook", "preview/directlook", Sub::LookWindow, false),
-        ("directlook/window", "preview/directlook", Sub::LookWindow, false),
-        ("directlook/content", "preview/content", Sub::LookContent, false),
-        ("directlook/files", "preview/content", Sub::LookContent, false),
+        ("skewlook", "preview/skewlook", Sub::LookWindow, false),
+        ("skewlook/window", "preview/skewlook", Sub::LookWindow, false),
+        ("skewlook/content", "preview/content", Sub::LookContent, false),
+        ("skewlook/files", "preview/content", Sub::LookContent, false),
         ("addons", "addons/store", Sub::Addons, true),
         ("addons/addons", "addons/store", Sub::Addons, false),
         ("addons/ferry", "addons/ferry", Sub::Ferry, false),
@@ -811,10 +811,10 @@ mod tests {
         }
         // two old sub names that are new names elsewhere keep their old targets as pairs (design 4.13)
         assert_eq!(place_from_arg("search/files").place, Some(Place::sub(Sub::FileSearch)));
-        assert_eq!(place_from_arg("directlook/files").place, Some(Place::sub(Sub::LookContent)));
+        assert_eq!(place_from_arg("skewlook/files").place, Some(Place::sub(Sub::LookContent)));
         assert_eq!(place_from_arg("appearance/window").place, Some(Place::sub(Sub::AppearanceWindow)));
-        assert_eq!(place_from_arg("directlook/window").place, Some(Place::sub(Sub::LookWindow)));
-        // a name that is none of these: DirectLook's page, what the argument was first made for
+        assert_eq!(place_from_arg("skewlook/window").place, Some(Place::sub(Sub::LookWindow)));
+        // a name that is none of these: SkewLook's page, what the argument was first made for
         for name in ["window", "xyz", "addons/xyz", "files/xyz"] {
             assert_eq!(place_from_arg(name).place, Some(Place::sub(Sub::LookWindow)), "--settings={name}");
         }

@@ -304,7 +304,7 @@ fn hover_media_cache() -> &'static parking_lot::Mutex<HoverMediaMap> {
 /// WHY (issue 3413, 1.2.2: five PNGs of 16 to 512 px exported again from Illustrator under the same names showed each other's
 /// sizes in the hover card, with the right names). The details were kept by the path alone and never read again, so a file
 /// replaced under its name showed the picture size, the duration or the page count of the file that had been there before,
-/// until rustyfiles was restarted.
+/// until skewfiles was restarted.
 fn hover_media_kept(map: &HoverMediaMap, path: &Path, stamp: HoverStamp) -> Option<Arc<HoverMedia>> {
     map.get(path).filter(|(read_for, _)| *read_for == stamp).map(|(_, media)| media.clone())
 }
@@ -1040,12 +1040,12 @@ pub enum FolderEvent {
     /// Space toggles the user's chosen previewer for the focused item.
     QuickLook,
     #[cfg(windows)]
-    CloudDirectLook,
+    CloudSkewLook,
     #[cfg(windows)]
     CloudFollow,
-    /// Esc closes the DirectLook window even when Space belongs to QuickLook (issue 1929).
-    CloseDirectLook,
-    /// Escape with nothing of the list's own to undo (no rename, no DirectLook): an Open / Save dialog closes on it (issue 389).
+    /// Esc closes the SkewLook window even when Space belongs to QuickLook (issue 1929).
+    CloseSkewLook,
+    /// Escape with nothing of the list's own to undo (no rename, no SkewLook): an Open / Save dialog closes on it (issue 389).
     Escape,
     /// Escape in the list with a name filter on and nothing selected: the filter goes, with the bar or box that holds its text
     /// (issue 5204).
@@ -1783,7 +1783,7 @@ enum Msg {
 /// The step a search is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SearchStage {
-    /// rustyfiles' own name index.
+    /// skewfiles' own name index.
     Index,
     /// Windows Search (names and contents) is asked.
     Windows,
@@ -2250,7 +2250,7 @@ pub struct FolderView {
     /// Tagged paths → (order, name) of their first tag, as of the last grouping by tag.
     tag_snap: Arc<std::collections::HashMap<PathBuf, (u32, String)>>,
     /// The folders of this listing that have Windows tags (from their `desktop.ini`), with the first of them: what Group by Tag uses
-    /// for a folder without a tag of rustyfiles' own (issue 655). Read off the UI thread when grouping by tag.
+    /// for a folder without a tag of skewfiles' own (issue 655). Read off the UI thread when grouping by tag.
     win_tags: Arc<std::collections::HashMap<PathBuf, String>>,
     /// Details rows (headers + items) when grouping; empty = identity with `visible`.
     rows: Vec<Row>,
@@ -3259,7 +3259,7 @@ impl FolderView {
             self.recycle = None; // fresh listing each visit
             self._bin_sub = None;
         }
-        // an archive browsed here: Windows' default app for archives can be rustyfiles too (a tip, once; suggest.rs)
+        // an archive browsed here: Windows' default app for archives can be skewfiles too (a tip, once; suggest.rs)
         if let Location::Path(path) = &to {
             if !rf_core::hyperdrive::is_cloud(path) && crate::archive_view::may_be_archive_name(path) {
                 crate::suggest::wanted(crate::suggest::Tip::Archives, cx);
@@ -4365,7 +4365,7 @@ impl FolderView {
             return None;
         }
         let e = self.entries.get(ei as usize)?;
-        // links are left out: rustyfiles draws their arrow itself
+        // links are left out: skewfiles draws their arrow itself
         if !e.link && !self.overlay_asked.contains(&e.name) {
             let name = e.name.clone();
             self.overlay_again.asking(e, Instant::now(), now_ms());
@@ -4802,7 +4802,7 @@ impl FolderView {
     }
 
     pub(crate) fn selected_is_single_dir(&self) -> bool {
-        // (Home's recent item, with rustyfiles' menu on it; and a selection left over where the rows are gone is read with `get`,
+        // (Home's recent item, with skewfiles' menu on it; and a selection left over where the rows are gone is read with `get`,
         // not by index)
         if let Some(p) = self.home_target() {
             return p.is_dir();
@@ -4816,7 +4816,7 @@ impl FolderView {
             || self.home_target().is_none() && !self.selected.is_empty() && self.selected.iter().all(|&i| self.entries.get(i as usize).is_some_and(|e| e.is_dir()))
     }
 
-    /// Settings › "rustyfiles' menu on Recent items" (issue 594): on Home, the recent item a click or a right click selected stands
+    /// Settings › "skewfiles' menu on Recent items" (issue 594): on Home, the recent item a click or a right click selected stands
     /// for the selection, so that the menu's commands (open, delete, copy, cut, properties, Windows' own) act on it. (Not "only with
     /// nothing selected": Home has no rows of its own, so a selection there is one left over from the folder before.)
     pub(crate) fn home_target(&self) -> Option<PathBuf> {
@@ -7113,9 +7113,9 @@ impl FolderView {
         cx.notify();
     }
 
-    /// The selection moves to the next or the previous item (DirectLook's arrow keys, see `workspace::step_quick_look`).
+    /// The selection moves to the next or the previous item (SkewLook's arrow keys, see `workspace::step_quick_look`).
     pub(crate) fn step_selection(&mut self, forward: bool, cx: &mut Context<Self>) {
-        // Start DirectLook at the picture the pane picked, even after a marquee left the cursor elsewhere.
+        // Start SkewLook at the picture the pane picked, even after a marquee left the cursor elsewhere.
         if self.renaming.is_none() && self.cursor_entry().is_none()
             && let Some(row) = selected_picture_row(&self.visible, &self.selected, &self.entries)
         {
@@ -7124,7 +7124,7 @@ impl FolderView {
         self.move_cursor(if forward { 1 } else { -1 }, false, cx);
     }
 
-    /// For Delete in DirectLook (`workspace::delete_from_quick_look`): when `shown` is the file under the cursor of this list, a
+    /// For Delete in SkewLook (`workspace::delete_from_quick_look`): when `shown` is the file under the cursor of this list, a
     /// file of a disk folder or of search results (not inside an archive, on a server or on a phone), the file to show once it is
     /// gone: the next file of the list, else the one before it, else none (`Some(None)`). `None`: not this list's to delete.
     /// Items are told apart by their full path: search results can hold several files of one name.
@@ -7143,7 +7143,7 @@ impl FolderView {
         look_delete_plan(&rows, at, shown)
     }
 
-    /// The file DirectLook shows after a delete from it: the list's cursor goes there as DirectLook's arrows take it (`None`: the
+    /// The file SkewLook shows after a delete from it: the list's cursor goes there as SkewLook's arrows take it (`None`: the
     /// list had no file left; the cursor stays where the list put it). The item is found by its full path, not its name (search
     /// results can hold several files of one name).
     pub(crate) fn cursor_to_shown(&mut self, shown: Option<&std::path::Path>, cx: &mut Context<Self>) {
@@ -10449,7 +10449,7 @@ impl FolderView {
             }
             LocationWay::NewTab => cx.emit(FolderEvent::OpenInNewTabSelecting(loc, name)),
             // (a window of its own with the file selected: what a second launch with Explorer's `/select,` gives)
-            LocationWay::NewWindow => crate::dock::actions::run_rustyfiles(crate::dock::actions::show_in_folder_args(target)),
+            LocationWay::NewWindow => crate::dock::actions::run_skewfiles(crate::dock::actions::show_in_folder_args(target)),
         }
     }
 
@@ -11034,11 +11034,11 @@ impl FolderView {
         true
     }
 
-    /// Ctrl+Enter: the file under the cursor shows in DirectLook, the app's own viewer, whatever its type and whatever program Enter
+    /// Ctrl+Enter: the file under the cursor shows in SkewLook, the app's own viewer, whatever its type and whatever program Enter
     /// (or a double click) gives it to. False, and the key goes on, where there is no such file: a folder, the ".." row, Home, a
-    /// phone's folder (its items have no path DirectLook can read), a rename, an Open / Save window, or DirectLook turned off.
-    pub(crate) fn open_in_directlook(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.renaming.is_some() || self.picking || !cx.global::<crate::settings::Settings>().directlook_enabled {
+    /// phone's folder (its items have no path SkewLook can read), a rename, an Open / Save window, or SkewLook turned off.
+    pub(crate) fn open_in_skewlook(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.renaming.is_some() || self.picking || !cx.global::<crate::settings::Settings>().skewlook_enabled {
             return false;
         }
         if matches!(self.location(), Location::Home | Location::Shell { .. }) || self.parent_row_focused(cx) {
@@ -11046,7 +11046,7 @@ impl FolderView {
         }
         #[cfg(windows)]
         if self.cloud_file().is_some() {
-            cx.emit(FolderEvent::CloudDirectLook);
+            cx.emit(FolderEvent::CloudSkewLook);
             return true;
         }
         let Some((path, e)) = self.preview_target() else { return false };
@@ -11095,7 +11095,7 @@ impl FolderView {
             #[cfg(windows)]
             if !self.picking && let Some(e) = self.entries.get(ei as usize).filter(|e| !e.is_dir()) {
                 if self.cursor_entry() == Some(ei) && crate::workspace::opens_in_look(Path::new(&*e.name), cx) {
-                    cx.emit(FolderEvent::CloudDirectLook);
+                    cx.emit(FolderEvent::CloudSkewLook);
                 } else {
                     self.open_cloud_files(&[ei], cx);
                 }
@@ -11211,7 +11211,7 @@ impl FolderView {
         } else if is_lnk(&path) {
             self.open_shortcut(path, cx);
         } else if crate::workspace::opens_in_look(&path, cx) {
-            // Settings → DirectLook → "Open pictures in DirectLook": the picture shows in the preview window instead of going to
+            // Settings → SkewLook → "Open pictures in SkewLook": the picture shows in the preview window instead of going to
             // the system's photo viewer, so the arrows in it (and on it) step through the folder it lies in
             crate::workspace::open_in_quick_look(path, e.size);
         } else {
@@ -11261,7 +11261,7 @@ impl FolderView {
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
         // (Enter: the file may be the one that plays under the pointer)
         crate::sound_tiles::stop(cx);
-        // Home's recent item, from rustyfiles' menu on it
+        // Home's recent item, from skewfiles' menu on it
         if let Some(path) = self.home_target() {
             // (a pinned network address is no path to look at: `navigate` connects its share, issue 6358)
             if crate::workspace::network_pin::opens_as_folder(&path) {
@@ -14115,7 +14115,7 @@ impl FolderView {
                             this.home_selected = Some(target.clone());
                             this.home_tile = None;
                             cx.notify();
-                            // Settings › "rustyfiles' menu on Recent items" (issue 594): its own menu, as on any item of a folder
+                            // Settings › "skewfiles' menu on Recent items" (issue 594): its own menu, as on any item of a folder
                             if crate::settings::home_recent_own_menu() {
                                 this.show_context_menu(false, window, cx);
                                 return;
@@ -14338,7 +14338,7 @@ impl FolderView {
                     .p_6()
                     .gap_4()
                     .when(!self.picking, |d| d.children(crate::suggest::invitation(p, now_ms, cx)))
-                    // what makes the most of rustyfiles, until closed (suggest.rs)
+                    // what makes the most of skewfiles, until closed (suggest.rs)
                     .when(crate::suggest::quick_setup_shown(cx), |d| d.child(crate::suggest::quick_setup(p, avail, cx)).child(div().h_2()))
                     .when(shown("quick"), |d| d.child(section(t!("Hızlı Erişim"))).child(pinned_grid).child(div().h_2()))
                     .children(drive_sections)
@@ -16253,7 +16253,7 @@ mod opens_as_folder_tests {
 }
 
 /// [`open_in_background`] for a file that may be a saved search or shortcut to a folder: that place is handed to `folder`
-/// (to open it in rustyfiles, as a folder would be), anything else goes to the shell as before. The link is read off the UI thread.
+/// (to open it in skewfiles, as a folder would be), anything else goes to the shell as before. The link is read off the UI thread.
 pub(crate) fn open_file_or_link(path: PathBuf, cx: &mut App, folder: impl FnOnce(Location, &mut App) + 'static) {
     if let Some(loc) = Location::from_saved_search_file(&path) {
         return folder(loc, cx);
@@ -16279,7 +16279,7 @@ fn remote_open_dir(url: &std::path::Path) -> PathBuf {
     let folder = url.parent().map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
     // FNV-1a: the same folder gets the same name in every run, and the address (which can hold an FTP password) is not written out
     let hash = folder.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    std::env::temp_dir().join("rustyfiles-ftp").join(format!("{hash:016x}"))
+    std::env::temp_dir().join("skewfiles-ftp").join(format!("{hash:016x}"))
 }
 
 pub(crate) fn open_in_background(path: PathBuf, cx: &mut App) {
@@ -16595,7 +16595,7 @@ impl Render for FolderView {
                     return;
                 }
                 if QUICK_LOOK_OPEN.load(Ordering::Relaxed) {
-                    cx.emit(FolderEvent::CloseDirectLook);
+                    cx.emit(FolderEvent::CloseSkewLook);
                     return;
                 }
                 if this.renaming.is_some() {
@@ -16629,8 +16629,8 @@ impl Render for FolderView {
                     this.open_selected(cx)
                 }
             }))
-            .on_action(cx.listener(|this, _: &OpenInDirectLook, _, cx| {
-                if !this.open_in_directlook(cx) {
+            .on_action(cx.listener(|this, _: &OpenInSkewLook, _, cx| {
+                if !this.open_in_skewlook(cx) {
                     cx.propagate();
                 }
             }))
@@ -16676,7 +16676,7 @@ impl Render for FolderView {
             }))
             .on_action(cx.listener(|this, _: &OpenSelectedInOtherPane, _, cx| {
                 if !this.open_selected_in_other_pane(cx) {
-                    // (nothing to open there: the keys go on to the command they had, as Ctrl+Enter to DirectLook)
+                    // (nothing to open there: the keys go on to the command they had, as Ctrl+Enter to SkewLook)
                     cx.propagate();
                 }
             }))
@@ -16893,10 +16893,10 @@ fn autoscroll_layer(anchor: Point<Pixels>, p: &Palette, cx: &mut Context<FolderV
         .into_any_element()
 }
 
-/// `RUSTYFILES_TRACE_LIVE=1`: log listing and live-update timings (benchmarks).
+/// `SKEWFILES_TRACE_LIVE=1`: log listing and live-update timings (benchmarks).
 fn trace_live() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("RUSTYFILES_TRACE_LIVE").is_some())
+    *ON.get_or_init(|| std::env::var_os("SKEWFILES_TRACE_LIVE").is_some())
 }
 
 /// What the first click of a possible double click was made on: the listing it was made in (`FolderView::load_serial`) and the
@@ -17574,7 +17574,7 @@ fn insert_step(cursor: Option<usize>, len: usize) -> Option<(Option<usize>, usiz
     })
 }
 
-/// Delete in DirectLook on a list whose rows are `rows` (each item's full path, and whether it is a folder) with the cursor on row
+/// Delete in SkewLook on a list whose rows are `rows` (each item's full path, and whether it is a folder) with the cursor on row
 /// `at`: `None` when that row is not the file `shown` (another item, a folder, a file of the same name in another folder), else
 /// the full path of the file to show once it is gone (`Some(None)`: none is left). Pure.
 fn look_delete_plan(rows: &[(Option<PathBuf>, bool)], at: usize, shown: &std::path::Path) -> Option<Option<PathBuf>> {
@@ -17737,7 +17737,7 @@ mod look_delete_tests {
         let a2 = PathBuf::from(r"C:\two\a.jpg");
         let b = PathBuf::from(r"C:\two\b.jpg");
         let rows = vec![(Some(a1.clone()), false), (Some(a2.clone()), false), (Some(b.clone()), false)];
-        // Delete on the second a.jpg acts on it (the cursor is on it) and DirectLook goes on to the row after it
+        // Delete on the second a.jpg acts on it (the cursor is on it) and SkewLook goes on to the row after it
         assert_eq!(look_delete_plan(&rows, 1, &a2), Some(Some(b.clone())));
         // ... and not when the cursor is on the first a.jpg: that is another file of the same name
         assert_eq!(look_delete_plan(&rows, 0, &a2), None);
@@ -18547,7 +18547,7 @@ fn valid_item_drop(sources: &[PathBuf], target: &std::path::Path, is_dir: bool) 
 /// `start_drag_out` asks for does nothing on Linux (`rf_win::dnd::drag_out` is a stub there), so a drag out of the window handed
 /// nothing to the other program. With a GPUI drag running, GPUI gives the dragged files to the compositor as a `text/uri-list` once
 /// the held button leaves the window (Wayland; rf-gpui has no outbound drag on X11 yet). Inside the window the GPUI drag carries
-/// nothing that a drop target here takes, so what a drag does in rustyfiles stays as it was.
+/// nothing that a drop target here takes, so what a drag does in skewfiles stays as it was.
 #[cfg(target_os = "linux")]
 fn file_drag_source(row: Stateful<Div>, cx: &Context<FolderView>) -> Stateful<Div> {
     let view = cx.entity().downgrade();
@@ -18947,7 +18947,7 @@ mod selected_picture_tests {
     use rf_core::{Entry, EntryKind};
 
     #[test]
-    fn directlook_steps_from_the_displayed_row_even_in_reverse_order() {
+    fn skewlook_steps_from_the_displayed_row_even_in_reverse_order() {
         let entries = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"]
             .map(|name| Entry::new(name, EntryKind::File, 1, 1, 1, 0));
         let visible = [4, 3, 2, 1, 0];
@@ -19376,7 +19376,7 @@ mod remote_open_dir_tests {
         assert_ne!(a, remote_open_dir(Path::new("sftp://me@h/srv/b/notes.txt")), "another folder");
         assert_ne!(a, remote_open_dir(Path::new("sftp://me@other/srv/a/notes.txt")), "another server");
         assert_ne!(remote_open_dir(Path::new("sftp://me@h/x.txt")), remote_open_dir(Path::new("sftp://me@g/x.txt")), "two servers' roots");
-        assert!(a.starts_with(std::env::temp_dir().join("rustyfiles-ftp")));
+        assert!(a.starts_with(std::env::temp_dir().join("skewfiles-ftp")));
         let ftp = remote_open_dir(Path::new("ftp://user:secret@h/a/notes.txt"));
         assert!(!ftp.to_string_lossy().contains("secret"), "a password in the address is not written out");
     }

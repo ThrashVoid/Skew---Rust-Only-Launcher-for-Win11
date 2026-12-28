@@ -233,7 +233,7 @@ impl Selection {
         }))
     }
 
-    /// DirectLook routes keys through the viewer even when activation moved focus.
+    /// SkewLook routes keys through the viewer even when activation moved focus.
     pub fn viewer(mut self) -> Self {
         self.viewer = true;
         self

@@ -63,8 +63,8 @@ icon = "archive"
 en = "Edit a file inside an archive"
 tr = "Arşivdeki dosyayı düzenleyin"
 [card.text]
-en = "Open a file from an archive, change it and save it: rustyfiles offers to put it back. Chinese, Japanese and Korean names in a zip are right in any region."
-tr = "Arşivden bir dosya açın, değiştirip kaydedin; rustyfiles onu arşive geri koymayı öneriyor. Bir zip'teki Çince, Japonca ve Korece adlar her bölgede doğru çıkıyor."
+en = "Open a file from an archive, change it and save it: skewfiles offers to put it back. Chinese, Japanese and Korean names in a zip are right in any region."
+tr = "Arşivden bir dosya açın, değiştirip kaydedin; skewfiles onu arşive geri koymayı öneriyor. Bir zip'teki Çince, Japonca ve Korece adlar her bölgede doğru çıkıyor."
 
 [[card]]
 icon = "keyboard"

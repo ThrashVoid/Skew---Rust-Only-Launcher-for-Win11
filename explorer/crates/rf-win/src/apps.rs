@@ -88,7 +88,7 @@ type TargetArgs = (Option<PathBuf>, Option<String>);
 /// Start menu shortcuts that "All apps" does not list yet, as entries of their own (their id is the shortcut file).
 /// Also returns each shortcut's already-resolved `(target, args)` so deduplication does not re-open the `.lnk` file.
 ///
-/// WHY: the AppsFolder takes in a new Start menu shortcut only while Explorer runs. With rustyfiles as the shell, inalterm's and
+/// WHY: the AppsFolder takes in a new Start menu shortcut only while Explorer runs. With skewfiles as the shell, inalterm's and
 /// HyperTask's entries made at 02:27 were still missing from it minutes later (2026-12-16), so a program installed in shell mode
 /// was never found by Start's search. A shortcut to a document or web page is left out, as in [`list`].
 fn unlisted_shortcuts(apps: &[App], known: &mut HashMap<String, TargetArgs>) -> Vec<App> {

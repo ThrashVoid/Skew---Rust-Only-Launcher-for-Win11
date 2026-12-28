@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(finished("avahi-browse", "echo Daemon not running >&2; exit 1", limit), Err("avahi-browse: Daemon not running".into()));
         assert_eq!(finished("gio", "echo gio: network:///: Timed out >&2; exit 2", limit), Err("gio: network:///: Timed out".into()));
         assert_eq!(finished("gio", "echo gio: network:///: Operation not supported >&2; exit 2", limit), Err("GVfs is not installed".into()));
-        assert_eq!(start("rustyfiles-no-such-program", &[]).err().unwrap().to_string(), "rustyfiles-no-such-program is not installed");
+        assert_eq!(start("skewfiles-no-such-program", &[]).err().unwrap().to_string(), "skewfiles-no-such-program is not installed");
     }
 
     #[test]

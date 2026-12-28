@@ -638,7 +638,7 @@ pub fn mail_body(paragraphs: &[Arc<Rich>], window: &Window, cx: &App) -> AnyElem
 }
 
 /// Plain text (a text file in the file manager's preview pane), each line in its own direction: a line whose first strong
-/// letter is right-to-left stands at the right edge and is cut into rows in reading order, as in DirectLook's text viewer; any
+/// letter is right-to-left stands at the right edge and is cut into rows in reading order, as in SkewLook's text viewer; any
 /// other line is drawn as before. A text without right-to-left letters is drawn as one text, as it always was.
 pub fn plain_text(text: &SharedString, window: &Window, cx: &App) -> AnyElement {
     if !crate::input::has_rtl(text) {
@@ -652,7 +652,7 @@ pub fn plain_text(text: &SharedString, window: &Window, cx: &App) -> AnyElement 
         .children(text.lines().map(|line| {
             if crate::input::first_strong_is_rtl(line) {
                 let at = line.as_ptr() as usize - text.as_ptr() as usize;
-                // (a tab as four spaces, as in DirectLook's text viewer: inside a right-to-left row a tab's width came out wrong and
+                // (a tab as four spaces, as in SkewLook's text viewer: inside a right-to-left row a tab's width came out wrong and
                 // the row ran past the right edge)
                 let line = line.trim_end().replace('\t', "    ");
                 let rich = Rich { spans: vec![(0..line.len(), Marks::default())], text: line, direction: Some(true), at, ..Rich::default() };

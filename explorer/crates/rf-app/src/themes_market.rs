@@ -1,8 +1,8 @@
-//! The themes of the Add-ons store: `themes.json` in rustyfiles' own repository lists themes (a `theme.toml` each, see `themes.rs` and
+//! The themes of the Add-ons store: `themes.json` in skewfiles' own repository lists themes (a `theme.toml` each, see `themes.rs` and
 //! `docs/themes.md`), and one click brings one into the themes folder. Like the add-ons' list, nothing is downloaded until the user
 //! clicks, and a file whose SHA-256 is not the listed one is not written.
 //!
-//! `RUSTYFILES_THEMES_MANIFEST` names another list (a URL, or a file path) for testing.
+//! `SKEWFILES_THEMES_MANIFEST` names another list (a URL, or a file path) for testing.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::addons::{FileRef, Maker};
 
-pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/themes.json";
+pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/gelenmedya/skewfiles/main/themes.json";
 
 /// A `theme.toml` is a few KB of colours: a download that goes past this is not one, and is stopped.
 const MAX_FILE: u64 = 256 * 1024;
@@ -30,7 +30,7 @@ pub struct ThemeInfo {
     pub name: String,
     #[serde(default)]
     pub author: Option<String>,
-    /// "rustyfiles" or "community" (missing: rustyfiles).
+    /// "skewfiles" or "community" (missing: skewfiles).
     #[serde(default)]
     pub by: Option<String>,
     /// "dark" or "light": the side the theme leads with, for the store's Dark / Light filter (missing: both).
@@ -57,7 +57,7 @@ impl ThemeInfo {
 
 /// Reads the list (blocking: call it off the UI thread).
 pub fn fetch_list() -> Result<ThemeList, String> {
-    let from = std::env::var("RUSTYFILES_THEMES_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
+    let from = std::env::var("SKEWFILES_THEMES_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
     serde_json::from_slice(&crate::addons::read_source_max(&from, MAX_LIST)?).map_err(|e| e.to_string())
 }
 
@@ -140,13 +140,13 @@ mod tests {
     }
 
     #[test]
-    fn who_made_a_theme_defaults_to_rustyfiles() {
+    fn who_made_a_theme_defaults_to_skewfiles() {
         let list: ThemeList = serde_json::from_str(
             r##"{"themes":[{"id":"a","name":"A","version":"1","file":{"url":"u","sha256":"s"}},
                           {"id":"b","name":"B","version":"1","by":"community","author":"chip","colors":["#000000","#ffffff"],"file":{"url":"u","sha256":"s"}}]}"##,
         )
         .unwrap();
-        assert_eq!(list.themes[0].maker(), Maker::Rustyfiles);
+        assert_eq!(list.themes[0].maker(), Maker::Skewfiles);
         assert_eq!(list.themes[1].maker(), Maker::Community);
         assert_eq!(list.themes[1].author.as_deref(), Some("chip"));
         assert_eq!(list.themes[1].colors.len(), 2);
@@ -165,7 +165,7 @@ mod tests {
             assert!(valid_id(&t.id), "{}", t.id);
             // (ours sit in themes\<id>, the community's converted ones in themes\zed\<id>)
             let rel = if t.maker() == Maker::Community { format!("zed/{}", t.id) } else { t.id.clone() };
-            let base = format!("https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/themes/{rel}");
+            let base = format!("https://raw.githubusercontent.com/gelenmedya/skewfiles/main/themes/{rel}");
             assert!(t.appearance.as_deref().is_none_or(|a| a == "dark" || a == "light"), "{}: appearance", t.id);
             let theme = if t.file.url.ends_with(".zip") {
                 let prefix = format!("{base}/");

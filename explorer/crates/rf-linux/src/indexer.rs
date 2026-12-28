@@ -38,7 +38,7 @@ pub fn entries_so_far() -> Vec<(PathBuf, usize)> { Vec::new() }
 pub fn release_drive(_letter: char) -> usize { 0 }
 
 // Pass one literal word to Baloo. Its query operators and glob syntax differ
-// from RustyFiles, so check the full expression again using the normal matcher.
+// from SkewFiles, so check the full expression again using the normal matcher.
 fn term(pattern: &str) -> Option<&str> {
     pattern.split(|c: char| !c.is_alphanumeric())
         .filter(|s| !s.is_empty() && !matches!(*s, "AND" | "OR"))

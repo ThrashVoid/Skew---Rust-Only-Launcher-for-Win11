@@ -1,7 +1,7 @@
 //! Settings -> Dosya türleri: the user's own programs for kinds of files (`rf_core::openrules`). A list per group of extensions; its
 //! first program opens such a file on a double click, all of them stand first under "Open with". Everything is changed in place:
 //! the extensions are asked for in a small dialog, a program is chosen in a file dialog or typed as a path, and the order is changed
-//! with the arrows. Only rustyfiles follows the lists; Windows' own defaults are not touched.
+//! with the arrows. Only skewfiles follows the lists; Windows' own defaults are not touched.
 
 use rf_ui::{Icon, IconName as L, tokens::icon};
 use gpui::*;
@@ -141,7 +141,7 @@ fn delete_dialog(ix: usize, window: &mut Window, cx: &mut App) {
     );
 }
 
-/// For a process that was started long ago and does not hear of a change of the settings (DirectLook stays in the background): takes
+/// For a process that was started long ago and does not hear of a change of the settings (SkewLook stays in the background): takes
 /// the lists from the settings file as it is now, just before a file is opened. A small file read, on the thread that opens.
 pub(crate) fn follow_file() {
     if let Some(s) = Settings::load_readonly() {
@@ -283,7 +283,7 @@ pub fn page(p: &Palette, s: &Settings) -> Vec<AnyElement> {
                 p,
                 L::AppWindow,
                 t!("Dosya türlerine göre programlar").into(),
-                Some(t!("Bir dosya türü için kendi program listenizi yapın: listedeki ilk program o türü çift tıklamada açar, hepsi sağ tık menüsündeki \"Birlikte aç\"ın başında durur. Programlar yollarıyla verilir; Windows'un tanımadığı bir program da olabilir. Bu listelere yalnızca rustyfiles uyar, Windows'un varsayılan programları değişmez.").into()),
+                Some(t!("Bir dosya türü için kendi program listenizi yapın: listedeki ilk program o türü çift tıklamada açar, hepsi sağ tık menüsündeki \"Birlikte aç\"ın başında durur. Programlar yollarıyla verilir; Windows'un tanımadığı bir program da olabilir. Bu listelere yalnızca Skew Files uyar, Windows'un varsayılan programları değişmez.").into()),
                 Some(button("or-new", p, t!("Yeni tür"), |window, cx| ask_exts(None, window, cx))),
             ))
             .into_any_element(),

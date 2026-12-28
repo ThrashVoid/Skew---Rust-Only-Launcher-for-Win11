@@ -178,7 +178,7 @@ fn scratch_next_to(path: &Path) -> Result<(PathBuf, std::fs::File)> {
     for _ in 0..32 {
         // (a random name: one that can be guessed could be made by someone else first)
         let n = std::collections::hash_map::RandomState::new().build_hasher().finish();
-        let tmp = dir.join(format!(".rustyfiles-rotate-{n:016x}"));
+        let tmp = dir.join(format!(".skewfiles-rotate-{n:016x}"));
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(f) => return Ok((tmp, f)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -440,7 +440,7 @@ mod tests {
         assert!(rotate(&cut, true).is_err());
         assert!(rotate(&s.file("missing.jpg"), true).is_err());
         let names: Vec<_> = std::fs::read_dir(&s.0).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-        assert!(names.iter().all(|n| !n.starts_with(".rustyfiles-rotate-")), "no scratch file is left: {names:?}");
+        assert!(names.iter().all(|n| !n.starts_with(".skewfiles-rotate-")), "no scratch file is left: {names:?}");
     }
 
     #[test]

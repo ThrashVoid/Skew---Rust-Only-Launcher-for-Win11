@@ -59,8 +59,8 @@ pub(crate) enum Page {
     DualPane,
     ContextMenu,
     PreviewPane,
-    DirectLook,
-    DirectLookContent,
+    SkewLook,
+    SkewLookContent,
     HyperSearch,
     SearchFiles,
     Shortcuts,
@@ -99,7 +99,7 @@ impl Page {
         Page::FilesSizes, Page::FilesTags, Page::FilesAliases, Page::FilesTypes,
         Page::TabsOpening, Page::Tabs, Page::DualPane,
         Page::ContextMenu,
-        Page::PreviewPane, Page::DirectLook, Page::DirectLookContent,
+        Page::PreviewPane, Page::SkewLook, Page::SkewLookContent,
         Page::HyperSearch, Page::SearchFiles,
         Page::Shortcuts, Page::ShortcutsGlobal, Page::Mouse, Page::HyperMouse,
         Page::AddonStore, Page::AddonHyperDownload, Page::AddonHyperTask, Page::AddonInalterm, Page::AddonHypersnip,
@@ -147,8 +147,8 @@ impl Page {
             Page::DualPane => "tabs/dualpane",
             Page::ContextMenu => "contextmenu",
             Page::PreviewPane => "preview/pane",
-            Page::DirectLook => "preview/directlook",
-            Page::DirectLookContent => "preview/content",
+            Page::SkewLook => "preview/skewlook",
+            Page::SkewLookContent => "preview/content",
             Page::HyperSearch => "search/hypersearch",
             Page::SearchFiles => "search/files",
             Page::Shortcuts => "input/shortcuts",
@@ -181,7 +181,7 @@ impl Page {
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Role {
-    /// The page's one master switch at the top (Use the rustyfiles Dock, DirectLook, HyperSearch, Alt+Tab, the desktop, Ferry):
+    /// The page's one master switch at the top (Use the skewfiles Dock, SkewLook, HyperSearch, Alt+Tab, the desktop, Ferry):
     /// the other rows need it through `Needs`, it is nobody's parent.
     Hero,
     /// A row of its own on the page (with or without children under it).
@@ -732,12 +732,12 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("preview_width", Some(PreviewPane), State),
     p("preview_height", Some(PreviewPane), State),
     p("preview_picture_height", Some(PreviewPane), State),
-    // 1.7 preview/directlook
-    p("directlook_enabled", Some(DirectLook), Hero),
-    p("space_quicklook", Some(DirectLook), Top),
-    p("space_seer", Some(DirectLook), Top),
-    p("quicklook_path", Some(DirectLook), Child),
-    p("look_pictures_open", Some(DirectLook), Top),
+    // 1.7 preview/skewlook
+    p("skewlook_enabled", Some(SkewLook), Hero),
+    p("space_quicklook", Some(SkewLook), Top),
+    p("space_seer", Some(SkewLook), Top),
+    p("quicklook_path", Some(SkewLook), Child),
+    p("look_pictures_open", Some(SkewLook), Top),
     // 1.8 search/hypersearch
     p("quick_search", Some(HyperSearch), Hero),
     p("quick_search_win_key", Some(HyperSearch), Child),
@@ -920,7 +920,7 @@ pub(crate) enum Needs {
     /// space between the two is a setting only then; with Start at the left and the apps in the middle the screen decides it, and
     /// the row looked broken (issue 3158).
     StartBeside,
-    /// rustyfiles is the Windows shell: the two keys left to another program (issue 4296) are Windows' own otherwise.
+    /// skewfiles is the Windows shell: the two keys left to another program (issue 4296) are Windows' own otherwise.
     AsShell,
     /// The same, and our clipboard history (which takes Win+V while it is on) off.
     AsShellNoHistory,
@@ -984,11 +984,11 @@ impl Needs {
             Needs::Glass => t!("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar."),
             Needs::Taskbar => t!("Windows görev çubuğu gizlenmiyor: bu ayar yalnızca “Dock çalışırken Windows görev çubuğunu gizle” açıkken işe yarar."),
             Needs::StartBeside => t!("Görev çubuğu düzeni “Başlat solda, uygulamalar ortada”: bu ayar yalnızca Başlat ile uygulamalar yan yana dururken işe yarar."),
-            Needs::AsShell => t!("Yalnızca rustyfiles Windows kabuğuyken işe yarar."),
-            Needs::AsShellNoHistory => t!("rustyfiles pano geçmişi açıkken Win+V onundur."),
-            Needs::OwnStart => t!("Windows'un Başlat menüsü seçili: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” açıkken işe yarar."),
-            Needs::WinKey => t!("Windows tuşu rustyfiles Başlat'ını açmıyor: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” ve “Windows tuşu rustyfiles Başlat'ını açsın” açıkken işe yarar."),
-            Needs::Switcher => t!("Alt+Tab Windows'unkini açıyor: bu ayar yalnızca “Alt+Tab rustyfiles'ın pencere değiştiricisini açsın” açıkken işe yarar."),
+            Needs::AsShell => t!("Yalnızca Skew Files Windows kabuğuyken işe yarar."),
+            Needs::AsShellNoHistory => t!("Skew Files pano geçmişi açıkken Win+V onundur."),
+            Needs::OwnStart => t!("Windows'un Başlat menüsü seçili: bu ayar yalnızca “Skew Files Başlat menüsünü kullan” açıkken işe yarar."),
+            Needs::WinKey => t!("Windows tuşu Skew Files Başlat'ını açmıyor: bu ayar yalnızca “Skew Files Başlat menüsünü kullan” ve “Windows tuşu Skew Files Başlat'ını açsın” açıkken işe yarar."),
+            Needs::Switcher => t!("Alt+Tab Windows'unkini açıyor: bu ayar yalnızca “Alt+Tab Skew Files'ın pencere değiştiricisini açsın” açıkken işe yarar."),
             Needs::TrayHost => t!("Programların tepsi simgeleri Dock'ta değil: bu ayar yalnızca “Programların tepsi simgeleri Dock'ta” açıkken işe yarar."),
             Needs::SeparateIslands => t!("Bu ayar yalnızca ayrı adalar düzeninde geçerlidir; Tek ada veya Her zaman tek çubuk seçiliyken kullanılamaz."),
             Needs::NormalBatteryIcon => t!("Bu ayar yalnızca normal pil simgesini değiştirir; dolu blok görünümü sayıyı her zaman gösterir."),
@@ -1092,7 +1092,7 @@ pub(crate) struct RowMenu {
     pub default: Option<String>,
     /// Puts the row back to its default. Through the control's own setter where it has one, so what a setter keeps together (the
     /// Dock's style and its backdrop) stays together. `None`: the row cannot be reset from here (it is held, as the Dock switch is
-    /// while rustyfiles is the shell).
+    /// while skewfiles is the shell).
     pub reset: Option<std::rc::Rc<dyn Fn(&mut Settings)>>,
 }
 
@@ -1304,7 +1304,7 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("scrollbar_always", "Kaydırma çubuğu hep görünsün", Shown::Switch),
     ("show_scrollbar", "Kaydırma çubuğunu göster", Shown::Switch),
     ("show_statusbar", "Durum çubuğunu göster", Shown::Switch),
-    ("hide_app_name_in_title", "Pencere başlığında \" - rustyfiles\" gizle", Shown::Switch),
+    ("hide_app_name_in_title", "Pencere başlığında \" - Skew Files\" gizle", Shown::Switch),
     ("statusbar_media_duration", "Durum çubuğunda toplam medya süresi", Shown::Switch),
     ("windows_file_explorer_theme", "Windows Dosya Gezgini gibi görünsün", Shown::Switch),
     ("bookmarks_bar", "Yer imleri çubuğu", Shown::Switch),
@@ -1346,11 +1346,11 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("last_tab_close", "Son sekme kapatılınca", Shown::Name),
     ("close_unused_tabs_hours", "Kullanılmayan sekmeleri kapat", Shown::Name),
     ("launch_in_new_window", "Başka programlardan açılan klasörler şurada açılsın", Shown::Name),
-    ("reuse_window_on_launch", "rustyfiles'ı yeniden başlatmak açık pencereyi öne getirsin", Shown::Switch),
+    ("reuse_window_on_launch", "Skew Files'ı yeniden başlatmak açık pencereyi öne getirsin", Shown::Switch),
     ("new_tab_address", "Yeni sekmede adres çubuğuna yaz", Shown::Switch),
     ("new_tab_folder", "Yeni sekmenin klasörü", Shown::Name),
     ("new_tab_opens", "Yeni sekme şunu açar", Shown::Name),
-    ("startup", "rustyfiles açılınca", Shown::Name),
+    ("startup", "Skew Files açılınca", Shown::Name),
     ("startup_pages", "Belirli sayfalar", Shown::Name),
     ("pages_in_new_tab", "Ayarlar ve Geri Dönüşüm Kutusu yeni sekmede açılsın", Shown::Switch),
     ("reuse_existing_tab", "Klasör zaten bir sekmede açıksa yenisini açmak yerine o sekmeye geç", Shown::Switch),
@@ -1495,9 +1495,9 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("menu_side_buttons", "Benzer komutlar satırın yanında düğme olarak", Shown::Switch),
     ("menu_windows_icons", "Windows'un simgeleri: menülerde", Shown::Switch),
     ("show_flatten", "Düzleştirme seçeneğini göster", Shown::Switch),
-    ("shell_clip_panel", "Win+V ile rustyfiles pano geçmişini aç", Shown::Switch),
+    ("shell_clip_panel", "Win+V ile Skew Files pano geçmişini aç", Shown::Switch),
     ("clip_keep_pins", "Sabitlenenler yeniden başlatınca da kalsın", Shown::Switch),
-    ("emoji_panel", "Win+. ile rustyfiles emoji panelini aç", Shown::Switch),
+    ("emoji_panel", "Win+. ile Skew Files emoji panelini aç", Shown::Switch),
     ("emoji_panel_stay_open", "Emoji ekledikten sonra paneli açık tut", Shown::Switch),
     ("palette_folder_history", "Komut paletinde geçmiş klasörleri göster", Shown::Switch),
     ("tab_focus_cycle", "Tab ile gezinme", Shown::Name),
@@ -1518,22 +1518,22 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("quick_search_recent", "Boşken son kullanılanları göster", Shown::Switch),
     ("web_search", "Web araması", Shown::Name),
     ("index_hard_drives", "Sabit diskleri de dizinle", Shown::Switch),
-    ("name_index", "rustyfiles'ın ad dizini (hızlı)", Shown::Switch),
+    ("name_index", "Skew Files'ın ad dizini (hızlı)", Shown::Switch),
     ("search_index", "Windows Arama dizini (dosya içerikleri, kind:, size:)", Shown::Switch),
-    ("catch_explorer_windows", "Explorer pencereleri rustyfiles'a taşınsın", Shown::Switch),
-    ("picker_see_through", "Aç / Kaydet penceresinde de HyperGlass", Shown::Switch),
+    ("catch_explorer_windows", "Explorer pencereleri Skew Files'a taşınsın", Shown::Switch),
+    ("picker_see_through", "Aç / Kaydet penceresinde de Skew Glass", Shown::Switch),
     ("picker_sidebar_rail", "Aç / Kaydet penceresinde kenar çubuğu açık", Shown::Flipped),
     ("dialog_placement", "Aç / Kaydet penceresi nerede açılsın", Shown::Name),
-    ("dialog_auto_jump", "Aç / Kaydet penceresi açık rustyfiles klasöründe başlasın", Shown::Switch),
+    ("dialog_auto_jump", "Aç / Kaydet penceresi açık Skew Files klasöründe başlasın", Shown::Switch),
     ("dialog_windows_apps", "Windows'un Aç / Kaydet penceresini alan programlar", Shown::Name),
-    ("directlook_enabled", "DirectLook: Boşlukla önizleme", Shown::Switch),
+    ("skewlook_enabled", "Skew Look: Boşlukla önizleme", Shown::Switch),
     ("quicklook_path", "QuickLook program yolu", Shown::Name),
-    ("look_pictures_open", "Çift tıklama resimleri DirectLook'ta açsın", Shown::Switch),
+    ("look_pictures_open", "Çift tıklama resimleri Skew Look'ta açsın", Shown::Switch),
     ("addons_auto_update", "Eklentileri kendiliğinden güncelle", Shown::Switch),
     ("addons_in_start", "Eklentiler Başlat menüsünde", Shown::Switch),
     ("hd_downloads", "İndirme klasörü", Shown::Name),
     ("hd_own_window", "İndirilenler ayrı pencerede açılsın", Shown::Switch),
-    ("hd_downloads_in_tab", "İndirilenler rustyfiles sekmesinde açılsın", Shown::Switch),
+    ("hd_downloads_in_tab", "İndirilenler Skew Files sekmesinde açılsın", Shown::Switch),
     ("hd_torrent_notices", "Torrent başlayınca ve bitince bildir", Shown::Switch),
     ("hypertask_key", "Ctrl+Shift+Esc HyperTask'i açsın", Shown::Switch),
     ("hypersnip_snip", "Ekran alıntısını hypersnip alsın", Shown::Switch),
@@ -1569,7 +1569,7 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("mount_disk_images_on_open", "Disk kalıplarını çift tıklayınca bağla", Shown::Switch),
     ("recycle_after_extract", "Çıkardıktan sonra arşivi Geri Dönüşüm Kutusu'na taşı", Shown::Switch),
     ("folder_sizes_button", "Tüm klasör boyutları için düğme", Shown::Switch),
-    ("preview_pdf_own", "PDF dosyalarını rustyfiles gösterir", Shown::Switch),
+    ("preview_pdf_own", "PDF dosyalarını Skew Files gösterir", Shown::Switch),
     ("swipe_history", "İki parmakla kaydırarak geri veya ileri git", Shown::Switch),
     ("docx_template", "DOCX şablonu", Shown::Name),
     ("middle_click_up", "Orta tuşa tıklayınca üst klasöre çık", Shown::Switch),
@@ -1671,10 +1671,10 @@ pub(crate) fn place_of(field: &str) -> Option<&'static Place> {
 }
 
 /// What the row's "Copy link" copies (design 4.13, M31): the command line that opens the setting's page at its row,
-/// `rustyfiles.exe --settings=dock/dock#dock_autohide`. `None` for a field with no page.
+/// `skewfiles.exe --settings=dock/dock#dock_autohide`. `None` for a field with no page.
 pub(crate) fn link_of(field: &str) -> Option<String> {
     let page = place_of(field)?.page?;
-    Some(format!("rustyfiles.exe --settings={}#{field}", page.address()))
+    Some(format!("skewfiles.exe --settings={}#{field}", page.address()))
 }
 
 // ---------------------------------------------------------------- the trail of the redesign's renames and moves (design 4.14, M31)
@@ -2067,7 +2067,7 @@ impl Knob {
         for pl in PLACEMENT.iter().filter(|pl| matches!(pl.role, Role::Hero | Role::Top | Role::Child)) {
             let Some(page) = pl.page else { continue };
             let link = link_of(pl.field).unwrap();
-            let arg = link.strip_prefix("rustyfiles.exe --settings=").expect("the command line");
+            let arg = link.strip_prefix("skewfiles.exe --settings=").expect("the command line");
             for arg in [arg.to_string(), arg.replacen(page.address(), &page.address().to_uppercase(), 1)] {
                 let target = crate::settings_nav::place_from_arg(&arg);
                 assert_eq!(target.place.and_then(|p| p.sub), Some(crate::settings_nav::drawn_on(page)), "{link}");

@@ -1,5 +1,5 @@
 //! What a Linux / Android / embedded program says about itself (ELF header, program headers and
-//! the dynamic section), for DirectLook's info card. Reads the first part of the file only.
+//! the dynamic section), for SkewLook's info card. Reads the first part of the file only.
 //! Shared by the Windows and the Linux app.
 
 use std::io::{Read, Seek, SeekFrom};

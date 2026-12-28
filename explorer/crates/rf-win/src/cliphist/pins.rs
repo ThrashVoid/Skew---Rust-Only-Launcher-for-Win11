@@ -170,7 +170,7 @@ fn crypt(data: &[u8], seal: bool) -> io::Result<Vec<u8>> {
     let mut output = CRYPT_INTEGER_BLOB::default();
     unsafe {
         if seal {
-            CryptProtectData(&input, w!("rustyfiles"), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+            CryptProtectData(&input, w!("skewfiles"), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
         } else {
             CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
         }

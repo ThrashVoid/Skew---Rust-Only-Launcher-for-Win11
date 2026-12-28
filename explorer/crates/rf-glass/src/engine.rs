@@ -519,7 +519,7 @@ impl Stats {
     }
 }
 
-/// Why the engine thread woke, counted per cause and logged with the other statistics (`RUSTYFILES_GLASS_STATS=1`). On the capture-session
+/// Why the engine thread woke, counted per cause and logged with the other statistics (`SKEWFILES_GLASS_STATS=1`). On the capture-session
 /// path the thread was seen waking about 500 times a second on a desktop where nothing changed behind the glass, and the reason was not
 /// found by reading the code; these counters are there to find it on a live desktop instead of guessing.
 #[derive(Default)]
@@ -1152,7 +1152,7 @@ pub(super) fn run(rx: Receiver<Cmd>) {
         // window and monitor rectangles must come back in device pixels whatever the process was started as
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    let stats_on = std::env::var("RUSTYFILES_GLASS_STATS").is_ok_and(|v| v == "1");
+    let stats_on = std::env::var("SKEWFILES_GLASS_STATS").is_ok_and(|v| v == "1");
     let mut e = Engine::new(rx);
     e.stats_on = stats_on;
     while e.step() {}
@@ -1703,7 +1703,7 @@ impl Engine {
         };
         match tried {
             Some(Ok(m)) => {
-                log::info!("glass: a capture session could be made again; going back to it, rustyfiles windows are visible to screenshots and recordings again");
+                log::info!("glass: a capture session could be made again; going back to it, Skew Files windows are visible to screenshots and recordings again");
                 self.switch_to_session(hmon, m);
             }
             Some(Err(why)) => {
@@ -1826,7 +1826,7 @@ impl Engine {
                 // The registry is read AFTER the mode is published: a popup that registered before this read is in the snapshot, one that
                 // registers later sees `Session` and sends ExtrasChanged. Read before, one in between would be in neither.
                 self.excl.set_extras(super::extras_snapshot());
-                log::info!("glass: screen capture through a Windows.Graphics.Capture session; rustyfiles windows stay visible to screenshots and recordings");
+                log::info!("glass: screen capture through a Windows.Graphics.Capture session; Skew Files windows stay visible to screenshots and recordings");
                 // no window carries the flag any more (an earlier mode of this process may have set it)
                 let mut all: Vec<isize> = self.wins.keys().copied().collect();
                 all.extend(self.excl.extras().iter().copied());
@@ -1841,11 +1841,11 @@ impl Engine {
     /// Desktop Duplication with the display-affinity exclusion from now on: the flag goes on every window of ours that must stay out of the
     /// picture BEFORE any capture is made, and the sessions (if there are any) are closed. `fell_back`: a session was in use and failed.
     fn use_affinity(&mut self, why: &str, fell_back: bool, failure: bool) {
-        // at warn: it is the only trace in a normal rustyfiles.log of why the windows are missing from screenshots (#5901)
+        // at warn: it is the only trace in a normal skewfiles.log of why the windows are missing from screenshots (#5901)
         if fell_back {
-            log::warn!("glass: the capture session failed ({why}); falling back to Desktop Duplication, rustyfiles windows are hidden from screenshots and recordings");
+            log::warn!("glass: the capture session failed ({why}); falling back to Desktop Duplication, Skew Files windows are hidden from screenshots and recordings");
         } else {
-            log::warn!("glass: screen capture through Desktop Duplication, rustyfiles windows are hidden from screenshots and recordings ({why})");
+            log::warn!("glass: screen capture through Desktop Duplication, Skew Files windows are hidden from screenshots and recordings ({why})");
         }
         self.mode = CaptureMode::Affinity;
         set_mode(CaptureMode::Affinity);
@@ -1887,7 +1887,7 @@ impl Engine {
         }
     }
 
-    /// Freezes glass drawing on the last presented frame and lifts `WDA_EXCLUDEFROMCAPTURE` while Rustyfiles's snip grabs the screen.
+    /// Freezes glass drawing on the last presented frame and lifts `WDA_EXCLUDEFROMCAPTURE` while Skewfiles's snip grabs the screen.
     fn begin_reveal(&mut self) {
         if self.mode != CaptureMode::Affinity || self.reveal_until.is_some() {
             return;
@@ -2156,7 +2156,7 @@ impl Engine {
         }
     }
 
-    /// Statistics every few seconds (RUSTYFILES_GLASS_STATS=1), and a look at the device.
+    /// Statistics every few seconds (SKEWFILES_GLASS_STATS=1), and a look at the device.
     fn housekeeping(&mut self) {
         let now = Instant::now();
         self.trim_idle(now);

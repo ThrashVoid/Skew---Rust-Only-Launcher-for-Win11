@@ -1,5 +1,5 @@
 //! F3D (f3d.app), a free viewer of 3D models, when the user has it installed and turned it on (setting `look_f3d`): it shows a model in
-//! DirectLook (`look/viewers/f3d.rs`).
+//! SkewLook (`look/viewers/f3d.rs`).
 //!
 //! WHY A PROGRAM OF ITS OWN. It reads formats that take a whole CAD or scene library, STEP and USD among them. A damaged model can end only
 //! that process, never the file manager. Nothing of it comes with us: without it installed the models keep the previews they had.

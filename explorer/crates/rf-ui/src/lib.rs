@@ -1,4 +1,4 @@
-//! Shared GPUI controls and layout for rustyfiles.
+//! Shared GPUI controls and layout for skewfiles.
 
 mod assets;
 pub mod dialog;

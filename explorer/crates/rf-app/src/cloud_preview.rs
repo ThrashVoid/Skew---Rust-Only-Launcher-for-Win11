@@ -24,7 +24,7 @@ fn accepts(key: &Key, current: Option<&Key>, expected: &Arc<AtomicBool>, reply: 
 pub(super) enum Action {
     Pane,
     Space,
-    DirectLook,
+    SkewLook,
 }
 
 enum State {
@@ -80,12 +80,12 @@ impl CloudPreview {
             return;
         }
         let open = QUICK_LOOK_OPEN.load(Ordering::Relaxed);
-        let explicit = matches!(action, Some(Action::Space | Action::DirectLook));
-        if !settings.directlook_enabled || !explicit && !open { return; }
+        let explicit = matches!(action, Some(Action::Space | Action::SkewLook));
+        if !settings.skewlook_enabled || !explicit && !open { return; }
         // Only the owner lookup sees the cloud address. IPC needs the marked local copy.
         let address = self.key.file.address();
         let mut last = LOOK_FOLLOWED.lock().unwrap();
-        // Another window can have taken over DirectLook during a slow download.
+        // Another window can have taken over SkewLook during a slow download.
         if !explicit && (self.follow_from.is_none() || *last != self.follow_from || last.as_ref() == Some(&address)) {
             return;
         }
@@ -149,7 +149,7 @@ impl Workspace {
     pub(super) fn request_cloud_preview(&mut self, action: Action, cx: &mut Context<Self>) {
         let Some((key, entry)) = self.cloud_key(cx) else { return };
         let settings = cx.global::<crate::settings::Settings>();
-        if action == Action::Space && !settings.space_quicklook && !settings.space_seer && !settings.directlook_enabled { return; }
+        if action == Action::Space && !settings.space_quicklook && !settings.space_seer && !settings.skewlook_enabled { return; }
         if let Some(preview) = &mut self.cloud_preview && preview.key == key && matches!(preview.state, State::Ready(_)) {
             preview.show(Some(action), cx);
             cx.notify();
@@ -188,7 +188,7 @@ impl Workspace {
             let ours = self.cloud_preview.as_ref().and_then(|p| p.follow_from.as_ref());
             if active || ours == last.as_ref() { last.clone() } else { None }
         } else { None };
-        if !pane && follow_from.is_none() && !self.cloud_preview.as_ref().is_some_and(|p| matches!(p.action, Some(Action::Space | Action::DirectLook))) {
+        if !pane && follow_from.is_none() && !self.cloud_preview.as_ref().is_some_and(|p| matches!(p.action, Some(Action::Space | Action::SkewLook))) {
             self.cloud_preview = None;
             return;
         }

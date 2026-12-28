@@ -134,7 +134,7 @@ pub struct Preview {
     /// The pane sits at the bottom of the window: the size of its box (width, height), set by the window every frame.
     /// None = at the right (the tall and narrow layout, which is all that was there before).
     wide: Option<(f32, f32)>,
-    /// Time marks (a test copy with RUSTYFILES_PREVIEW_TRACE only).
+    /// Time marks (a test copy with SKEWFILES_PREVIEW_TRACE only).
     trace: crate::preview_trace::PaneTrace,
     /// Sniffed `.ts` classification for the current target (`true` = MPEG transport stream, `false` = text/TypeScript).
     ts_video: Option<(PathBuf, bool)>,
@@ -145,7 +145,7 @@ pub struct Preview {
     diff: Option<((PathBuf, PathBuf), Entity<crate::look::viewers::compare::CompareView>)>,
 }
 
-/// A PDF drawn by rustyfiles itself, with the pages of DirectLook (`look::viewers::pdf`).
+/// A PDF drawn by skewfiles itself, with the pages of SkewLook (`look::viewers::pdf`).
 enum OwnPdf {
     Opening { _task: Task<()> },
     Shown(Entity<crate::look::viewers::pdf::PdfView>),
@@ -201,7 +201,7 @@ struct PlayerUi {
     /// Play was pressed at least once: a video now shows in the host window.
     started: bool,
     video: Option<RdVideo>,
-    /// rustdecoder cannot play this video (the graphics card does not decode it, say): Windows' own player does, as in DirectLook.
+    /// rustdecoder cannot play this video (the graphics card does not decode it, say): Windows' own player does, as in SkewLook.
     mf: bool,
     failed: bool,
     /// The video's screen rect last sent to the host.
@@ -329,7 +329,7 @@ fn is_playable_entry(path: &Path, e: &Entry, ts_video: Option<&(PathBuf, bool)>)
 }
 
 fn is_text_like(e: &Entry) -> bool {
-    // code and text by their kind, and every other type DirectLook knows as text (a `.conf`, a `.diff`, a `.csproj`): those showed
+    // code and text by their kind, and every other type SkewLook knows as text (a `.conf`, a `.diff`, a `.csproj`): those showed
     // an icon here and their text there
     if matches!(icons::category(e), Category::Code | Category::Text) || is_table(e) || crate::look::viewers::text::EXTENSIONS.contains(&&*e.ext) {
         return true;
@@ -364,7 +364,7 @@ fn is_table(e: &Entry) -> bool {
 }
 
 /// The head of a CSV / TSV as a small table: the first row as the header, long cells cut, the columns as wide as their text (to a
-/// limit), the whole sideways-scrollable. DirectLook's own parser and separator guess (comma, semicolon, tab, bar).
+/// limit), the whole sideways-scrollable. SkewLook's own parser and separator guess (comma, semicolon, tab, bar).
 fn table_preview(id: &'static str, text: &str, ext: &str, p: &Palette) -> AnyElement {
     use crate::look::viewers::csv::{detect, parse};
     const ROWS: usize = 60;
@@ -926,7 +926,7 @@ impl Preview {
 
     /// The file on disk for the target `path`: itself, or for an item inside an archive its extracted copy (None until it is there).
     ///
-    /// WHY (rustyfiles Discord, 2026-11-24: "MP3 & MP4 files inside archives" showed in DirectLook and not in the pane): a Windows
+    /// WHY (skewfiles Discord, 2026-11-24: "MP3 & MP4 files inside archives" showed in SkewLook and not in the pane): a Windows
     /// preview handler and our player were both handed the path inside the archive, which no program can open.
     fn real_of(&self, path: &Path) -> Option<PathBuf> {
         if !self.in_archive {
@@ -1022,7 +1022,7 @@ impl Preview {
         let Some((path, _)) = self.target.clone() else { return };
         let Some(owner) = Self::owner(window) else { return };
         if self.real_of(&path).is_none() {
-            // inside an archive and not extracted yet: Play fetches it first, whatever its size (as DirectLook does)
+            // inside an archive and not extracted yet: Play fetches it first, whatever its size (as SkewLook does)
             self.play_wait = Some((video, owner));
             if !self.fetching {
                 self.fetch_copy(path, None, cx);
@@ -1102,7 +1102,7 @@ impl Preview {
     }
 
     /// Keeps the video window over `bounds`; the first call starts playback. MFPlay can fault in the Direct3D 9 video
-    /// renderer, taking down the file manager: the pane asks DirectLook's D3D11 player first, and leaves audio alone.
+    /// renderer, taking down the file manager: the pane asks SkewLook's D3D11 player first, and leaves audio alone.
     fn place_video(&mut self, path: PathBuf, bounds: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
         if self.is_hidden() || !window.is_visible() {
             return;
@@ -1337,7 +1337,7 @@ impl Preview {
             .into_any_element()
     }
 
-    /// The box a PDF is drawn in by rustyfiles itself: its pages, or nothing yet while it is opened (off the interface thread).
+    /// The box a PDF is drawn in by skewfiles itself: its pages, or nothing yet while it is opened (off the interface thread).
     /// None when it is not ours to draw. `real`: the file on disk.
     fn own_pdf(&mut self, real: Option<&PathBuf>, e: &Entry, bg: Hsla, cx: &mut Context<Self>) -> Option<AnyElement> {
         let real = real.filter(|_| own_pdf_for(cx.global::<crate::settings::Settings>().preview_pdf_own, e))?;
@@ -1482,7 +1482,7 @@ impl Preview {
 
     pub(crate) fn set_browsing_target(&mut self, target: Option<(PathBuf, Entry)>, _folder: &Entity<crate::folder_view::FolderView>, cx: &mut Context<Self>) {
         #[cfg(windows)]
-        let enabled = cx.global::<crate::settings::Settings>().preview_prefetch_jpeg && std::env::var_os("RUSTYFILES_NO_PREFETCH").is_none();
+        let enabled = cx.global::<crate::settings::Settings>().preview_prefetch_jpeg && std::env::var_os("SKEWFILES_NO_PREFETCH").is_none();
         #[cfg(windows)]
         if !enabled {
             self.warm = None;
@@ -1744,7 +1744,7 @@ impl Preview {
                     // inside an archive: the extracted copy (small members only)
                     let real = if p2.exists() { Some(p2.clone()) } else { crate::archive_view::real_copy(&p2) };
                     // (Markdown without HTML blocks: they close the app, see `html_blocks_as_text`; GitHub's alerts as titled quotes,
-                    // as DirectLook shows them, Discord 2026-12-09)
+                    // as SkewLook shows them, Discord 2026-12-09)
                     real.and_then(|r| read_text_head(&r)).map(|t| {
                         if md {
                             (PreviewText::Markdown(crate::look::viewers::markdown::parse(&t)), None)
@@ -2098,7 +2098,7 @@ impl Preview {
         self.maybe_autoplay(&path, cat, playable, real.as_ref(), window, cx);
         let video_on = playable && video && !self.is_hidden() && self.player.as_ref().is_some_and(|pl| pl.path == path && pl.started);
         // Without the file details under it the picture takes the pane's whole height, as Explorer's preview pane does (asked on the
-        // rustyfiles Discord: "full half of the screen view would make it work like Windows"); a text or an archive's list below
+        // skewfiles Discord: "full half of the screen view would make it work like Windows"); a text or an archive's list below
         // keeps the fixed sizes.
         let fill = !cx.global::<crate::settings::Settings>().preview_details
             && !self.text.as_ref().is_some_and(|(tp, _)| *tp == path)
@@ -2626,7 +2626,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pane_shows_every_type_directlook_shows_as_text() {
+    fn the_pane_shows_every_type_skewlook_shows_as_text() {
         let entry = |ext: &str| Entry::new(format!("a.{ext}").as_str(), EntryKind::File, 10, 0, 0, 0);
         for ext in crate::look::viewers::text::EXTENSIONS {
             assert!(super::is_text_like(&entry(ext)), "{ext}");

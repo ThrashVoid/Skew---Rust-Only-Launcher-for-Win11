@@ -325,7 +325,7 @@ impl Workspace {
     /// Called by the Enter handler of the address field only.
     pub(super) fn enter_address_text(&mut self, text: String, from_completion: bool, window: &mut Window, cx: &mut Context<Self>) {
         // Linux: a network address (smb://server/share, dav://host/) is connected through GVfs first, off the UI thread, and
-        // the folder GVfs shows it at is opened (sftp:// is rustyfiles' own, as on Windows)
+        // the folder GVfs shows it at is opened (sftp:// is skewfiles' own, as on Windows)
         #[cfg(target_os = "linux")]
         if rf_win::gvfs::is_uri(&text) {
             self.focus_active(window, cx);
@@ -836,7 +836,7 @@ mod tests {
         // an absolute place that exists
         assert!(matches!(super::resolve_and_run(&root.to_string_lossy(), &root, None, None, true, true, false), super::Outcome::Go(p) if p == root));
         // neither a place nor a program: nothing is started
-        assert!(matches!(super::resolve_and_run("no-such-thing-rustyfiles", std::path::Path::new("no-such-thing-rustyfiles"), Some(&root), None, true, true, false), super::Outcome::Neither));
+        assert!(matches!(super::resolve_and_run("no-such-thing-skewfiles", std::path::Path::new("no-such-thing-skewfiles"), Some(&root), None, true, true, false), super::Outcome::Neither));
         assert!(matches!(super::resolve_and_run("https://example.com", std::path::Path::new("https://example.com"), Some(&root), None, true, true, false), super::Outcome::Neither));
         assert!(matches!(super::resolve_and_run(r"Z:\no\such\dir", std::path::Path::new(r"Z:\no\such\dir"), None, None, true, true, false), super::Outcome::Neither));
         let _ = std::fs::remove_dir_all(&root);
@@ -884,9 +884,9 @@ mod tests {
     #[test]
     fn a_dialog_keeps_the_typed_place_when_no_address_by_names_is_found() {
         use super::{Location, resolve_in_picker};
-        let dest = Location::Path(PathBuf::from("no-such-place-rustyfiles"));
+        let dest = Location::Path(PathBuf::from("no-such-place-skewfiles"));
         for by_names in [false, true] {
-            assert_eq!(resolve_in_picker("no-such-place-rustyfiles", PathBuf::from("no-such-place-rustyfiles"), dest.clone(), false, by_names, None), (false, dest.clone()));
+            assert_eq!(resolve_in_picker("no-such-place-skewfiles", PathBuf::from("no-such-place-skewfiles"), dest.clone(), false, by_names, None), (false, dest.clone()));
         }
     }
 

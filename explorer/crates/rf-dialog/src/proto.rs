@@ -1,4 +1,4 @@
-//! What the DLL asks rustyfiles and what it gets back, over a named pipe: a little-endian u32
+//! What the DLL asks skewfiles and what it gets back, over a named pipe: a little-endian u32
 //! length, then that many bytes of JSON.
 
 use std::io::{Read, Write};
@@ -72,20 +72,20 @@ pub struct Response {
     pub paths: Vec<String>,
     pub filter_index: u32,
     /// The user chose Windows' own dialog for this app ("Use Windows' dialog for this app", issue 371): the DLL shows it now, set
-    /// up as the app asked. (A rustyfiles older than this field does not send it.)
+    /// up as the app asked. (A skewfiles older than this field does not send it.)
     #[serde(default)]
     pub windows: bool,
 }
 
 /// The programs whose Open / Save windows stay Windows' own (issue 371: "a per-app blacklist ... One incompatible app wouldn't
-/// force the feature off for everyone"): one program name per line ("myapp.exe"), in `%LOCALAPPDATA%\rustyfiles`. rustyfiles
+/// force the feature off for everyone"): one program name per line ("myapp.exe"), in `%LOCALAPPDATA%\skewfiles`. skewfiles
 /// writes it from its settings (`Settings::dialog_windows_apps`); the DLL, loaded in the app that asks, only reads it. A test
-/// copy (`RUSTYFILES_CONFIG_DIR`) keeps its own.
+/// copy (`SKEWFILES_CONFIG_DIR`) keeps its own.
 pub fn windows_apps_path() -> Option<std::path::PathBuf> {
-    if let Some(dir) = std::env::var_os("RUSTYFILES_CONFIG_DIR") {
+    if let Some(dir) = std::env::var_os("SKEWFILES_CONFIG_DIR") {
         return Some(std::path::PathBuf::from(dir).join(WINDOWS_APPS_FILE));
     }
-    std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("rustyfiles").join(WINDOWS_APPS_FILE))
+    std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("skewfiles").join(WINDOWS_APPS_FILE))
 }
 
 pub const WINDOWS_APPS_FILE: &str = "dialog-windows-apps.txt";
@@ -94,7 +94,7 @@ pub const WINDOWS_APPS_FILE: &str = "dialog-windows-apps.txt";
 /// the dialog through a private interface, these are apps whose picker failed with the wrapper in between and kept Windows' dialog
 /// until why is found (SolidWorks, Terminal, Dia, REAPER, Firefox). The names are the exe names the factory compares, as they were
 /// written beside each report; the comparison ignores case. Built in is only the default: a line "!name" in the file below, written by
-/// rustyfiles for a program the user switched off, gives that program the rustyfiles picker back.
+/// skewfiles for a program the user switched off, gives that program the skewfiles picker back.
 pub const BUILT_IN_WINDOWS_APPS: [&str; 6] = ["PickerHost.exe", "SLDWORKS.exe", "WindowsTerminal.exe", "dia.exe", "reaper.exe", "firefox.exe"];
 
 /// Whether `exe` keeps Windows' dialog: a built-in program that the file does not switch off, or one the file lists. With no file
@@ -112,7 +112,7 @@ pub fn windows_app_listed(text: &str, exe: &str) -> bool {
 
 /// The list file's text for these programs.
 pub fn windows_apps_text(apps: &[String]) -> String {
-    let mut out = String::from("# Programs whose Open / Save windows stay Windows' own. Written by rustyfiles from Settings > Advanced.\n");
+    let mut out = String::from("# Programs whose Open / Save windows stay Windows' own. Written by Skew Files from Settings > Advanced.\n");
     for a in apps {
         out.push_str(a.trim());
         out.push('\n');
@@ -188,7 +188,7 @@ pub enum PickEnd {
     Refused,
     /// The user dismissed the dialog.
     Cancelled,
-    /// rustyfiles cannot answer: Windows' own dialog.
+    /// skewfiles cannot answer: Windows' own dialog.
     Windows,
 }
 

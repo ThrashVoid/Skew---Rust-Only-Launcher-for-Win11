@@ -446,8 +446,8 @@ fn data_dir() -> Option<std::path::PathBuf> {
     Some(crate::settings::local_data_dir()?.join("rclone"))
 }
 
-/// The accounts (rclone's config) live with the settings, not in the install folder: installing over rustyfiles with its Setup
-/// empties %LOCALAPPDATA%\rustyfiles, and the connected accounts went with it (2026-12-25). The cache, the lock and the staging files
+/// The accounts (rclone's config) live with the settings, not in the install folder: installing over skewfiles with its Setup
+/// empties %LOCALAPPDATA%\skewfiles, and the connected accounts went with it (2026-12-25). The cache, the lock and the staging files
 /// stay in `data_dir`, which can be rebuilt. A config left there by an older version is moved over once.
 fn config_file() -> Option<std::path::PathBuf> {
     let file = crate::settings::app_dir()?.join("rclone").join("rclone.conf");

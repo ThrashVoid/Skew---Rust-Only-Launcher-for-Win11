@@ -307,7 +307,7 @@ fn rotate_pixels(path: &Path, clockwise: bool) -> anyhow::Result<()> {
             let mut props = None;
             enc.CreateNewFrame(&mut fe, &mut props)?;
             let fe = fe.ok_or_else(|| anyhow::anyhow!("encoder frame"))?;
-            // WHY ZIP when the fourth channel is one of its own: the encoder's LZW comes with a predictor, and the reader DirectLook
+            // WHY ZIP when the fourth channel is one of its own: the encoder's LZW comes with a predictor, and the reader SkewLook
             // shows a TIFF with (the image crate, tiff 0.11.3) counts that by three samples a pixel instead of four. ZIP has none
             // here. This can go once that reader is right.
             if extra == Some(0) && let Some(props) = &props {

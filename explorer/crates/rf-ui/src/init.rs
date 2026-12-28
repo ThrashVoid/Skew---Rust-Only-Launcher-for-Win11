@@ -18,7 +18,7 @@ pub fn init(cx: &mut App, interface: Interface) {
 }
 
 fn bindings(interface: Interface) -> impl Iterator<Item = KeyBinding> {
-    // DirectLook owns the preview's focus and routes Copy and Select All to
+    // SkewLook owns the preview's focus and routes Copy and Select All to
     // the active viewer. Only its editable fields need a key context here.
     let window = matches!(interface, Interface::Workspace).then(|| {
         root::bindings().into_iter().chain(keys::bindings()).chain(selection::bindings())

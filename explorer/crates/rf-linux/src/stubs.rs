@@ -30,7 +30,7 @@ pub mod bench {
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
     pub enum AppKind {
-        Rustyfiles,
+        Skewfiles,
         Explorer,
         Files,
         FilePilot,
@@ -42,7 +42,7 @@ pub mod bench {
     impl AppKind {
         pub fn name(self) -> &'static str {
             match self {
-                AppKind::Rustyfiles => "rustyfiles",
+                AppKind::Skewfiles => "skewfiles",
                 AppKind::Explorer => "Explorer",
                 AppKind::Files => "Files",
                 AppKind::FilePilot => "File Pilot",
@@ -275,7 +275,7 @@ pub mod ctxmenu {
 pub mod default_fm {
     use std::path::PathBuf;
 
-    pub const APP_NAME: &str = "rustyfiles";
+    pub const APP_NAME: &str = "skewfiles";
     pub const CLASSES: &str = "";
 
     #[derive(Debug, Clone)]
@@ -286,10 +286,10 @@ pub mod default_fm {
     }
 
     // The default file manager on Linux is the program of `inode/directory` in mimeapps.list, set with `xdg-mime` (issue 2).
-    pub const DESKTOP_ID: &str = "com.rustyfiles.linux.desktop";
+    pub const DESKTOP_ID: &str = "com.skewfiles.linux.desktop";
 
     /// What the entries written for one user used to say as well; see [`entry_text`].
-    const WINDOW_CLASS_LINE: &str = "StartupWMClass=com.rustyfiles.linux\n";
+    const WINDOW_CLASS_LINE: &str = "StartupWMClass=com.skewfiles.linux\n";
 
     fn query() -> Option<String> {
         let out = std::process::Command::new("xdg-mime").args(["query", "default", "inode/directory"]).output().ok()?;
@@ -305,12 +305,12 @@ pub mod default_fm {
     }
 
     /// The desktop entry, written for this user when no package installed one (a build run from its folder).
-    /// It names no `StartupWMClass`: the package's own `rustyfiles.desktop` names it, and with two entries claiming the window GNOME
-    /// took this one, so a pinned rustyfiles got a second icon in the dock. Alone, this entry is found by its file name, which is the
+    /// It names no `StartupWMClass`: the package's own `skewfiles.desktop` names it, and with two entries claiming the window GNOME
+    /// took this one, so a pinned skewfiles got a second icon in the dock. Alone, this entry is found by its file name, which is the
     /// window's app id.
     pub fn entry_text(exe: &str) -> String {
         format!(
-            "[Desktop Entry]\nType=Application\nName=RustyFiles\nGenericName=File Manager\nExec=\"{exe}\" %U\nIcon=rustyfiles\nTerminal=false\nCategories=System;FileTools;FileManager;Utility;Core;\nMimeType=inode/directory;\n"
+            "[Desktop Entry]\nType=Application\nName=SkewFiles\nGenericName=File Manager\nExec=\"{exe}\" %U\nIcon=skewfiles\nTerminal=false\nCategories=System;FileTools;FileManager;Utility;Core;\nMimeType=inode/directory;\n"
         )
     }
 
@@ -415,7 +415,7 @@ pub mod desktop_colour {
 
 pub mod dialog_reg {
     pub const CLASSES: &str = "";
-    pub const DLL_NAME: &str = "rustyfiles_dialog.so";
+    pub const DLL_NAME: &str = "skewfiles_dialog.so";
     pub fn is_enabled(_classes: &str) -> bool { false }
     pub fn any_ours(_classes: &str) -> bool { false }
     pub fn enable(_dll: &str, _classes: &str) -> anyhow::Result<()> { Ok(()) }
@@ -1025,7 +1025,7 @@ pub mod preview_host {
 }
 
 pub mod recycle_settings {
-    // (Linux's trash asks nothing of its own: rustyfiles' setting decides)
+    // (Linux's trash asks nothing of its own: skewfiles' setting decides)
     pub fn windows_asks_before_recycling() -> bool { false }
     pub struct SystemBinSettings;
     impl rf_core::recycle_bin::BinSettingsStore for SystemBinSettings {
@@ -1323,7 +1323,7 @@ pub mod shellhost {
         pub fn detect() -> ShellMode { ShellMode::Explorer }
     }
     pub mod ready {
-        pub const VAR: &str = "RUSTYFILES_SHELL_READY_EVENT";
+        pub const VAR: &str = "SKEWFILES_SHELL_READY_EVENT";
     }
 }
 
@@ -1478,7 +1478,7 @@ pub mod tray {
     pub fn set_icon_file(_file: Option<&str>) {}
     pub fn set_icon_resource(_id: u16) {}
     pub fn notify(title: &str, body: &str) {
-        let _ = std::process::Command::new("notify-send").args(["--app-name=RustyFiles", title, body]).spawn();
+        let _ = std::process::Command::new("notify-send").args(["--app-name=SkewFiles", title, body]).spawn();
     }
 }
 
@@ -1570,11 +1570,11 @@ pub mod package {
     #[cfg(test)]
     #[test]
     fn an_appimage_is_started_by_its_own_file() {
-        let exe = Path::new("/tmp/.mount_rustyAbc/usr/bin/rustyfiles");
-        let (image, dir) = (Some(PathBuf::from("/home/u/rustyfiles.AppImage")), Some(PathBuf::from("/tmp/.mount_rustyAbc")));
+        let exe = Path::new("/tmp/.mount_rustyAbc/usr/bin/skewfiles");
+        let (image, dir) = (Some(PathBuf::from("/home/u/skewfiles.AppImage")), Some(PathBuf::from("/tmp/.mount_rustyAbc")));
         assert_eq!(appimage_of(exe, image.clone(), dir.clone()), image);
         // (a program installed from a package, started from another AppImage: that AppImage is not ours)
-        assert_eq!(appimage_of(Path::new("/usr/bin/rustyfiles"), image.clone(), dir), None);
+        assert_eq!(appimage_of(Path::new("/usr/bin/skewfiles"), image.clone(), dir), None);
         assert_eq!(appimage_of(exe, None, None), None);
     }
     pub fn is_packaged() -> bool { false }

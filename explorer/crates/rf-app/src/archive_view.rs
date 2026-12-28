@@ -791,7 +791,7 @@ pub fn member_file_with(path: &Path, cancelled: &dyn Fn() -> bool) -> Option<Pat
 }
 
 /// Drops what is cached for `archive`: its listing, whether it needs a password, and the copies of its members extracted for
-/// DirectLook and the preview pane. A rewrite of the archive must be read again even when its date did not move (a FAT drive keeps
+/// SkewLook and the preview pane. A rewrite of the archive must be read again even when its date did not move (a FAT drive keeps
 /// dates to two seconds, and a split set's volumes bring their own), and a copy kept by the old date shows the old bytes.
 pub fn forget(archive: &Path) {
     if let Some(c) = LISTINGS.lock().unwrap().as_mut() {
@@ -918,7 +918,7 @@ fn matching(list: &[rf_archive::ArchiveEntry], prefix: &str, root: &Path, is_mat
 
 /// Where items opened or copied out of archives are extracted.
 pub(crate) fn temp_root() -> PathBuf {
-    std::env::temp_dir().join("rustyfiles-arsiv")
+    std::env::temp_dir().join("skewfiles-arsiv")
 }
 
 /// The copies the last drag out of an archive was made of, each with the member it was extracted from. A drop only sees the
@@ -1001,7 +1001,7 @@ pub fn password_asker(cx: &mut gpui::App) -> impl Fn(&Path, bool, &dyn Fn() -> b
     }
 }
 
-/// The most a copy made without the user asking for it (the preview pane, DirectLook following the selection) may write: a member
+/// The most a copy made without the user asking for it (the preview pane, SkewLook following the selection) may write: a member
 /// whose stream is far bigger than its header says is stopped there (a private security report: such a copy could fill TEMP).
 const AUTO_COPY_MAX: u64 = PREVIEW_EXTRACT_RESTED_MAX + (64 << 20);
 
@@ -1119,15 +1119,15 @@ pub fn clean_temp() {
 }
 
 /// A file beside the temp copies of a cut that waits for its paste (`shell_view::delete_once_moved`). The size limit leaves such a
-/// folder alone, whichever running rustyfiles cleans. The age limit does not: a mark left by a crash must not keep it for ever.
-pub(crate) const CUT_WAITS: &str = ".rustyfiles-cut-waits";
+/// folder alone, whichever running skewfiles cleans. The age limit does not: a mark left by a crash must not keep it for ever.
+pub(crate) const CUT_WAITS: &str = ".skewfiles-cut-waits";
 
 /// A file beside the temp copies that were put on the clipboard, holding the clipboard's sequence number at that moment. While the
-/// number is still the same they can be pasted, and the size limit leaves them alone, whichever running rustyfiles cleans.
+/// number is still the same they can be pasted, and the size limit leaves them alone, whichever running skewfiles cleans.
 ///
 /// WHY (issue 5138): with more than the limit copied out of an archive, the next extraction (the preview pane showing another member
 /// is one) deleted the copies before they were pasted.
-const ON_CLIPBOARD: &str = ".rustyfiles-on-clipboard";
+const ON_CLIPBOARD: &str = ".skewfiles-on-clipboard";
 
 /// Marks the temp folders of `copies`, just put on the clipboard (see [`ON_CLIPBOARD`]).
 pub(crate) fn mark_on_clipboard(copies: &[PathBuf]) {
@@ -1351,19 +1351,19 @@ pub fn copy_items(cx: &mut gpui::App, paths: Vec<PathBuf>) {
     });
 }
 
-/// Copies extracted for DirectLook: (archive, mtime, inner) → file. Moving through an archive
+/// Copies extracted for SkewLook: (archive, mtime, inner) → file. Moving through an archive
 /// with the arrow keys must not extract the same member again and again.
 static LOOK_COPIES: Mutex<Option<HashMap<(PathBuf, i64, PathBuf), PathBuf>>> = Mutex::new(None);
 
 /// Members bigger than this are not extracted just because the selection passed over them.
 const LOOK_FOLLOW_MAX: u64 = 64 << 20;
 
-/// Sends a DirectLook message for `path`. An item inside an archive is extracted first (in the
-/// background) and DirectLook gets the real file; `follow` (selection moved) skips big members.
+/// Sends a SkewLook message for `path`. An item inside an archive is extracted first (in the
+/// background) and SkewLook gets the real file; `follow` (selection moved) skips big members.
 pub fn look_send(path: PathBuf, size: u64, follow: bool) {
     use crate::look::ipc::{Msg, send};
     if !follow {
-        // Grant foreground permission synchronously before spawning archive extraction so DirectLook
+        // Grant foreground permission synchronously before spawning archive extraction so SkewLook
         // can still take focus once the preview opens (issue 4445).
         rf_win::look::win::allow_any_foreground();
     }
@@ -1436,7 +1436,7 @@ pub enum PaneCopy {
 
 /// The rule for a member of `size` bytes.
 ///
-/// WHY (rustyfiles Discord, 2026-11-24: "large image files (>64MB) inside archives" showed in DirectLook and not in the pane): the
+/// WHY (skewfiles Discord, 2026-11-24: "large image files (>64MB) inside archives" showed in SkewLook and not in the pane): the
 /// pane took nothing over 64 MB, so that arrow-keying through an archive did not decode every big member on the way. Resting on
 /// one is not passing over it. A very big one is still left alone: its copy would fill the temp folder for a glance.
 pub fn pane_copy(size: u64) -> PaneCopy {
