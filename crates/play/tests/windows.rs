@@ -121,3 +121,49 @@ fn nobody_waits_for_it() {
     drop(p);
     assert!(since.elapsed() < Duration::from_millis(100), "{:?}", since.elapsed());
 }
+
+/// Every picture as Windows unpacks it, small and grey enough to compare.
+fn at_every(file: &Path, times: &[f64]) -> Vec<Vec<u8>> {
+    let mut v = vec![];
+    pictures(file, times, 54, |_, p| {
+        v.push(p.bgra);
+        true
+    })
+    .unwrap();
+    v
+}
+
+#[test]
+fn a_piece_begins_where_it_should() {
+    use skew_cut::{export, Cut, Piece, Source};
+    let d = std::env::temp_dir().join(format!("skew-exact-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    for (name, from, to) in [("../cut/tests/small.mp4", 1.0, 2.0), ("../cut/tests/small.mkv", 1.0, 2.0), ("../video/tests/valley.mp4", 13.3, 17.8)] {
+        let f = Path::new(env!("CARGO_MANIFEST_DIR")).join(name).canonicalize().unwrap();
+        let s = Source::open(&f).unwrap();
+        assert!(s.exactly());
+        let piece = Piece { from, to };
+        let t = std::time::Instant::now();
+        let e = s.exact(piece, &|j| skew_play::recode(j, &|| false)).unwrap().expect("Windows packs it");
+        println!("{name}: {} pictures packed anew in {:?}", e.fresh(), t.elapsed());
+        assert!((e.piece.from - from).abs() < 0.04 && (e.piece.to - to).abs() < 0.05, "{:?}", e.piece);
+        // Whoever has something better to do gets away.
+        assert!(s.exact(piece, &|j| skew_play::recode(j, &|| true)).unwrap().is_none());
+        let real = e.piece;
+        let out = d.join(Path::new(name).file_name().unwrap());
+        let _ = std::fs::remove_file(&out);
+        let r = export(&[&s], &[Cut { source: 0, piece, exact: Some(std::sync::Arc::new(e)) }], &out, &mut |_| true).unwrap();
+        assert!((r.length - real.length()).abs() < 0.01);
+        let new = Source::open(&out).unwrap();
+        // The picture at a key picture of the new one is the one that was there before. Going there needs no other.
+        let keys = new.keys().to_vec();
+        let got = at_every(&out, &keys);
+        assert_eq!(got.len(), keys.len());
+        // Only key pictures of the source can be asked for, and those that were copied are the same to the bit.
+        for (k, g) in keys.iter().zip(&got).skip(1) {
+            let was = at_every(&f, &[k + real.from]);
+            assert!(was[0] == *g, "{name}: the picture at {k}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

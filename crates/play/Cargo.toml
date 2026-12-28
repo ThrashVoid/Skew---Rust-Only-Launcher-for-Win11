@@ -8,9 +8,7 @@ authors.workspace = true
 license.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+skew-cut.workspace = true
 skew-platform.workspace = true
 windows-numerics.workspace = true
 windows = { workspace = true, features = ["Media_Core", "Media_Playback", "Win32_Media_MediaFoundation"] }
-
-[target.'cfg(windows)'.dev-dependencies]
-skew-cut.workspace = true

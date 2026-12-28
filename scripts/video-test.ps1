@@ -2,7 +2,7 @@
 #   pwsh scripts/video-test.ps1 -Exe target\fast\examples\video.exe -Cut target\fast\examples\cut.exe -Out shots
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Cut, [string]$Out = "video-test")
 # Lower a number when it got better, and raise one only for a reason that is worth its price.
-$limits = @{ open = 1200; memory = 160; idle = 0.5; answer = 200 }
+$limits = @{ open = 1200; memory = 160; idle = 0.5; answer = 200; save = 400; pack = 1500 }
 $ErrorActionPreference = "Stop"
 & "$PSScriptRoot\quiet.ps1"
 $Exe = (Resolve-Path $Exe).Path; $Cut = (Resolve-Path $Cut).Path
@@ -150,6 +150,69 @@ $gone = [double]($was[0] -split " ")[0] - [double]($is[0] -split " ")[0]
 Check "it is $gone s shorter" ([Math]::Abs($gone - 12) -lt 0.2)
 Keys "^s" 1500
 Check "a second one gets a name of its own" (Test-Path "$work\valley ü - cut 2.mp4")
+
+Say "At any picture"
+# Seven pictures after a key picture. What lies between is packed while nobody waits for it, and the window goes on answering.
+$h = [Win]::Of($p.Id)
+Keys "{HOME}"; 1..3 | ForEach-Object { Keys "^{RIGHT}" 250 }; 1..7 | ForEach-Object { Keys "{RIGHT}" 60 }
+[Asking]::Start($h); Keys "i" 3000; $ms = [Asking]::Finish()
+Check "the window always answered while Windows packed, at the latest after $ms ms, at most $($limits.answer * $slow)" ($ms -le $limits.answer * $slow)
+$null = Shot "9-video-exact"
+[Asking]::Start($h)
+1..40 | ForEach-Object { [Windows.Forms.SendKeys]::SendWait("{RIGHT}i"); Start-Sleep -Milliseconds 30 }
+$ms = [Asking]::Finish()
+Check "and while the mark moved on, at the latest after $ms ms, at most $($limits.answer * $slow)" ($ms -le $limits.answer * $slow)
+Start-Sleep 3
+function Save-Next($n, $before) {
+  $f = "$work\valley ü - cut $n.mp4"
+  Ours
+  if ($before) { [Windows.Forms.SendKeys]::SendWait($before) }
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  [Windows.Forms.SendKeys]::SendWait("^s")
+  $there = Until { Test-Path $f } 20
+  $ms = [int]$t.ElapsedMilliseconds
+  if ($null -eq $there) { $null = Shot "9-video-stuck"; Write-Host "      nothing came, and in front is: $([Win]::Title())" }
+  $ms; Start-Sleep 1
+}
+$ms = Save-Next 3
+Check "saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
+# The mark moved, and saved in the same moment: what nobody packed yet is packed now.
+$ms = Save-Next 4 "{RIGHT}i"
+Check "saved right after a mark moved: $ms ms, at most $($limits.pack * $slow)" ($ms -le $limits.pack * $slow)
+$is = & $Cut "$work\valley ü - cut 3.mp4"; $on = & $Cut "$work\valley ü - cut 4.mp4"
+Say "      $($is[0])"; Say "      $($on[0])"
+$less = [double]($is[0] -split " ")[0] - [double]($on[0] -split " ")[0]
+Check "one picture later is one picture shorter: $less s" ([Math]::Abs($less - 0.04) -lt 0.011)
+$null = Shot "9-video-exact-saved"
+
+Say "MKV"
+$long = "$env:TEMP\skew-long"; Remove-Item $long -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $long | Out-Null
+Copy-Item crates\video\tests\valley.mkv "$long\a.mkv"; & $Cut "$long\a.mp4" $film 12-24 | Out-Null
+Push-Location $long
+foreach ($e in "mp4", "mkv") { $all = 1..600 | ForEach-Object { "a.$e"; "0-" }; & $Cut "long.$e" @all | Select-Object -Last 1 | ForEach-Object { Say "      two hours of ${e}: $_" } }
+Pop-Location
+$took = @{}
+foreach ($e in "mp4", "mkv") {
+  $null = & $Cut "$long\long.$e"; Say "      $e, only read: $((& $Cut "$long\long.$e")[-1])"
+  $q = Start-Process $Exe "`"$long\long.$e`"" -PassThru
+  $ms = Until { [Win]::Of($q.Id) -ne [IntPtr]::Zero } 30
+  [Asking]::Start([Win]::Of($q.Id)); $title = Until { $q.Refresh(); $q.MainWindowTitle -like "long*" } 30; Start-Sleep 4; $slowest = [Asking]::Finish()
+  $took[$e] = $title
+  Check "two hours of ${e}: a window after $ms ms, the film in it $title ms later, at most $($limits.open * $slow); it answered at the latest after $slowest ms" ($null -ne $title -and $title -le $limits.open * $slow -and $slowest -le $limits.answer * $slow)
+  $null = [Win]::SetForegroundWindow([Win]::Of($q.Id)); Start-Sleep -Milliseconds 500
+  $null = Shot "9-video-long-$e"
+  # The end goes away, and what is left is saved.
+  $was = $p; $p = $q
+  Keys "{HOME}"; 1..4 | ForEach-Object { Keys "^{RIGHT}" 150 }; Keys "o" 1500
+  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $null = Until { Test-Path "$long\long - cut.$e" } 20
+  $ms = [int]$t.ElapsedMilliseconds
+  Check "a part of the $e saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
+  $p = $was
+  Say "      $((& $Cut "$long\long - cut.$e")[0])"
+  $q.Kill(); $q.WaitForExit()
+}
+Remove-Item $long -Recurse -Force -ErrorAction SilentlyContinue
+$null = [Win]::SetForegroundWindow([Win]::Of($p.Id)); Start-Sleep -Milliseconds 500
 
 Say "The result, in the editor"
 $q = Start-Process $Exe "`"$new`"" -PassThru; Start-Sleep 4

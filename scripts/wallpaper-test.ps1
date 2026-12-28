@@ -157,6 +157,14 @@ $a = (Ask).frames; $l = Load 5; $n = (Ask).frames - $a
 Say ("      awake: {0:n1} MB, {1:n1} % of one core, about {2:n0} frames a second, all drawn by the processor here" -f (Memory), $l, ($n / 5))
 $q = Start-Process $Exe "--desktop" -PassThru
 Check "a second one ends at once" ($q.WaitForExit(5000) -and -not $p.HasExited)
+# The first question to the network makes Windows load a lot, which must not be seen in what moves. The first number
+# is for a widget that asks nobody.
+$gaps = foreach ($k in "quote", "rates") {
+  Settings "scene:ridges" ($few + "[[widgets]]`nkind = '$k'`nx = 1.0`ny = 1.0`nplate = true`n"); Change; Start-Sleep 4
+  if ((Ask).text -match "gap ([\d.]+)") { $Matches[1] }; Start-Sleep 7
+}
+Say "      at most $($gaps[0]) ms between two frames, and $($gaps[1]) ms with the first question to the network"
+Settings "scene:ridges" $many; Change; Start-Sleep 2
 
 Say "When a window covers it"
 $cover = Cover
