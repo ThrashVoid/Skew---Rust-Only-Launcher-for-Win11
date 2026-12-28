@@ -11,6 +11,8 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 - No coloured band above Skew's windows when Windows colours its title bars, and everything in their top lies on one line.
 - "Show recent files" and "Show all apps" work: folders no longer push the files out of the list, all apps are shown without "Apps below the pins" too, and Settings says when Windows keeps no such list.
 - Edges, lines and switches lie on whole pixels at every size of the screen, and round corners are smoothed by the compositor.
+- A click counts when the page under it changes between pressing and letting go, as long as the same thing is there.
+- The uninstaller ends a copy of Skew that starts while it works. Before, that copy stayed, and with it the folder.
 
 ## 0.1.1
 
