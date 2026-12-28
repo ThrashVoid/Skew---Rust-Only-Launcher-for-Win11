@@ -267,7 +267,7 @@ impl ChoiceView {
             let box_el = div()
                 .size(px(16.))
                 .flex_shrink_0()
-                .rounded(px(4.))
+                .rounded(px(8.))
                 .border_1()
                 .border_color(if on { p.accent } else { p.border })
                 .flex()
@@ -283,7 +283,7 @@ impl ChoiceView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded(px(8.))
                 .when(folder, |d| {
                     d.hover(|s| s.bg(p.hover))
                         .child(Icon::new(if open { L::ChevronDown } else { L::ChevronRight }).size(icon::SM).text_color(p.text_secondary))

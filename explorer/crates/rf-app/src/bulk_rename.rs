@@ -407,7 +407,7 @@ fn checkbox(id: &'static str, label: &'static str, on: bool, p: &Palette) -> Sta
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded(px(8.))
                 .border_1()
                 .border_color(if on { p.accent } else { p.text_tertiary })
                 .when(on, |d| d.bg(p.accent))

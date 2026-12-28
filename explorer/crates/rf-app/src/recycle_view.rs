@@ -1168,7 +1168,7 @@ impl RecycleView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(px(8.))
             .border_1()
             .when(selected, |d| d.bg(p.accent).border_color(p.accent))
             .when(!selected, |d| d.bg(p.card_bg).border_color(p.text_tertiary).invisible().group_hover("rbrow", |s| s.visible()))

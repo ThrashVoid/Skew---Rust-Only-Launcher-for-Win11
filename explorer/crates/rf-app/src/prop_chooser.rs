@@ -188,7 +188,7 @@ impl ChooserView {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(4.))
+                                    .rounded(px(8.))
                                     .border_1()
                                     .when(on, |d| d.bg(p.accent).border_color(p.accent))
                                     .when(!on, |d| d.border_color(p.text_tertiary))

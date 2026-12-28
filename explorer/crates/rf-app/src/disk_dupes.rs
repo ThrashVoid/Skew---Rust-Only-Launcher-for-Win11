@@ -584,7 +584,7 @@ impl DupesView {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(4.))
+                                    .rounded(px(8.))
                                     .border_1()
                                     .when(on, |d| d.bg(p.accent).border_color(p.accent).child(Icon::new(L::Check).size(px(11.)).text_color(p.accent_text)))
                                     .when(!on, |d| d.border_color(p.text_tertiary)),

@@ -730,7 +730,7 @@ impl DialogView {
             let mark = div()
                 .size(px(16.))
                 .flex_shrink_0()
-                .rounded(px(4.))
+                .rounded(px(8.))
                 .border_1()
                 .border_color(if on { p.accent } else { p.border })
                 .when(on, |d| d.bg(p.accent).flex().items_center().justify_center().child(Icon::new(IconName::Check).size(icon::XS).text_color(p.accent_text)));
@@ -973,7 +973,7 @@ pub(crate) fn segmented(id: impl Into<SharedString>, options: &[SharedString], s
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded(px(8.))
                 .text_sm()
                 .cursor_pointer()
                 .border_1().border_color(transparent_black())

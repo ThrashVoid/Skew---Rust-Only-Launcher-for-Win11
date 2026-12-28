@@ -5,9 +5,9 @@ use gpui::{Pixels, Styled, px};
 pub mod radius {
     use gpui::{Pixels, px};
 
-    pub const SMALL: Pixels = px(6.);
-    pub const MEDIUM: Pixels = px(8.);
-    pub const LARGE: Pixels = px(12.);
+    pub const SMALL: Pixels = px(10.);
+    pub const MEDIUM: Pixels = px(14.);
+    pub const LARGE: Pixels = px(18.);
     pub const PILL: Pixels = px(9999.);
 }
 

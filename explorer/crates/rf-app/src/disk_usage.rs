@@ -493,7 +493,7 @@ fn check_box(id: impl Into<ElementId>, on: bool, some: bool, p: &Palette) -> Sta
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.))
+        .rounded(px(8.))
         .border_1()
         .cursor_pointer()
         .when(on || some, |d| d.bg(p.accent).border_color(p.accent))

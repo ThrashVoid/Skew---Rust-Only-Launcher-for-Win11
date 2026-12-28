@@ -82,7 +82,7 @@ impl Workspace {
                 .flex_shrink_0()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded(px(8.))
                 .hover(|d| d.bg(p.hover))
                 .tooltip(move |_, cx| rf_ui::tooltip::label(tip, cx))
                 // (a press on a button is not a press on the heading: it does not fold the group)

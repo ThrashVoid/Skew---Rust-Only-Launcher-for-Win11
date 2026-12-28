@@ -1524,7 +1524,7 @@ fn key_link(p: &Palette, title: &str, link: crate::settings_keys::Link) -> AnyEl
         .whitespace_nowrap()
         .px_2()
         .py_0p5()
-        .rounded(px(4.))
+        .rounded(px(8.))
         .border_1()
         .border_color(p.border)
         .text_xs()
@@ -2707,7 +2707,7 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
         .id("qs-keys")
         .px_3()
         .py_1()
-        .rounded(px(4.))
+        .rounded(px(8.))
         .border_1()
         .border_color(if warn { p.danger } else { p.border })
         .text_sm()
@@ -2733,7 +2733,7 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
         .id("qs-preview-keys")
         .px_3()
         .py_1()
-        .rounded(px(4.))
+        .rounded(px(8.))
         .border_1()
         .border_color(p.border)
         .text_sm()
@@ -2752,7 +2752,7 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
         .id("qs-bar-place")
         .px_3()
         .py_1()
-        .rounded(px(4.))
+        .rounded(px(8.))
         .border_1()
         .border_color(p.border)
         .text_sm()
@@ -5413,7 +5413,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let tint = s.tint;
     let pp = *p;
     let swatch_now: AnyElement = match tint {
-        Some(c) => div().size(px(20.)).rounded(px(4.)).bg(rgb(c)).border_1().border_color(p.border).into_any_element(),
+        Some(c) => div().size(px(20.)).rounded(px(8.)).bg(rgb(c)).border_1().border_color(p.border).into_any_element(),
         None => div().text_sm().text_color(p.text_secondary).child(t!("Varsayılan")).into_any_element(),
     };
     v.push((ag(AppearanceGroup::Theme), expander(
@@ -7653,7 +7653,7 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
                             div()
                                 .px_2()
                                 .py_0p5()
-                                .rounded(px(4.))
+                                .rounded(px(8.))
                                 .border_1()
                                 .border_color(p.border)
                                 .text_xs()
@@ -7830,7 +7830,7 @@ fn usb_hotkey_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
         .id("usb-keys")
         .px_3()
         .py_1()
-        .rounded(px(4.))
+        .rounded(px(8.))
         .border_1()
         .border_color(if usb_warn { p.danger } else { p.border })
         .text_sm()

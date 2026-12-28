@@ -8125,7 +8125,7 @@ impl FolderView {
                 let (fw, fh) = own.unwrap_or_else(|| if iw >= ih { (visual_px, visual_px * (ih / iw)) } else { (visual_px * (iw / ih), visual_px) });
                 // an animated pack icon needs an element id: GPUI keeps the frame it is on in that element's state
                 let animated = im.frame_count() > 1;
-                let pic = img(im).w(fw).h(fh).flex_shrink_0().object_fit(ObjectFit::Contain).when(is_thumb && own.is_none(), |i| i.rounded(px(4.)));
+                let pic = img(im).w(fw).h(fh).flex_shrink_0().object_fit(ObjectFit::Contain).when(is_thumb && own.is_none(), |i| i.rounded(px(8.)));
                 let pic = if animated { pic.id(("anim-icon", ei as usize)).into_any_element() } else { pic.into_any_element() };
                 // (a small picture at its own size: the app's mark goes to the tile's corner, on the picture's own it would cover it)
                 (pic, visual_px, if own.is_some() { (visual_px, visual_px) } else { (fw, fh) })
@@ -8501,12 +8501,12 @@ impl FolderView {
         let (w, h) = (g.tile_w, g.row_h - px(4.));
         let selected = self.selected.contains(&ei);
         let renaming_here = self.renaming.as_ref().is_some_and(|(i, _)| *i == ei);
-        let centered = |inner: AnyElement| div().size_full().flex().items_center().justify_center().rounded(px(4.)).bg(p.tile_bg).child(inner).into_any_element();
+        let centered = |inner: AnyElement| div().size_full().flex().items_center().justify_center().rounded(px(8.)).bg(p.tile_bg).child(inner).into_any_element();
         let visual: AnyElement = match thumb {
             Some(im) if !placeholder && icons::has_thumbnail(&self.entries[ei as usize]) => {
                 let size = im.size(0);
                 self.note_photo_aspect(ei, (size.width.0 as f32).max(1.) / (size.height.0 as f32).max(1.));
-                img(im).size_full().object_fit(ObjectFit::Cover).rounded(px(4.)).into_any_element()
+                img(im).size_full().object_fit(ObjectFit::Cover).rounded(px(8.)).into_any_element()
             }
             // (Windows' icon for the type while the picture is made: small and in the middle, not stretched over the cell)
             Some(im) => centered(img(im).size(icon::PHOTO_PLACEHOLDER).object_fit(ObjectFit::Contain).into_any_element()),
@@ -8531,7 +8531,7 @@ impl FolderView {
         let base = div()
             .relative()
             .overflow_hidden()
-            .rounded(px(4.))
+            .rounded(px(8.))
             .child(div().size_full().when(dim, |d| d.opacity(0.6)).child(visual))
             .when(cat == Category::Video, |d| {
                 d.child(
@@ -8551,7 +8551,7 @@ impl FolderView {
             // (the picture hides the cell's own fill: the selection is drawn over it, never more opaque than a theme's own accent wash.
             // WHY: a theme may set `selection` to a solid colour (theme.toml), fine under a row's text, but laid over a picture it hid
             // the picture: the selected one drew as an empty box, Discord thread 1584598267558232173)
-            .when(selected && !renaming_here, |d| d.child(div().absolute().inset_0().rounded(px(4.)).border_2().border_color(p.accent).bg(photo_wash(theme::selected_item(&p, cx)))))
+            .when(selected && !renaming_here, |d| d.child(div().absolute().inset_0().rounded(px(8.)).border_2().border_color(p.accent).bg(photo_wash(theme::selected_item(&p, cx)))))
             .when_some(sync_mark, |d, mark| {
                 d.child(mark.absolute().right(px(6.)).bottom(px(6.)).size(px(22.)).rounded_full().bg(gpui::black().opacity(0.8)).justify_center())
             })
@@ -8652,7 +8652,7 @@ impl FolderView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(px(8.))
             .border_1()
             .when(all || some, |d| d.bg(p.accent).border_color(p.accent))
             .when(!all && !some, |d| d.bg(p.card_bg).border_color(p.text_tertiary))
@@ -8681,7 +8681,7 @@ impl FolderView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(px(8.))
             .border_1()
             .when(selected, |d| d.bg(p.accent).border_color(p.accent))
             // (a field of its own behind the empty box: on a picture's thumbnail an empty outline alone was lost)
@@ -14036,7 +14036,7 @@ impl FolderView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(4.))
+                            .rounded(px(8.))
                             .border_1()
                             .when(checked, |d| d.bg(p.accent).border_color(p.accent))
                             .when(!checked, |d| d.border_color(p.text_tertiary))
@@ -16727,7 +16727,6 @@ impl Render for FolderView {
             }))
             .on_action(cx.listener(|this, _: &NewFolder, window, cx| this.create_new(true, window, cx)))
             .on_action(cx.listener(|this, _: &NewTextFile, window, cx| this.create_new(false, window, cx)))
-            .on_action(cx.listener(|this, _: &DownloadFromLink, window, cx| this.download_from_link(window, cx)))
             .on_action(cx.listener(|this, _: &CopyPath, _, cx| this.copy_path(cx)))
             .on_action(cx.listener(|this, _: &CopyPathQuoted, _, cx| this.copy_path_with(true, cx)))
             .on_action(cx.listener(|this, _: &CopyName, _, cx| this.copy_names(false, cx)))

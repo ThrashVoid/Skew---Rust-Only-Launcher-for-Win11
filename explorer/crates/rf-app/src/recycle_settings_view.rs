@@ -286,7 +286,7 @@ impl Render for BinSettingsDialog {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(4.))
+                            .rounded(px(8.))
                             .when(confirm, |d| d.bg(p.accent))
                             .when(!confirm, |d| d.border_1().border_color(p.text_secondary))
                             .when(confirm, |d| d.child(Icon::new(L::Check).size(icon::XS).text_color(p.accent_text))),

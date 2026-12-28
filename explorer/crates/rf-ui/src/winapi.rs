@@ -13,7 +13,7 @@ pub fn popup_frame(build: u32, small: bool) -> PopupFrame {
         0 => PopupFrame::Unchanged,
         1..22000 => {
             // Match DWMWCP_ROUND and DWMWCP_ROUNDSMALL on Windows 11.
-            let radius = f32::from(crate::tokens::radius::MEDIUM) as u32;
+            let radius = 8;
             PopupFrame::Fit { radius_dip: if small { radius / 2 } else { radius } }
         }
         _ => PopupFrame::SystemBorder,
