@@ -121,6 +121,7 @@ $start = "StartMenuExperienceHost", "SearchHost"
 $oobe = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE"
 Get-ItemProperty $oobe -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host
 Set-ItemProperty $oobe PrivacyConsentStatus 1 -ErrorAction SilentlyContinue; Set-ItemProperty $oobe LaunchUserOOBE 0 -ErrorAction SilentlyContinue
+$ErrorActionPreference = "Continue"
 $sar = "$env:SystemRoot\System32\ShellAppRuntime.exe"
 $all = $start + $widgets + "ShellExperienceHost", "CrossDeviceResume"
 function Go($uri) { Start-Process cmd "/c start $uri" -WindowStyle Hidden }
@@ -129,7 +130,7 @@ function Shut-Apps { Get-Process SystemSettings, CalculatorApp, SnippingTool, Sc
 function Runtime-Down { Get-Process ShellAppRuntime -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; End-These $all }
 function Events($since) {
   foreach ($log in "Microsoft-Windows-TWinUI/Operational", "Microsoft-Windows-AppModel-Runtime/Admin", "Microsoft-Windows-Immersive-Shell/Operational", "Microsoft-Windows-Shell-Core/Operational", "Microsoft-Windows-Apps/Operational", "Microsoft-Windows-BackgroundTaskInfrastructure/Operational") {
-    $v = @(Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -ErrorAction SilentlyContinue | Sort-Object TimeCreated)
+    $v = @(try { Get-WinEvent -LogName $log -MaxEvents 60 -ErrorAction Stop | Where-Object TimeCreated -ge $since | Sort-Object TimeCreated } catch {})
     Say "$log $($v.Count)"
     $v | Select-Object -First 12 | ForEach-Object { $m = "$($_.Message)" -replace "\s+", " "; Write-Host "      +$([int]($_.TimeCreated - $since).TotalMilliseconds) ms $($_.Id) $($m.Substring(0, [Math]::Min(230, $m.Length)))" }
   }
@@ -150,6 +151,7 @@ $at = Get-Date; Go "ms-settings:display"; Start-Sleep 5
 $t = [Diagnostics.Stopwatch]::StartNew(); $null = Start-Process $sar -PassThru
 Say "asked before the runtime was there, then helped after 5 s: $(Until { Framed 'Settings' } 45) after $($t.ElapsedMilliseconds) ms"; Start-Sleep 3; Shot "helped"; Windows "helped"; Events $at
 Start-Sleep 15; Look "runtime" 1
+Shut-Apps; Start-Sleep 1; $t = [Diagnostics.Stopwatch]::StartNew(); Go "ms-settings:display"; Say "ended and asked again: $(Until { Framed 'Settings' } 30) after $($t.ElapsedMilliseconds) ms"
 Say "H. down again"
 Shut-Apps; Runtime-Down; Start-Sleep 30; Look "bare again" 1; Say "runtime came back by itself: $([bool](Get-Process ShellAppRuntime -ErrorAction SilentlyContinue)), explorers $((Explorers).Count)"
 foreach ($i in 1..3) {
@@ -160,7 +162,12 @@ foreach ($i in 1..3) {
 Say "I. without the runtime: keys"
 $at = Get-Date; [Pc]::Press(0x5B, 0x10, 0x53); Start-Sleep 6; Shot "bare-snip"; Windows "snip"; Events $at; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Shut-Apps
 Start-Process notepad; Start-Sleep 5; [Pc]::Press(0x5B, 0xBE); Start-Sleep 5; Shot "bare-emoji"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
-$at = Get-Date; Go "calculator:"; Start-Sleep 60; Say "not helped"; Events $at; Shot "nothelped"
+function Pids { @(Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.Name)" }) }
+foreach ($what in "calculator:", "ms-settings:about") {
+  $old = Pids; $at = Get-Date; Go $what
+  foreach ($w in 2, 4, 14, 40) { Start-Sleep $w; $new = Pids; Say "$what, $w s more: $(($new | Where-Object { $_ -notin $old }) -join ', ')"; $old = $new }
+  Events $at; Windows $what; Shut-Apps
+}; Shot "nothelped"
 Say "J. with it: keys"
 $null = Start-Process $sar -PassThru; Start-Sleep 5; [Pc]::Press(0x5B, 0xBE); Start-Sleep 5; Shot "runtime-emoji"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
 [Pc]::Press(0x5B, 0x10, 0x53); Start-Sleep 6; Shot "runtime-snip"; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Shut-Apps
