@@ -227,9 +227,9 @@ pub static SUBS: [SubInfo; 60] = [
     s(Sub::Performance, Cat::Advanced, L::Gauge, "Performans", "Çizim yöntemi, küçük resim önbelleği", true),
     s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "İzinler", "Yönetici izni gereken özellikler", true),
     s(Sub::Developer, Cat::Advanced, L::Code, "Araçlar", "Terminal, metin düzenleyici, kod düzenleyici, Git", true),
-    s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Tanılama", "Günlük dosyası, bu bilgisayarda hız testi", true),
+    s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Tanılama", "Günlük dosyası", true),
     s(Sub::Privacy, Cat::Advanced, L::Lock, "Gizlilik özeti", "Veri okuyan ya da gönderen her şey, bir bakışta", true),
-    s(Sub::About, Cat::About, L::Info, "Hakkında", "Sürüm, bağlantılar, lisanslar", true),
+    s(Sub::About, Cat::About, L::Info, "Hakkında", "Sürüm", true),
     s(Sub::GeneralStartup, Cat::About, L::Lightbulb, "Yardım ve ipuçları", "Hızlı kurulum, öneriler, yenilikler, kayıt klasörü", true),
 ];
 

@@ -4404,8 +4404,10 @@ pub(crate) fn glass_preset_select(p: &Palette, s: &Settings) -> AnyElement {
 /// uses HyperGlass: neither the window nor a running Dock with glass islands.
 fn hyperglass_tuning(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
     let window = s.backdrop_in_use() == BackdropPref::Glass || crate::glass::forced();
-    let unused = (!(window || crate::dock_page::draws_glass(s))).then_some(t!("Şu an Skew Glass'ı kullanan bir şey yok: pencerenin arka planı Skew Glass değil, Dock da kapalı ya da düz."));
-    hyperglass_card(p, s, unused, cx)
+    if !window {
+        return div().into_any_element();
+    }
+    hyperglass_card(p, s, None, cx)
 }
 
 /// The five HyperGlass values, in the order of the card. The number is also the slider's id.
@@ -5012,7 +5014,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         // Look and feel › Glass and transparency (design 1.2.2, M15): where glass is, then the window's and the menus' materials,
         // then the HyperGlass sliders (the Dock's glass rows follow from the Dock's table, `dock_page::Section::Glass`)
-        (ag(AppearanceGroup::Glass), glass_preset_card(p, s)),
         (ag(AppearanceGroup::Glass), backdrop_card(p, s)),
         (ag(AppearanceGroup::Glass), card(
             p,
@@ -5117,7 +5118,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             p,
             L::Activity,
             t!("Animasyonlar"),
-            Some(t!("Dock'un simgeleri işaretçinin altında yine büyür, yalnızca yumuşak geçiş olmadan. Büyümeyi durdurmak için: Dock'un görünüşü › Simge büyütme › Kapalı.")),
+            None,
             dropdown(
                 "animations",
                 p,
@@ -5130,7 +5131,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 |s, v| s.animations = v,
             ),
         )),
-        (ag(AppearanceGroup::Window), selection_fade_card(p, s, cx)),
         (ag(AppearanceGroup::Window), card(
             p,
             L::Layers,
@@ -5934,7 +5934,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         move || {
             use crate::toolbar_layout::{Look, SEP};
             // (key, id, label, off unless asked for)
-            const BUTTONS: [(&str, &str, &str, bool); 41] = [
+            const BUTTONS: [(&str, &str, &str, bool); 40] = [
                 ("new", "tb-new", "Yeni", false),
                 ("newfolder", "tb-newfolder", "Yeni klasör", true),
                 ("cut", "tb-cut", "Kes", false),
@@ -5942,7 +5942,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 ("paste", "tb-paste", "Yapıştır", false),
                 ("rename", "tb-rename", "Yeniden adlandır", false),
                 ("share", "tb-share", "Paylaş", false),
-                ("ferry", "tb-ferry", "Ferry ile gönder", true),
                 ("rotateleft", "tb-rotateleft", "Sola döndür", true),
                 ("rotateright", "tb-rotateright", "Sağa döndür", true),
                 ("delete", "tb-delete", "Sil", false),
@@ -9887,7 +9886,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         card(
             p,
             L::FolderOpen,
-            "skewfiles",
+            "Skew Files",
             Some(&version),
             button("copy-ver", p, t!("Kopyala"), move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(format!("Skew Files {ver}")))),
         ),
