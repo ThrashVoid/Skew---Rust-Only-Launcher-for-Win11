@@ -4,7 +4,7 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 
 ## 0.1.0
 
-Not released yet. The first build: the bar, Start and the rescue guard.
+The first release, 28 December 2026.
 
 - Skew has its own name, settings folder, installer entry and updates.
 - `--uninstall --quiet` removes Skew without questions, and `--purge` takes the settings along.
