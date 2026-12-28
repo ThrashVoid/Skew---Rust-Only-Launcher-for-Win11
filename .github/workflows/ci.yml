@@ -242,8 +242,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [view]
-        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        part: [video, view]
+        run: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:
