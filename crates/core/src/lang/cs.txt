@@ -1079,3 +1079,6 @@ Apps, with commas between them = Aplikace oddělené čárkami
 Currencies, such as USD, EUR, INR = Měny, třeba USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Připněte aplikace do doku nebo je zadejte v okně widgetů
 No rates for these currencies right now = Pro tyto měny teď nejsou kurzy
+Run without Explorer = Běžet bez Průzkumníka
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Uvolní paměť. Průzkumník skončí chvíli po přihlášení, jakmile není otevřená žádná jeho složka
+Explorer has left. It comes back when Skew ends, or when you turn this off = Průzkumník skončil. Vrátí se, až Skew skončí nebo až toto vypnete

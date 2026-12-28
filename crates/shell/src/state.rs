@@ -541,6 +541,10 @@ pub struct State {
     pub autostart: bool,
     /// Folders open in our file manager.
     pub folders: bool,
+    /// Windows can run without Explorer here.
+    pub alone_possible: bool,
+    /// It does.
+    pub alone: bool,
 }
 
 /// A song as its player names it: title, artist, and how many seconds it has.
@@ -645,6 +649,8 @@ impl State {
             claude_ready: false,
             autostart: false,
             folders: false,
+            alone_possible: false,
+            alone: false,
         }
     }
     pub fn today(&self) -> Date {

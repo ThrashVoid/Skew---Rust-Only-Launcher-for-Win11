@@ -392,7 +392,8 @@ unsafe fn lend_tasks(h: HWND) -> isize {
     const NAME: PCWSTR = w!("TaskbandHWND");
     unsafe {
         let bar = explorer();
-        let real = bar.map(|e| GetPropW(e, NAME)).unwrap_or_default();
+        // Without an Explorer a window of ours stands in, which hears it all and does nothing.
+        let real = bar.map(|e| GetPropW(e, NAME)).unwrap_or_else(|| GetWindow(h, GW_CHILD).map(|c| HANDLE(c.0)).unwrap_or_default());
         if real != GetPropW(h, NAME) {
             let _ = if real.is_invalid() { RemovePropW(h, NAME).map(|_| ()) } else { SetPropW(h, NAME, Some(real)) };
         }

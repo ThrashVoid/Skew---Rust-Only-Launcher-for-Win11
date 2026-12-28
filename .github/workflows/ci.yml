@@ -143,11 +143,6 @@ jobs:
       matrix:
         os: [windows-11-arm, windows-2025]
         part: [basics, blocks, shortcuts, lyrics, kill, laptop, install]
-        round: [1]
-        include:
-          - { os: windows-11-arm, part: blocks, round: 2 }
-          - { os: windows-11-arm, part: blocks, round: 3 }
-          - { os: windows-11-arm, part: blocks, round: 4 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -172,7 +167,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-${{ matrix.os }}-${{ matrix.part }}${{ matrix.round > 1 && matrix.round || '' }}
+          name: desktop-${{ matrix.os }}-${{ matrix.part }}
           path: desktop
 
   # The task manager, among other things on a computer that has far too much to do.

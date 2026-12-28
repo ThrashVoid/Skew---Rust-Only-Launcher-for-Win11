@@ -22,6 +22,7 @@ core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
 window   the window of the bigger parts: frame, lists, fields, menus, screen readers
 tasks    the task manager
+ground   the desktop itself, for when Windows runs without Explorer
 shell    state, views, input, and the loop that ties them together
 ```
 
@@ -214,6 +215,23 @@ request there and goes on, even if Explorer never answers. On the way out it wai
 The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
 When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
+
+## Without Explorer
+
+A switch in Settings, General, off at first. Explorer with Start and search takes memory that nobody needs while Skew is there. Everything about
+it is in `platform/alone.rs`; `shell/alone.rs` decides when, and the crate `ground` is the desktop that is painted instead.
+
+- Nothing is written into Windows. Signing in starts Explorer as ever. Once it is 90 seconds old, so that all programs that start with Windows
+  have been started, and none of its folders are open, it is asked to leave the way “Exit Explorer” does. Any sign-in without Skew is a plain one.
+- `alone.txt` is written before that. As long as it exists somebody has to bring Explorer back, and `back` can be called at any time, from any process.
+- Two processes wait for the dock to end: the guard, and `skew --ground`, which paints the desktop and looks after eight seconds later whether anyone
+  has done something. The guard leaves a crashed dock that it starts again, and an update, without Explorer.
+- If Explorer comes back by itself, or somebody starts it, it stays until the next start of Skew.
+- Apps of Windows such as Settings do not open without a desktop of Windows. `ShellAppRuntime.exe`, a part of Windows 11, is one without a taskbar,
+  but it loads Start and search again. So `util::run` asks the ground for it before it opens such an app, and it goes a minute after the last one.
+- What Explorer did besides: shortcuts (`keys::ALONE`), keys for the player, the space beside the dock, putting windows away, minimised windows
+  without a stub. Desktop icons lie in a fixed grid, and nothing can be dropped on the desktop.
+- Test: `scripts/alone-test.ps1`, on build machines only.
 
 ## Hiding
 

@@ -58,7 +58,8 @@ fn shortcut() -> PathBuf {
 /// Ask the running copy to leave, and wait until its file is free.
 fn stop(file: &Path) -> Done {
     call(Call::Quit);
-    for _ in 0..60 {
+    // The guard is the same file, and it may have to wait for Explorer.
+    for _ in 0..200 {
         if !file.exists() || std::fs::OpenOptions::new().write(true).open(file).is_ok() {
             return Ok(());
         }
@@ -150,6 +151,7 @@ pub fn uninstall(how: &[String]) -> Done {
     skew_view::kinds::withdraw();
     std::thread::sleep(Duration::from_millis(1500));
     skew_platform::saving::restore();
+    skew_platform::alone::back();
     taskbar::restore();
     if claude_undo().is_ok() {
         // Both were only there to give the status line back.

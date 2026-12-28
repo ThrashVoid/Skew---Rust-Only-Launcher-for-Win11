@@ -1082,3 +1082,6 @@ Apps, with commas between them = Ứng dụng, cách nhau bằng dấu phẩy
 Currencies, such as USD, EUR, INR = Tiền tệ, ví dụ USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Ghim ứng dụng vào dock hoặc ghi tên trong cửa sổ widget
 No rates for these currencies right now = Hiện không có tỷ giá cho các loại tiền này
+Run without Explorer = Chạy không cần Explorer
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Giải phóng bộ nhớ. Explorer thoát một lúc sau khi bạn đăng nhập, khi không còn thư mục nào của nó đang mở
+Explorer has left. It comes back when Skew ends, or when you turn this off = Explorer đã thoát. Nó trở lại khi Skew kết thúc hoặc khi bạn tắt tùy chọn này

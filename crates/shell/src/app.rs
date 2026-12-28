@@ -94,6 +94,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// Can Explorer leave now?
+    Alone,
     /// The next thing `--measure` does.
     Measure,
 }
@@ -277,11 +279,13 @@ impl App {
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
+        crate::measure::step("window");
         let (link, rx) = Link::new(host);
         let gfx = Gfx::new()?;
         // Again, as there is more to read now.
         os::ahead::read();
         gfx.shared.set_family(&cfg.look.font);
+        crate::measure::step("graphics");
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.profile = profile::home(&util::data_dir());
@@ -292,11 +296,13 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        st.alone_possible = os::alone::possible();
         st.folders = skew_files::takeover::on();
         if st.folders && !run.trial && !run.hands_off {
             // Windows forgets it when the person signs out.
             util::thread("folders", skew_files::takeover::refresh);
         }
+        crate::measure::step("state");
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -372,6 +378,7 @@ impl App {
             pins_were: vec![],
             quit: false,
         };
+        crate::measure::step("services");
         a.tidy();
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
@@ -380,12 +387,15 @@ impl App {
         a.look();
         a.windows();
         a.build()?;
+        crate::measure::step("screens");
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.st.touchpad = os::pad::present();
         a.laptop();
         a.look_for_voidpad();
         a.take_over();
+        a.explorer_or_not();
+        crate::measure::step("taskbar");
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -405,6 +415,7 @@ impl App {
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
+        crate::measure::step("all");
         Ok(a)
     }
 
@@ -718,6 +729,7 @@ impl App {
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
+            Tick::Alone => self.leave_explorer(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -910,13 +922,16 @@ impl App {
             }
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
+                self.explorer_is_back();
                 if !self.run.trial {
-                    taskbar::cover_again();
+                    if self.st.cfg.general.replace_taskbar {
+                        taskbar::cover_again();
+                    } else {
+                        // It was not there when it was to be given back.
+                        taskbar::give_back(Duration::ZERO);
+                    }
                 }
-                for s in &mut self.screens {
-                    s.forget_strip();
-                }
-                self.reserve();
+                self.reserve_again();
                 self.after(Tick::Cover, 1500);
             }
             Ev::Strip => {
@@ -941,6 +956,9 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        if code == crate::alone::COMMAND {
+            return self.command(h);
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
@@ -1101,6 +1119,7 @@ impl App {
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
+            Msg::Alone(r) => self.left(r),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
@@ -1458,6 +1477,7 @@ impl App {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
                 tray::stop();
+                self.bring_explorer();
                 taskbar::give_back(Duration::ZERO);
             }
         }
@@ -1473,15 +1493,19 @@ impl App {
             self.volume_shown();
         }
     }
-    fn take_keys(&mut self) {
+    pub fn take_keys(&mut self) {
         let g = &self.st.cfg.general;
+        // Without Explorer nobody else would answer them, whatever the settings say.
+        let alone = self.st.alone;
+        let (win_key, media_keys) = (g.win_key || alone, g.media_keys || alone);
+        keys::ALONE.store(alone, Relaxed);
         let on = !self.run.trial && !self.game;
-        let win_only = !self.run.trial && self.game && g.win_key;
+        let win_only = !self.run.trial && self.game && win_key;
         keys::WIN_ONLY.store(win_only, Relaxed);
-        keys::WIN.store(on && g.win_key, Relaxed);
+        keys::WIN.store(on && win_key, Relaxed);
         let alt_tab = !self.run.trial && g.alt_tab;
         keys::ALT_TAB.store(alt_tab, Relaxed);
-        keys::VOLUME.store(on && g.media_keys, Relaxed);
+        keys::VOLUME.store(on && media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
@@ -1503,7 +1527,7 @@ impl App {
         // Also in a game: a game that hangs is what the task manager is for.
         let tasks = !self.run.trial && g.tasks_key;
         keys::TASKS.store(tasks, Relaxed);
-        if win_only || alt_tab || tasks || on && (g.win_key || g.media_keys || clips || pad) {
+        if win_only || alt_tab || tasks || on && (win_key || media_keys || clips || pad) {
             let post = self.link.post(Msg::Key);
             keys::start(std::sync::Arc::new(move |k| {
                 // From here, because it has to work when everything else hangs, Skew included.
@@ -1531,6 +1555,13 @@ impl App {
             tray::stop();
             taskbar::give_back(Duration::ZERO);
             self.st.tray.clear();
+        }
+        self.reserve();
+    }
+    /// Whoever keeps the strips is another one now, and knows nothing about them.
+    pub fn reserve_again(&mut self) {
+        for s in &mut self.screens {
+            s.forget_strip();
         }
         self.reserve();
     }
@@ -2477,6 +2508,9 @@ impl App {
             self.take_over();
             self.look_around();
         }
+        if (was.general.replace_taskbar, was.general.without_explorer) != (now.general.replace_taskbar, now.general.without_explorer) {
+            self.explorer_or_not();
+        }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
         }
@@ -2599,6 +2633,7 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run, measure: Option<crate::measure::Measure>) -> Result<()> {
+    crate::measure::step("program");
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     util::stay_quick();
     // Animations need it for as long as the thread runs.

@@ -1081,3 +1081,6 @@ Apps, with commas between them = Uygulamalar, virgülle ayrılmış
 Currencies, such as USD, EUR, INR = Para birimleri, örn. USD, EUR, INR
 Pin apps to the dock, or name some in the window for widgets = Uygulamaları yuvaya sabitle ya da widget penceresinde adlarını yaz
 No rates for these currencies right now = Bu para birimleri için şu an kur yok
+Run without Explorer = Gezgin olmadan çalış
+Frees memory. Explorer leaves some time after you sign in, once none of its folders are open = Bellek boşaltır. Gezgin, oturum açtıktan bir süre sonra, hiçbir klasörü açık değilken kapanır
+Explorer has left. It comes back when Skew ends, or when you turn this off = Gezgin kapandı. Skew sona erdiğinde veya bunu kapattığınızda geri gelir

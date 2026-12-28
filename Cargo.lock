@@ -177,6 +177,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-ground"
+version = "0.1.0"
+dependencies = [
+ "skew-core",
+ "skew-platform",
+ "windows",
+]
+
+[[package]]
 name = "skew-market"
 version = "0.1.0"
 dependencies = [
@@ -227,6 +236,7 @@ dependencies = [
  "skew-debloat",
  "skew-desktop",
  "skew-files",
+ "skew-ground",
  "skew-motion",
  "skew-platform",
  "skew-tasks",

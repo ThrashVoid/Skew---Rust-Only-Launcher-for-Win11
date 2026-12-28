@@ -182,6 +182,8 @@ pub struct General {
     pub picture_part: crate::profile::View,
     pub size: Size,
     pub replace_taskbar: bool,
+    /// Ask Explorer to leave once everything has started. It comes back when Skew ends.
+    pub without_explorer: bool,
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
@@ -451,6 +453,7 @@ impl Default for General {
             picture_part: Default::default(),
             size: Size::Normal,
             replace_taskbar: true,
+            without_explorer: false,
             win_key: true,
             alt_tab: true,
             media_keys: true,
