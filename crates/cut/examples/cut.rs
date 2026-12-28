@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(real) = s.snap(piece, pieces.is_empty()) {
             println!("{:.4} {:.4}", real.from, real.to);
         }
-        pieces.push((sources.len(), piece));
+        pieces.push((sources.len(), piece).into());
         sources.push(s);
     }
     let r = export(&sources.iter().collect::<Vec<_>>(), &pieces, Path::new(args.first().ok_or("out")?), &mut |_| true)?;
