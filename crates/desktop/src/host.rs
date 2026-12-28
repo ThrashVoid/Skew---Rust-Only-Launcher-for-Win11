@@ -1396,8 +1396,9 @@ impl Host {
                 }
             }
             WM_CAPTURECHANGED => {
-                self.pull = None;
-                if let Some(d) = self.drag.take().filter(|d| d.moved) {
+                // Told late by the one before, it says nothing about a press on another widget.
+                self.pull.take_if(|p| p.0 == h);
+                if let Some(d) = self.drag.take_if(|d| d.window == h).filter(|d| d.moved) {
                     self.go(n, d.start);
                 }
             }

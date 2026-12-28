@@ -39,6 +39,11 @@ public static class Sys {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+  public struct Spot { public int x, y; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out Spot p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder t, int n);
+  public static string Under() { Spot p; GetCursorPos(out p); var t = new System.Text.StringBuilder(200); GetClassName(WindowFromPoint(p), t, 200); return t.ToString(); }
   public static bool Icons() { return FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero; }
 }
 "@
@@ -292,7 +297,9 @@ if ($r.text -match "widget Some\(Habit\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") {
 if ($r.text -match "widget Some\(Focus\) at (-?\d+),(-?\d+) size (\d+)x(\d+)") {
   [Sys]::Click([int]$Matches[1] + [int]([int]$Matches[3] * 0.41), [int]$Matches[2] + [int]([int]$Matches[4] * 0.68)); Start-Sleep 3
   Shot "9-wallpaper-focus"
-  Check "the focus timer runs after a click" ((Ask).text -match "focus 14[89]\d true")
+  $r = Ask; $runs = $r.text -match "focus 14[89]\d true"
+  Check "the focus timer runs after a click" $runs
+  if (-not $runs) { Say ("      it says: " + (($r.text -split "`n" | Where-Object { $_ -match "^(focus|pace|stands|raised)" }) -join "; ") + "; under the pointer: " + [Sys]::Under()) }
 }
 $cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20; Start-Sleep 12
 $l = Load 10
