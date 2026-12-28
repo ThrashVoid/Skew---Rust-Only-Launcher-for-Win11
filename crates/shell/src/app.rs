@@ -80,6 +80,8 @@ pub enum Tick {
     Agents,
     /// Is there a new version?
     Update,
+    /// Are there new versions in the store?
+    Newer,
     /// What an update has left behind can go.
     Clean,
     Save,
@@ -797,6 +799,7 @@ impl App {
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
             Tick::Warm => self.warm(),
+            Tick::Newer => self.ask_newer(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -1990,6 +1993,8 @@ impl App {
     fn warm(&mut self) {
         let all = [What::Start, What::Home, What::Quick(Quick::Main), What::Market, What::Settings(Page::General)];
         let Some(what) = all.get(self.warm) else {
+            // Whoever asks the network first should not have to wait for this, and neither should the windows.
+            util::thread("network", os::web::ready);
             // What was painted is gone by now, and so is the need for the memory it took.
             return self.later(Tick::Trim, 150);
         };
