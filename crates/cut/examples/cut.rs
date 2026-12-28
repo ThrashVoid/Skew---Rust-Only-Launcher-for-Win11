@@ -28,6 +28,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let r = export(&sources.iter().collect::<Vec<_>>(), &pieces, Path::new(args.first().ok_or("out")?), &mut |_| true)?;
     println!("{:.4} s, {} bytes", r.length, r.bytes);
-    r.rest.wait()?;
     Ok(())
 }

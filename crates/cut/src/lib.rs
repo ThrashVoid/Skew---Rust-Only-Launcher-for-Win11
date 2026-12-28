@@ -16,7 +16,7 @@ mod write;
 
 pub use exact::{Exact, Job, Recode};
 pub use read::{Source, Track};
-pub use write::{export, free_name, Report, Rest, Steps};
+pub use write::{export, free_name, Report, Steps};
 
 use std::fmt;
 use std::sync::Arc;
