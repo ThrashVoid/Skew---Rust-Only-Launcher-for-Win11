@@ -1487,9 +1487,6 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
         "hypertask" => {
             // (the Dock's row, drawn by the Dock's table: its home is here, design 1.10 and 5.1 M16, and it was a second card for
             // the same setting beside the Dock page's; on Windows only, where the Dock and its table are)
-            #[cfg(windows)]
-            out.extend(crate::dock_page::rows_of(p, cx.global::<crate::settings::Settings>(), crate::dock_page::Section::HyperTask));
-            #[cfg(not(windows))]
             {
                 let on = cx.global::<crate::settings::Settings>().dock_hypertask;
                 out.push(card(

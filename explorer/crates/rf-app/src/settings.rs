@@ -257,10 +257,6 @@ pub(crate) fn popup_material(choice: MenuMaterial) -> rf_ui::look::Material {
 /// Resolve the same palette as the windows, including the theme folder's accent.
 pub fn apply_window_theme(cx: &mut App) {
     let family = refresh_interface_font(cx);
-    #[cfg(windows)]
-    if let Some(panel) = crate::dock::panel_theme(cx) {
-        return panel.install(family, cx);
-    }
     let mut p = crate::theme::Palette::for_appearance(cx.global::<Settings>().theme, || cx.window_appearance());
     crate::themes::apply(&mut p);
     p.install(family, cx);

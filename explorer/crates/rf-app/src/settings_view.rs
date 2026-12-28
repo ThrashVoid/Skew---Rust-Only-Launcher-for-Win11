@@ -8006,24 +8006,7 @@ fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push(while_running(p, "emoji-panel-background", s, emoji));
     v.push(usb_hotkey_card(p, s, cx));
     v.extend(crate::snip::settings_cards(p, s));
-    v.extend(shell_keys_left(p, s));
     v
-}
-
-/// "As the Windows shell": the two keys the shell takes that other programs want (issue 4296; design 1.9.2, 6.11, M33). Rows of
-/// the Dock's table, drawn here: both off by default, dimmed outside shell mode, where the keys are Windows' anyway, and Win+V also
-/// while our clipboard history takes it.
-fn shell_keys_left(p: &Palette, s: &Settings) -> Vec<AnyElement> {
-    #[cfg(windows)]
-    {
-        let keys = crate::dock_page::Section::Keys;
-        std::iter::once(section(p, keys.title())).chain(crate::dock_page::rows_of(p, s, keys)).collect()
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (p, s);
-        Vec::new()
-    }
 }
 
 fn tags(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
@@ -9887,9 +9870,6 @@ const IDEAS_URL: &str = "https://github.com/gelenmedya/rustyfiles/discussions/ca
 fn bug_report_url(window: &Window, cx: &App) -> String {
     let s = cx.global::<Settings>();
     // (the Dock page and its switch are Windows only; elsewhere rustyfiles is always the file manager)
-    #[cfg(windows)]
-    let mode = crate::dock_page::run_mode_words(s);
-    #[cfg(not(windows))]
     let mode = "file manager";
     let setup = setup_line(
         rf_win::osver::is_win11(),

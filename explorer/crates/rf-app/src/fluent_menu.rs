@@ -474,16 +474,8 @@ pub fn show_context_original_icons(menu: Menu, pos: Point<Pixels>, window: &mut 
 /// has none.
 #[cfg(windows)]
 pub fn show_on_desktop(menu: Menu, pos: Point<Pixels>, window: &mut Window, cx: &mut App) -> Entity<MenuView> {
-    use crate::dock::look;
-    let glass = desktop_glass(crate::settings::glass_available(), look::plain(), look::popup_no_glass());
+    let glass = crate::settings::glass_available();
     show_ex(menu, pos, Some(glass), false, false, None, 0., false, window, cx)
-}
-
-/// Whether the desktop's menus ask for glass. A plain Dock ("Solid background", Performance mode) starts none for its popups, and a
-/// menu that starts it anyway is see-through until the glass is there.
-#[cfg(windows)]
-fn desktop_glass(available: bool, plain: bool, popup_no_glass: bool) -> bool {
-    available && !plain && !popup_no_glass
 }
 
 /// A menu of the Alt+Tab switcher: on glass in Automatic mode, even when its own window has no glass.

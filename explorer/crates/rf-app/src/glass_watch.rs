@@ -113,27 +113,7 @@ pub fn panel_fill(dark: bool, fallback: bool) -> gpui::Hsla {
 /// [`panel_fill`] for the dock's popups: with Settings > Dock > "Flat background" a popup that has no glass is a solid panel, not
 /// the dense see-through one (there is nothing blurred behind it, and the switch asks for no glass at all).
 pub fn dock_panel_fill(dark: bool, fallback: bool) -> gpui::Hsla {
-    let plain = crate::dock::look::plain();
-    let flat = plain || crate::dock::look::popup_no_glass();
-    if crate::dock::look::follows_app_theme() {
-        if !fallback {
-            let theme_dark = match crate::settings::theme_override() {
-                crate::settings::ThemePref::Light => false,
-                crate::settings::ThemePref::Dark | crate::settings::ThemePref::Black => true,
-                crate::settings::ThemePref::System => dark,
-            };
-            return rf_ui::glass::panel_fill(dark, false, true, crate::themes::popup_card(theme_dark));
-        }
-        let p = crate::dock::look::app_theme(dark);
-        let mut c = if !flat && p.custom_card {
-            p.card_bg
-        } else {
-            gpui::rgb(crate::dock::look::solid_bar_rgb(&p).0).into()
-        };
-        c.a = if plain || !crate::settings::glass_available() { 1.0 } else { rf_ui::tokens::popup::DOCK_WASH };
-        return c;
-    }
-    flat_panel_fill(dark, fallback, flat)
+    flat_panel_fill(dark, fallback, false)
 }
 
 fn flat_panel_fill(dark: bool, fallback: bool, flat: bool) -> gpui::Hsla {
@@ -200,9 +180,6 @@ impl PopupGlass {
     }
 
     fn flat_or(hwnd: isize, glassy: impl FnOnce() -> PopupGlass) -> PopupGlass {
-        if crate::dock::look::plain() || crate::dock::look::popup_no_glass() {
-            return Self::without_glass(hwnd);
-        }
         glassy()
     }
 

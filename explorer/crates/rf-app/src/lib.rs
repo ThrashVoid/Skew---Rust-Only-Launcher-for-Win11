@@ -4,8 +4,6 @@
 extern crate rf_linux as rf_win;
 // the t! macro for the whole crate (it lives in rf-i18n): bare `t!` and `use crate::t;` both reach it
 pub(crate) use rf_i18n::t;
-#[cfg(target_os = "linux")]
-#[path = "shell/desktop/typeahead.rs"]
 pub mod desktop_typeahead;
 #[cfg(target_os = "linux")]
 mod linux_stubs;
@@ -20,6 +18,13 @@ pub(crate) use linux_stubs::{
     taskbar_preview, update_splash, video_thumb_helper,
 };
 
+#[cfg(windows)]
+mod left_out;
+#[cfg(windows)]
+pub use left_out::{dock, shell};
+#[cfg(windows)]
+pub(crate) use left_out::{cursor_blur, desktop_page, dock_page, installer, snip, taskbar_preview, update_splash};
+
 mod actions;
 #[cfg(windows)]
 mod admin_helper;
@@ -33,8 +38,6 @@ mod convert_table;
 mod convert_video;
 #[cfg(windows)]
 mod convert_video_helper;
-#[cfg(windows)]
-mod cursor_blur;
 mod convert_documents;
 mod aliases;
 mod app_icon;
@@ -73,20 +76,10 @@ mod ctx_menu;
 mod nav_anim;
 mod disk_dupes;
 mod disk_usage;
-#[cfg(windows)]
-pub mod dock;
-#[cfg(windows)]
-mod desktop_page;
-#[cfg(windows)]
-mod dock_page;
 mod fluent_menu;
 mod flyout;
 #[cfg(windows)]
 mod glass;
-#[cfg(windows)]
-mod clip_panel;
-#[cfg(any(windows, test))]
-mod emoji_panel;
 #[cfg(windows)]
 mod glass_watch;
 mod liquid;
@@ -123,8 +116,6 @@ mod f3d;
 pub mod video_thumb;
 #[cfg(windows)]
 mod video_thumb_helper;
-#[cfg(windows)]
-mod installer;
 mod open_rules_page;
 mod ops;
 mod multi_rename;
@@ -141,10 +132,6 @@ mod settings;
 mod sidebar_groups;
 #[cfg(windows)]
 mod shellless;
-#[cfg(windows)]
-pub mod shell;
-#[cfg(windows)]
-mod snip;
 mod ftp_ask;
 mod sftp_ask;
 #[cfg(windows)]
@@ -169,10 +156,6 @@ mod settings_view;
 mod share;
 #[cfg(windows)]
 mod taskbar_pin;
-#[cfg(windows)]
-mod taskbar_preview;
-#[cfg(windows)]
-mod update_splash;
 mod shelf_view;
 mod status_center;
 mod stopped_drives;
@@ -1594,18 +1577,6 @@ pub fn main() {
     // (a Dock started in a process group of its own passed "Ctrl+C off" on to every cmd it opened, issue 3318)
     #[cfg(windows)]
     rf_win::shell_switch::allow_ctrl_c();
-    // Only the Dock's fixed switch takes this value. Remove it before starting any other process.
-    #[cfg(windows)]
-    let island_select = if std::env::args().nth(1).as_deref() == Some(dock::hyperisland::open::SELECT_ARG) {
-        let Ok(file) = std::env::var(dock::hyperisland::open::SELECT_ENV) else { return };
-        unsafe { std::env::remove_var(dock::hyperisland::open::SELECT_ENV) };
-        let path = std::path::Path::new(&file);
-        if !path.is_absolute() || file.chars().any(char::is_control) { return }
-        let Some((parent, name)) = workspace::selection_for(path) else { return };
-        Some((file, parent, name))
-    } else {
-        None
-    };
     // `--directlook ...`: DirectLook, the preview, which runs in this program since it stopped being a copy of it of its own (63 MB
     // of the Setup). Before everything else: it is a program of its own with its own start-up (look::app::main).
     if std::env::args().nth(1).as_deref() == Some(look::app::DISPATCH_ARG) {
@@ -1867,12 +1838,6 @@ pub fn main() {
         let p = PathBuf::from(file);
         start = p.parent().map(|d| Location::Path(d.to_path_buf()));
         *workspace::START_SELECT.lock().unwrap() = p.file_name().map(|n| n.to_string_lossy().into_owned());
-    }
-    #[cfg(windows)]
-    if let Some((file, parent, name)) = island_select {
-        select = Some(file);
-        start = Some(parent);
-        *workspace::START_SELECT.lock().unwrap() = Some(name);
     }
     let arg = if select.is_some() { None } else { arg };
     // desktop icons (This PC, Recycle Bin) arrive as shell namespaces: those we show ourselves

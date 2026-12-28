@@ -930,16 +930,9 @@ pub(crate) enum Needs {
     NormalBatteryIcon,
 }
 
-/// Whether rustyfiles is the Windows shell (never on Linux, which has no Dock).
+/// Whether the explorer is the Windows shell: never, Skew itself can be.
 fn as_shell() -> bool {
-    #[cfg(windows)]
-    {
-        crate::dock_page::shell_holds_dock_on()
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    false
 }
 
 impl Needs {
