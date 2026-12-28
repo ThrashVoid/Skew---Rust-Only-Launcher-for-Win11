@@ -1802,12 +1802,12 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         PUMP.set(Some(Rc::new(pump)));
         // Painted is not on screen yet: that is when the compositor has taken it.
         let s = seen.clone();
-        if compositor.RequestCommitAsync().and_then(|c| c.when(move |_| s.now())).is_err() {
+        if note(|| "handing over the first picture".into(), || compositor.RequestCommitAsync().and_then(|c| c.when(move |_| s.now()))).is_err() {
             seen.now();
         }
         let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&m);
+        while slow::rest(|| "waiting for a message".into(), || GetMessageW(&mut m, None, 0, 0)).as_bool() {
+            let _ = note(|| "translating a key".into(), || TranslateMessage(&m));
             note(|| format!("dispatching {:#x}", m.message), || DispatchMessageW(&m));
         }
         PUMP.set(None);

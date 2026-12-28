@@ -2,7 +2,7 @@
 //! it, so that a window that kept somebody waiting also says where. Without it nothing is measured.
 use std::fs::File;
 use std::io::Write;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 
 /// In milliseconds.
@@ -16,14 +16,29 @@ fn file() -> Option<&'static File> {
 /// Do it, and note it if it took long: when it began, on the clock that counts since Windows was started, for how long,
 /// on which thread, and what it was. Steps inside of others come before them.
 pub fn note<T>(what: impl FnOnce() -> String, f: impl FnOnce() -> T) -> T {
+    step(what, LONG, f)
+}
+/// The same for what may take as long as it likes, such as waiting for the next message. It only shows as the place where
+/// a thread is.
+pub fn rest<T>(what: impl FnOnce() -> String, f: impl FnOnce() -> T) -> T {
+    step(what, u64::MAX, f)
+}
+/// Every step that somebody is in now: its thread, its name and since when.
+static NOW: Mutex<Vec<(String, u64)>> = Mutex::new(vec![]);
+fn step<T>(what: impl FnOnce() -> String, long: u64, f: impl FnOnce() -> T) -> T {
     let Some(mut file) = file() else { return f() };
-    let name = what();
+    let name = format!("{}: {}", std::thread::current().name().unwrap_or("?"), what());
     let from = unsafe { GetTickCount64() };
+    NOW.lock().unwrap().push((name.clone(), from));
     let r = f();
     let took = unsafe { GetTickCount64() } - from;
-    if took >= LONG {
-        let me = std::thread::current();
-        let _ = file.write_all(format!("{from} {took} {}: {name}\n", me.name().unwrap_or("?")).as_bytes());
+    let mut now = NOW.lock().unwrap();
+    if let Some(i) = now.iter().rposition(|n| n.0 == name) {
+        now.remove(i);
+    }
+    drop(now);
+    if took >= long {
+        let _ = file.write_all(format!("{from} {took} {name}\n").as_bytes());
     }
     r
 }
@@ -43,11 +58,15 @@ pub fn watch(window: isize) {
             let answers = unsafe { SendMessageTimeoutW(crate::util::hwnd(window), 0, WPARAM(0), LPARAM(0), SMTO_NORMAL, 100, None) }.0 != 0;
             if !answers {
                 if seen.len() < 4 {
-                    seen.push((unsafe { GetTickCount64() }, stack::all()));
+                    let steps = NOW.lock().unwrap().clone();
+                    seen.push((unsafe { GetTickCount64() }, steps, stack::all()));
                 }
                 continue;
             }
-            for (at, threads) in seen.drain(..) {
+            for (at, steps, threads) in seen.drain(..) {
+                for (name, from) in steps {
+                    let _ = file.write_all(format!("{at} 0 since {} ms in {name}\n", at - from).as_bytes());
+                }
                 for (name, s) in threads {
                     let _ = file.write_all(format!("{at} 0 {name} is in {}\n", stack::names(&s)).as_bytes());
                 }
@@ -123,10 +142,18 @@ mod stack {
         }
         std::iter::once(c.0.Rip).chain(all[..n].as_chunks().0.iter().map(|b| u64::from_le_bytes(*b))).collect()
     }
-    /// Is there a call just before it?
+    /// Is there a call just before it? Windows on ARM has code of its own kind in its libraries, also for our programs.
     fn after_call(at: u64) -> bool {
         let mut b = [0u8; 7];
-        at > 0x10000 && read(at - 7, &mut b) == 7 && (b[2] == 0xe8 || b[1..3] == [0xff, 0x15] || (b[5] == 0xff && b[6] & 0xf8 == 0xd0) || (b[4] == 0xff && b[5] & 0xf8 == 0x50))
+        if at < 0x10000 || read(at - 7, &mut b) < 7 {
+            return false;
+        }
+        let arm = u32::from_le_bytes([b[3], b[4], b[5], b[6]]);
+        b[2] == 0xe8
+            || b[1..3] == [0xff, 0x15]
+            || (b[5] == 0xff && b[6] & 0xf8 == 0xd0)
+            || (b[4] == 0xff && b[5] & 0xf8 == 0x50)
+            || (at.is_multiple_of(4) && (arm >> 26 == 0x25 || arm & 0xffff_fc1f == 0xd63f_0000))
     }
     pub fn names(all: &[u64]) -> String {
         static READY: std::sync::Once = std::sync::Once::new();
@@ -152,6 +179,7 @@ mod stack {
                 if SymFromAddr(me, *at, Some(&mut off), s).is_ok() {
                     std::ffi::CStr::from_ptr(&raw const (*s).Name as _).to_string_lossy().into_owned()
                 } else {
+                    off = at - m.BaseOfImage;
                     String::new()
                 }
             };
