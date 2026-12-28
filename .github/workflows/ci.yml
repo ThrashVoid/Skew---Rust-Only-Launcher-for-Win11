@@ -245,7 +245,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        test: [top, switches]
+        test: [top, switches, music]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -253,6 +253,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: skew-x64
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
           path: bin
       - run: .\scripts\${{ matrix.test }}-test.ps1 -Exe bin\skew.exe -Out desktop
         shell: pwsh

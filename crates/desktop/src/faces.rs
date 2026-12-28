@@ -915,15 +915,16 @@ fn cores(p: &Pen, mut a: Rect, f: &Facts) {
     }
 }
 
-/// `1.2 MB`, for so many bytes.
+/// `1.2 MB`, for so many bytes, counted as Windows does: 1024 of them are a KB.
 pub fn size(b: f64) -> String {
-    let (v, unit) = match b {
-        ..1e6 => (b / 1e3, "KB"),
-        ..1e9 => (b / 1e6, "MB"),
-        ..1e12 => (b / 1e9, "GB"),
-        _ => (b / 1e12, "TB"),
+    const K: f64 = 1024.0;
+    let (v, unit) = match b / K {
+        v if v < 1000.0 => (v, "KB"),
+        v if v < 1000.0 * K => (v / K, "MB"),
+        v if v < 1000.0 * K * K => (v / K / K, "GB"),
+        v => (v / K / K / K, "TB"),
     };
-    let s = if v < 10.0 && b >= 1e6 { format!("{v:.1}") } else { format!("{v:.0}") };
+    let s = if v < 10.0 && unit != "KB" { format!("{v:.1}") } else { format!("{v:.0}") };
     format!("{} {unit}", if i18n::decimal_comma() { s.replace('.', ",") } else { s })
 }
 fn network(p: &Pen, mut a: Rect, f: &Facts) {
