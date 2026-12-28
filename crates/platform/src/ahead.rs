@@ -7,7 +7,7 @@ use windows::Win32::System::Memory::{PrefetchVirtualMemory, WIN32_MEMORY_RANGE_E
 use windows::Win32::System::ProcessStatus::{GetModuleInformation, MODULEINFO};
 use windows::Win32::System::Threading::GetCurrentProcess;
 
-const ALL: [PCWSTR; 9] = [w!("d2d1"), w!("dcomp"), w!("dwrite"), w!("d3d11"), w!("d3d10warp"), w!("dxgi"), w!("coremessaging"), w!("windows.ui"), w!("textinputframework")];
+const ALL: [PCWSTR; 9] = [w!("d2d1"), w!("dwrite"), w!("dcomp"), w!("d3d11"), w!("d3d10warp"), w!("dxgi"), w!("coremessaging"), w!("windows.ui"), w!("textinputframework")];
 
 /// Windows reads a library page by page, where it is used for the first time. While something else keeps the disk busy that
 /// one page can take seconds, in the middle of drawing. This asks for all of them at once, and then looks at each, so that
@@ -30,7 +30,8 @@ pub fn read() {
             let mut b = 0u8;
             let _ = ReadProcessMemory(me, at as _, &raw mut b as _, 1, None);
         };
-        for l in &all {
+        let few = std::env::var("SKEW_TOUCH").map_or(2, |v| v.parse().unwrap_or(2));
+        for l in all.iter().take(few) {
             note(|| "looking at it".into(), || (0..l.NumberOfBytes).step_by(4096).for_each(|n| touch(l.VirtualAddress as usize + n)));
         }
     });
