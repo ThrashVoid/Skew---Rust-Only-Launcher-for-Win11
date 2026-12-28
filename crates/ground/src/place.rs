@@ -35,6 +35,7 @@ pub fn items() -> Vec<Item> {
     if reg_u32(HKEY_CURRENT_USER, &format!(r"{EXPLORER}\Advanced"), "HideIcons") == Some(1) {
         return vec![];
     }
+    let endings = reg_u32(HKEY_CURRENT_USER, &format!(r"{EXPLORER}\Advanced"), "HideFileExt") == Some(0);
     let mut v: Vec<Item> = folders()
         .iter()
         .filter_map(|f| std::fs::read_dir(f).ok())
@@ -43,7 +44,7 @@ pub fn items() -> Vec<Item> {
         .filter_map(|e| {
             let m = e.metadata().ok()?;
             let kind = if m.is_dir() { Kind::Folder } else { Kind::File };
-            (m.file_attributes() & UNSEEN == 0).then(|| Item { name: shown(&e.file_name().to_string_lossy(), kind), path: e.path(), kind, changed: m.modified().ok() })
+            (m.file_attributes() & UNSEEN == 0).then(|| Item { name: shown(&e.file_name().to_string_lossy(), kind, endings), path: e.path(), kind, changed: m.modified().ok() })
         })
         .collect();
     v.sort_by_cached_key(|i| (i.kind != Kind::Folder, i.name.to_lowercase()));
@@ -53,10 +54,13 @@ pub fn items() -> Vec<Item> {
     }
     v
 }
-/// Shortcuts never show what they are, other files do.
-fn shown(name: &str, kind: Kind) -> String {
-    let cut = [".lnk", ".url"].iter().find(|e| kind == Kind::File && name.to_lowercase().ends_with(**e));
-    cut.map_or(name, |e| &name[..name.len() - e.len()]).to_string()
+/// Shortcuts never show what they are, other files only if Windows is set to.
+fn shown(name: &str, kind: Kind, endings: bool) -> String {
+    let shortcut = [".lnk", ".url"].iter().any(|e| name.to_lowercase().ends_with(e));
+    match name.rsplit_once('.') {
+        Some((stem, _)) if kind == Kind::File && !stem.is_empty() && (shortcut || !endings) => stem.to_string(),
+        _ => name.to_string(),
+    }
 }
 /// Where the icons go: down the first column, then the next. What finds no room lands on the last column.
 pub fn grid(area: (i32, i32, i32, i32), (w, h): (i32, i32), edge: i32) -> impl Fn(usize) -> (i32, i32) {
@@ -80,9 +84,11 @@ mod tests {
         assert_eq!(grid((0, 0, 50, 50), (100, 110), 10)(3), (10, 10));
     }
     #[test]
-    fn only_shortcuts_lose_their_ending() {
-        assert_eq!(shown("Skew.LNK", Kind::File), "Skew");
-        assert_eq!(shown("notes.txt", Kind::File), "notes.txt");
-        assert_eq!(shown("a.lnk", Kind::Folder), "a.lnk");
+    fn endings_are_shown_as_windows_does() {
+        assert_eq!(shown("Skew.LNK", Kind::File, true), "Skew");
+        assert_eq!(shown("notes.txt", Kind::File, true), "notes.txt");
+        assert_eq!(shown("notes.txt", Kind::File, false), "notes");
+        assert_eq!(shown(".profile", Kind::File, false), ".profile");
+        assert_eq!(shown("a.lnk", Kind::Folder, false), "a.lnk");
     }
 }

@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::*;
+use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::*;
@@ -174,12 +175,24 @@ pub fn would_return(target: &str) -> bool {
 }
 /// See to it that apps of Windows can open. Returns when they can; takes a second the first time, and nothing with Explorer there.
 pub fn ready() {
-    if !on() || !shell_window().is_invalid() {
+    if !on() || !shell_window().is_invalid() && opens_apps() {
         return;
     }
     if let Ok(g) = unsafe { FindWindowW(GROUND, None) } {
         let _ = unsafe { PostMessageW(Some(g), READY, WPARAM(0), LPARAM(0)) };
-        wait(8, || !shell_window().is_invalid());
+        wait(8, || !shell_window().is_invalid() && opens_apps());
+    }
+}
+/// The window of the runtime is there before the part that opens apps is. An app opened in between stays out of sight for good.
+fn opens_apps() -> bool {
+    const SHELL: GUID = GUID::from_u128(0xc2f03a33_21f5_47fa_b4bb_156362a2f239);
+    unsafe {
+        let ours = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let there = CoCreateInstance::<_, IUnknown>(&SHELL, None, CLSCTX_LOCAL_SERVER).is_ok();
+        if ours {
+            CoUninitialize();
+        }
+        there
     }
 }
 fn shell_window() -> HWND {
