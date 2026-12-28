@@ -159,9 +159,12 @@ pub enum Kind {
     Words,
     Clips,
     Switches,
+    Quote,
+    Apps,
+    Rates,
 }
 impl Kind {
-    pub const ALL: [Kind; 43] = [
+    pub const ALL: [Kind; 46] = [
         Kind::Clock,
         Kind::Dial,
         Kind::Dots,
@@ -205,6 +208,9 @@ impl Kind {
         Kind::Words,
         Kind::Clips,
         Kind::Switches,
+        Kind::Quote,
+        Kind::Apps,
+        Kind::Rates,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -251,11 +257,14 @@ impl Kind {
             Kind::Words => "Clock in words",
             Kind::Clips => "Clipboard",
             Kind::Switches => "Quick switches",
+            Kind::Quote => "Quote",
+            Kind::Apps => "App dock",
+            Kind::Rates => "Exchange rates",
         }
     }
     /// It looks best without a plate.
     pub fn bare(self) -> bool {
-        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics | Kind::Words)
+        matches!(self, Kind::Clock | Kind::Dial | Kind::Dots | Kind::Hands | Kind::Tall | Kind::Record | Kind::Levels | Kind::Photo | Kind::Flip | Kind::Lyrics | Kind::Words | Kind::Quote)
     }
     /// In units of the design, before the size somebody has chosen.
     pub fn size(self) -> (f32, f32) {
@@ -303,6 +312,9 @@ impl Kind {
             Kind::Words => (400.0, 170.0),
             Kind::Clips => (300.0, 200.0),
             Kind::Switches => (310.0, 150.0),
+            Kind::Quote => (420.0, 170.0),
+            Kind::Apps => (420.0, 92.0),
+            Kind::Rates => (300.0, 200.0),
         }
     }
 }
@@ -319,7 +331,7 @@ pub struct Widget {
     pub scale: f32,
     /// On a plate, or drawn straight on the wallpaper.
     pub plate: bool,
-    /// What a note says, what is counted down to, the name of a habit, the file of a photo, cities, a folder.
+    /// What a note says, what is counted down to, the name of a habit, the file of a photo, cities, a folder, apps, currencies.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// The day that is counted down to, as `2027-01-31`.

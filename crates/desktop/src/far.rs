@@ -1,5 +1,6 @@
 //! What some widgets ask Windows or the network for: clocks of other cities, words of a song, a folder, this PC.
 use skew_core::lyrics::{self, Line};
+use skew_core::zones::named;
 use skew_core::zones::zone;
 use skew_platform::image::Pixels;
 use skew_platform::{apps, util, web};
@@ -121,6 +122,27 @@ pub fn icon(path: &str) -> Option<Pixels> {
 /// `Holiday.jpg` for a path.
 pub fn name(path: &str) -> String {
     Path::new(path).file_name().map_or(path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// The name Windows has for an app, the one people know, and its icon.
+pub type Found = (String, String, Option<Pixels>);
+/// The apps that widgets ask for by name, or the pins of the dock where they name none. Those of the taskbar if Skew has
+/// no pins of its own.
+pub fn apps(texts: &[String], pins: Option<Vec<String>>) -> Vec<(String, Vec<Found>)> {
+    let all = apps::installed();
+    let names: Vec<_> = all.iter().map(|a| (a.name.as_str(), a.extra)).collect();
+    let find = |text: &String| {
+        let ids: Vec<(String, String)> = if text.trim().is_empty() {
+            let pins = pins.clone().unwrap_or_else(|| apps::taskbar_pins().into_iter().map(|p| p.id).collect());
+            let known = |id: &String| all.iter().find(|a| a.id.eq_ignore_ascii_case(id)).map_or_else(|| util::file_stem(id), |a| a.name.clone());
+            pins.into_iter().map(|id| (id.clone(), known(&id))).collect()
+        } else {
+            named(text, &names).into_iter().map(|i| (all[i].id.clone(), all[i].name.clone())).collect()
+        };
+        let v = ids.into_iter().take(crate::faces::APPS).map(|(id, name)| (id.clone(), name, apps::icon(&id, 96))).collect();
+        (text.clone(), v)
+    };
+    texts.iter().map(find).collect()
 }
 
 /// What this computer is made of. Read once, as it stays the same.

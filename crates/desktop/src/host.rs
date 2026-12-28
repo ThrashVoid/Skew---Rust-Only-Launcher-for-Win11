@@ -87,6 +87,8 @@ enum Msg {
     Looked,
     Copied(String),
     Net(net::Net),
+    Apps(String, Vec<far::Found>),
+    Rates(String, Option<Vec<skew_core::feeds::Rate>>),
     Machine(far::Machine),
 }
 /// When something last changed there, if that can be told.
@@ -132,7 +134,7 @@ struct Item {
 /// These show how busy the computer is.
 const BUSY: [Kind; 6] = [Kind::System, Kind::Rings, Kind::Cores, Kind::Network, Kind::Disks, Kind::Programs];
 /// These change with the clock or with what the dock writes down.
-const CLOCKS: [Kind; 23] = [
+const CLOCKS: [Kind; 24] = [
     Kind::Clock,
     Kind::Dial,
     Kind::Dots,
@@ -156,6 +158,7 @@ const CLOCKS: [Kind; 23] = [
     Kind::World,
     Kind::Machine,
     Kind::Words,
+    Kind::Quote,
 ];
 const MUSIC: [Kind; 4] = [Kind::Music, Kind::Record, Kind::Levels, Kind::Lyrics];
 const SOUND: [Kind; 4] = [Kind::Volume, Kind::Mixer, Kind::Outputs, Kind::Switches];
@@ -201,6 +204,10 @@ struct Host {
     /// Somebody looks into them right now, and has to do so once more.
     opening: bool,
     again: bool,
+    /// What the shown apps were looked up for: what each widget says, and the pins of the dock.
+    apps_of: (Vec<String>, Option<Vec<String>>),
+    /// What the shown rates were asked for, and when it is time to ask again.
+    rates_of: (Vec<String>, Option<Instant>),
     net: Option<Sender<net::Cmd>>,
     /// What lies on every screen that has nothing of its own, and what that followed from.
     now: String,
@@ -292,6 +299,8 @@ pub fn run(with: Option<u32>) -> Result<()> {
             folders: HashMap::new(),
             opening: false,
             again: false,
+            apps_of: Default::default(),
+            rates_of: Default::default(),
             net: None,
             now: String::new(),
             turn: None,
@@ -614,6 +623,24 @@ impl Host {
                 self.facts.radios = (n.wifi, n.bluetooth);
                 self.repaint(&[Kind::Switches]);
             }
+            Msg::Apps(text, v) => {
+                let v = v.into_iter().map(|(id, name, p)| (id, name, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))).collect();
+                self.facts.apps.insert(text, v);
+                self.repaint(&[Kind::Apps]);
+            }
+            Msg::Rates(text, v) => {
+                if !self.rates_of.0.contains(&text) {
+                    return;
+                }
+                if v.is_none() {
+                    // Not again at once, and what was known before is better than nothing.
+                    self.rates_of.1 = Some(Instant::now() + Duration::from_secs(600));
+                }
+                if v.is_some() || !matches!(self.facts.rates.get(&text), Some(Some(_))) {
+                    self.facts.rates.insert(text, v);
+                    self.repaint(&[Kind::Rates]);
+                }
+            }
             Msg::Machine(m) => {
                 self.facts.machine = m;
                 self.repaint(&[Kind::Machine]);
@@ -668,6 +695,8 @@ impl Host {
         self.arrange(!same);
         if said {
             self.photos();
+            self.apps();
+            self.fetch();
             self.read();
             self.repaint(&Kind::ALL);
         }
@@ -886,6 +915,7 @@ impl Host {
             self.facts.clips.clear();
         }
         self.photos();
+        self.apps();
         self.read();
         let all: Vec<_> = self.items.iter().map(|i| i.window).collect();
         for w in all {
@@ -1050,6 +1080,56 @@ impl Host {
         }
         self.paint(window);
     }
+    /// Find the apps that widgets start, when others are asked for than before.
+    fn apps(&mut self) {
+        let texts = self.said(Kind::Apps);
+        let pins = self.shell.bar.pins.clone();
+        let of = (texts, pins);
+        if of == self.apps_of {
+            return;
+        }
+        self.apps_of = of.clone();
+        self.facts.apps.retain(|t, _| of.0.contains(t));
+        if of.0.is_empty() {
+            return;
+        }
+        let l = self.link.clone();
+        util::thread("apps", move || {
+            unsafe {
+                let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            }
+            for (text, v) in far::apps(&of.0, of.1) {
+                l.send(Msg::Apps(text, v));
+            }
+        });
+    }
+    /// What the widgets of a kind say, each only once.
+    fn said(&self, kind: Kind) -> Vec<String> {
+        let mut v: Vec<_> = self.cfg.widgets.iter().filter(|w| w.kind == kind).map(|w| w.text.clone()).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+    /// Exchange rates change once on a working day, so asking every few hours is plenty.
+    fn rates(&mut self) {
+        let texts = self.said(Kind::Rates);
+        if texts != self.rates_of.0 {
+            self.facts.rates.retain(|t, _| texts.contains(t));
+            self.rates_of = (texts, None);
+        }
+        if self.rates_of.0.is_empty() || !self.watched() || self.rates_of.1.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        self.rates_of.1 = Some(Instant::now() + Duration::from_secs(3 * 3600));
+        let (l, texts, from) = (self.link.clone(), self.rates_of.0.clone(), Date::of(util::local_now()).add(-30));
+        util::thread("rates", move || {
+            for t in texts {
+                let codes = skew_core::feeds::currencies(&t);
+                let v = skew_platform::web::get(&skew_core::feeds::rates_address(&codes, from)).ok().map(|j| skew_core::feeds::rates(&j, &codes)).filter(|v| !v.is_empty());
+                l.send(Msg::Rates(t, v));
+            }
+        });
+    }
     fn tapped(&mut self, n: usize, t: Tap) {
         let play = |c| {
             if let Some(p) = &self.player {
@@ -1104,6 +1184,19 @@ impl Host {
             Tap::Copy(i) => {
                 if let Some(t) = self.facts.clips.get(i) {
                     clipboard::write(self.hub, &Clip::Text(t.clone()));
+                }
+            }
+            Tap::Another => {
+                self.facts.another += 1;
+                self.repaint(&[Kind::Quote]);
+            }
+            Tap::Launch(i) => {
+                let Some(text) = self.cfg.widgets.get(self.items[n].n).map(|w| &w.text) else { return };
+                if let Some(id) = self.facts.apps.get(text).and_then(|l| l.get(i)).map(|a| a.0.clone()) {
+                    // As with files, the app may take its time.
+                    util::thread("launch", move || {
+                        skew_platform::apps::launch(&id, false);
+                    });
                 }
             }
             Tap::Switch(what) => {
@@ -1428,6 +1521,7 @@ impl Host {
         self.repaint(&BUSY);
     }
     fn fetch(&mut self) {
+        self.rates();
         let user = &self.facts.github;
         if self.code_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3 * 3600))
             && self.watched()
@@ -1476,6 +1570,9 @@ impl Host {
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);
         }
         s += &format!("copied {}\n", self.facts.clips.len());
+        s += &format!("apps {}\n", self.facts.apps.values().map(Vec::len).sum::<usize>());
+        s += &format!("rates {}\n", self.facts.rates.values().flatten().map(Vec::len).sum::<usize>());
+        s += &format!("another {}\n", self.facts.another);
         for t in &self.slow {
             s += &format!("slow {t}\n");
         }

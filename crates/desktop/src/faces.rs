@@ -4,9 +4,10 @@ use skew_compose::{Align, Bitmap, Painter, TextStyle};
 use skew_core::color::{Color, Palette};
 use skew_core::date::{clock, minutes, Date};
 use skew_core::desktop::{moon, sun, Kind, Widget};
-use skew_core::feeds::{Sky, Weather};
+use skew_core::feeds::{Rate, Sky, Weather};
 use skew_core::i18n::{self, tr};
 use skew_core::lyrics::{current, Line};
+use skew_core::quotes;
 use skew_core::store::{OwnEvent, Todo};
 use skew_core::zones::cities;
 use skew_core::{rect, Rect};
@@ -64,7 +65,15 @@ pub struct Facts {
     /// Whether Wi-Fi and Bluetooth are on, if there are any.
     pub radios: (Option<bool>, Option<bool>),
     pub dark: bool,
+    /// How often another quote was asked for.
+    pub another: usize,
+    /// Apps to start, by what the widget says.
+    pub apps: HashMap<String, Vec<Launch>>,
+    /// By what the widget says as well. `None` if they could not be had.
+    pub rates: HashMap<String, Option<Vec<Rate>>>,
 }
+/// The name Windows has for an app, the one people know, and its icon.
+pub type Launch = (String, String, Option<Rc<Bitmap>>);
 /// A file and its icon.
 pub type Shown = (String, Option<Rc<Bitmap>>);
 /// The days somebody has done it, as `2027-01-31`, by the name of the habit.
@@ -115,6 +124,9 @@ pub enum Tap {
     /// Copy that again.
     Copy(usize),
     Switch(Switch),
+    /// Another quote.
+    Another,
+    Launch(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -235,6 +247,9 @@ pub fn draw(p: &mut Painter, w: &Widget, c: Palette, f: &Facts) -> Vec<(Rect, Ta
         Kind::Words => spelled(&pen, a, f),
         Kind::Clips => return clips(&pen, a, f),
         Kind::Switches => return switches(&pen, a, f),
+        Kind::Quote => return quote(&pen, a, f),
+        Kind::Apps => return launcher(&pen, a, f, w),
+        Kind::Rates => rates(&pen, a, f, w),
     }
     vec![]
 }
@@ -1193,4 +1208,79 @@ fn switches(p: &Pen, a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
         }
     }
     out
+}
+
+fn quote(p: &Pen, mut a: Rect, f: &Facts) -> Vec<(Rect, Tap)> {
+    let (text, who) = quotes::of(Date::of(f.now), f.another);
+    let whole = a;
+    p.center(who, a.cut_bottom(26.0), 13.5, 500, p.c.accent);
+    // As large as it fits.
+    let fits = |s: &f32| p.p.height(text, *s, 500, a.w) <= a.h;
+    let size = [26.0, 23.0, 20.0, 18.0, 16.0].into_iter().find(fits).unwrap_or(14.0);
+    let r = a.center(a.w, p.p.height(text, size, 500, a.w));
+    let t = |color| TextStyle { size, weight: 500, align: Align::Center, color, wrap: true };
+    if p.bare {
+        let k = if p.c.dark { Color::BLACK } else { Color::WHITE };
+        p.p.text(text, r.offset(0.0, 1.2), t(k.alpha(0.3)));
+    }
+    p.p.text(text, r, t(p.c.text));
+    vec![(whole, Tap::Another)]
+}
+/// So many apps have room.
+pub const APPS: usize = 7;
+fn launcher(p: &Pen, a: Rect, f: &Facts, w: &Widget) -> Vec<(Rect, Tap)> {
+    // They are still being looked for.
+    let Some(list) = f.apps.get(&w.text) else { return vec![] };
+    if list.is_empty() {
+        p.say(tr("Pin apps to the dock, or name some in the window for widgets"), a);
+        return vec![];
+    }
+    let n = list.len().min(APPS) as f32;
+    let wide = (a.w / n).min(72.0);
+    let row = a.center(wide * n, a.h);
+    let mut out = vec![];
+    for (i, (_, name, icon)) in list.iter().enumerate().take(APPS) {
+        let r = rect(row.x + i as f32 * wide, row.y, wide, row.h);
+        let pic = r.center(42.0, 42.0);
+        match icon {
+            Some(b) => p.p.image_fit(b, pic, 1.0),
+            // The first letter, for one without a picture.
+            None => {
+                p.p.fill(pic, 14.0, p.c.track);
+                p.center(&name.chars().take(1).collect::<String>().to_uppercase(), pic, 20.0, 600, p.c.text);
+            }
+        }
+        out.push((r, Tap::Launch(i)));
+    }
+    out
+}
+fn rates(p: &Pen, mut a: Rect, f: &Facts, w: &Widget) {
+    let list = skew_core::feeds::currencies(&w.text);
+    p.title(&mut a, &format!("1 {}", list[0]), "");
+    let all = match f.rates.get(&w.text) {
+        Some(Some(all)) => all,
+        Some(None) => return p.say(tr("No rates for these currencies right now"), a),
+        None => return,
+    };
+    let point = |s: String| if i18n::decimal_comma() { s.replace('.', ",") } else { s };
+    for r in all {
+        let (now, was) = r.last();
+        let mut l = a.cut_top((a.h).min(32.0));
+        p.left(&r.code, l.cut_left(46.0), 14.0, 600, p.c.dim);
+        let change = (now / was - 1.0) * 100.0;
+        let moved = change.abs() >= 0.005;
+        let text = if moved { point(format!("{change:+.2}")).replace('-', "\u{2212}") + "%" } else { "0%".into() };
+        p.right(&text, l.cut_right(62.0), 12.5, 500, if moved && change > 0.0 { p.c.accent } else { p.c.dim });
+        // As many digits as say something.
+        let digits = if now >= 100.0 {
+            2
+        } else if now >= 10.0 {
+            3
+        } else {
+            4
+        };
+        p.right(&point(format!("{now:.digits$}")), l.cut_right(76.0), 15.5, 600, p.c.text);
+        l.cut_right(10.0);
+        p.p.chart(l.center(l.w, 16.0), &r.line(), 1.6, p.c.accent, false);
+    }
 }
