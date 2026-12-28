@@ -1563,6 +1563,7 @@ impl Host {
         }
         for t in self.wall.told() {
             s += &format!("wall {} pace {} frames {} asleep {} what {} error {}\n", t.name, t.pace, t.frames, t.asleep, t.what, if t.error.is_empty() { "none" } else { &t.error });
+            s += &format!("gap {:.1}\n", t.gap);
         }
         s += &format!("sound {}\nshows {}\nfocus {} {}\n", self.wall.sound(), self.now, self.facts.focus.left, self.facts.focus.runs);
         for i in &self.items {
