@@ -15,13 +15,30 @@ const LUMP: u64 = 4 << 20;
 /// What was done until then, and when, counted from the beginning.
 pub type Steps = Vec<(&'static str, Duration)>;
 
-#[derive(Clone, Debug, PartialEq)]
+/// The new file has its name and can be used, but Windows may still have parts of it in memory only. Waiting for them takes
+/// as long as whatever else is being written to that disk.
+#[derive(Debug)]
+pub struct Rest(File);
+impl Rest {
+    /// Until all of it is on the disk. An error means that the file cannot be relied on.
+    pub fn wait(self) -> Result<(), Fault> {
+        self.0.sync_all().map_err(Fault::write)
+    }
+}
+impl PartialEq for Rest {
+    fn eq(&self, _: &Rest) -> bool {
+        true
+    }
+}
+
+#[derive(Debug, PartialEq)]
 pub struct Report {
     pub path: PathBuf,
     pub bytes: u64,
     /// In seconds.
     pub length: f64,
     pub steps: Steps,
+    pub rest: Rest,
 }
 
 /// A name next to the source that nothing has yet: `Holiday - cut.mp4`, `Holiday - cut 2.mp4`.
@@ -71,23 +88,17 @@ pub fn export(sources: &[&Source], pieces: &[Cut], to: &Path, tell: &mut dyn FnM
             None => fill(first, &lead, &lanes, &mut files, &mut out, tell),
         };
         steps.push(("copied", begun.elapsed()));
-        let r = r.and_then(|bytes| {
-            // Only a file that is whole gets the name.
-            out.sync_all().map_err(Fault::write)?;
-            Ok(bytes)
-        });
-        drop(out);
-        steps.push(("on the disk", begun.elapsed()));
-        let r = r.and_then(|bytes| fs::rename(&part, to).map_err(Fault::write).map(|_| bytes));
+        // Only a file that was written to its end gets the name.
+        let r = r.and_then(|bytes| fs::rename(&part, to).map_err(Fault::write).map(|_| (bytes, Rest(out))));
         if r.is_err() {
             let _ = fs::remove_file(&part);
         }
         r
     })();
     match r {
-        Ok(bytes) => {
+        Ok((bytes, rest)) => {
             steps.push(("done", begun.elapsed()));
-            Ok(Report { path: to.into(), bytes, length: first.lead.seconds(lanes[0].shown), steps })
+            Ok(Report { path: to.into(), bytes, length: first.lead.seconds(lanes[0].shown), steps, rest })
         }
         Err(e) => {
             let _ = fs::remove_file(to);

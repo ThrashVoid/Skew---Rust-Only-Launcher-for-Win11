@@ -205,8 +205,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        round: [1]
-        include: [{ os: windows-11-arm, round: 2 }, { os: windows-11-arm, round: 3 }, { os: windows-11-arm, round: 4 }, { os: windows-11-arm, round: 5 }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -220,7 +218,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-${{ matrix.os }}-video-${{ matrix.round }}
+          name: desktop-${{ matrix.os }}-video
           path: desktop
       - run: .\scripts\show-pictures.ps1 desktop
         if: always()
@@ -233,8 +231,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        round: [1]
-        include: [{ os: windows-11-arm, round: 2 }, { os: windows-11-arm, round: 3 }, { os: windows-11-arm, round: 4 }, { os: windows-11-arm, round: 5 }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

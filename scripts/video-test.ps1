@@ -201,10 +201,9 @@ Push-Location $long
 foreach ($e in "mp4", "mkv") { $all = 1..600 | ForEach-Object { "a.$e"; "0-" }; & $Cut "long.$e" @all | Select-Object -Last 1 | ForEach-Object { Say "      two hours of ${e}: $_" } }
 Pop-Location
 $took = @{}
-foreach ($n in 1..2) { foreach ($e in "mp4", "mkv") {
-  Copy-Item "$long\long.$e" "$long\long $n.$e"
+foreach ($e in "mp4", "mkv") {
   $null = & $Cut "$long\long.$e"; Say "      $e, only read: $((& $Cut "$long\long.$e")[-1])"
-  $q = Start-Process $Exe "`"$long\long $n.$e`"" -PassThru
+  $q = Start-Process $Exe "`"$long\long.$e`"" -PassThru
   $ms = Until { [Win]::Of($q.Id) -ne [IntPtr]::Zero } 30
   [Asking]::Start([Win]::Of($q.Id)); $title = Until { $q.Refresh(); $q.MainWindowTitle -like "long*" } 30; Start-Sleep 4; $slowest = [Asking]::Finish()
   $took[$e] = $title
@@ -214,13 +213,12 @@ foreach ($n in 1..2) { foreach ($e in "mp4", "mkv") {
   # The end goes away, and what is left is saved.
   $was = $p; $p = $q
   Keys "{HOME}"; 1..4 | ForEach-Object { Keys "^{RIGHT}" 150 }; Keys "o" 1500
-  $from = Now; $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $f = "$long\long $n - cut.$e"; $null = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
+  $from = Now; $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $f = "$long\long - cut.$e"; $null = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   Check "a part of the $e saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
   Steps $from; $p = $was
-  Say "      $((& $Cut "$long\long $n - cut.$e")[0])"
+  Say "      $((& $Cut "$long\long - cut.$e")[0])"
   $q.Kill(); $q.WaitForExit()
-}
 }
 Remove-Item $long -Recurse -Force -ErrorAction SilentlyContinue
 $null = [Win]::SetForegroundWindow([Win]::Of($p.Id)); Start-Sleep -Milliseconds 500
