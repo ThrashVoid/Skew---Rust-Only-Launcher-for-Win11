@@ -47,9 +47,30 @@ pub struct Told {
     pub what: String,
     pub pace: String,
     pub frames: u64,
+    /// By how many milliseconds the latest frame of the last seconds came too late.
+    pub late: f32,
     /// Everything that costs memory is gone.
     pub asleep: bool,
     pub error: String,
+}
+
+/// The worst delay of the last five to ten seconds.
+#[derive(Default)]
+struct Late {
+    since: Option<Instant>,
+    now: f32,
+    before: f32,
+}
+impl Late {
+    fn note(&mut self, at: Instant, by: Duration) {
+        if self.since.is_none_or(|s| at - s > Duration::from_secs(5)) {
+            (self.since, self.before, self.now) = (Some(at), self.now, 0.0);
+        }
+        self.now = self.now.max(by.as_secs_f32() * 1000.0);
+    }
+    fn most(&self) -> f32 {
+        self.now.max(self.before)
+    }
 }
 
 struct Shared {
@@ -117,6 +138,7 @@ struct Screen {
     /// The next one is coming: since when, its first picture, and what moves in it.
     coming: Option<(Instant, Option<Pixels>, Option<Live>)>,
     frames: u64,
+    late: Late,
     error: String,
     /// Something of ours lies here.
     covered: bool,
@@ -303,6 +325,7 @@ impl Painter {
             what: format!("{:?}", s.spec.source),
             pace: format!("{:?}", s.pace),
             frames: s.frames,
+            late: s.late.most(),
             asleep: s.live.is_none() && s.coming.is_none(),
             error: s.error.clone(),
         });
@@ -338,7 +361,7 @@ impl Painter {
                     let position = same.map_or(0.0, |b| b.live.as_ref().map_or(b.position, |l| l.position()));
                     let was = spec.clone();
                     let pace = before.as_ref().map_or(Pace::Go, |b| b.pace);
-                    let mut s = Screen { spec, live: None, pace, still: None, position, coming: None, frames: 0, error: String::new(), covered: false };
+                    let mut s = Screen { spec, live: None, pace, still: None, position, coming: None, frames: 0, late: Late::default(), error: String::new(), covered: false };
                     self.come(&mut s, &was);
                     s
                 }
@@ -496,6 +519,7 @@ impl Painter {
                 }
             } else if let Some(l) = &mut s.live {
                 if now >= l.due {
+                    s.late.note(now, now - l.due);
                     match l.step(&s.spec, s.pace == Pace::Less) {
                         Ok(shown) => s.frames += shown as u64,
                         Err(e) => {
