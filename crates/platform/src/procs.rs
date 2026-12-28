@@ -79,13 +79,17 @@ fn list(buf: &mut Vec<u64>) -> Option<Vec<Raw>> {
         let from = (e.name as usize).wrapping_sub(base as usize);
         let inside = n > 0 && from.checked_add(n * 2).is_some_and(|end| end <= len);
         let name = if inside { text(unsafe { std::slice::from_raw_parts(e.name, n) }) } else { String::new() };
-        out.push(Raw {
-            id: Id { pid: e.pid as u32, born: e.born as u64 },
-            name,
-            used: (e.user + e.kernel) as u64,
-            memory: e.private.max(0) as u64,
-            moved: (e.read as u64).wrapping_add(e.written as u64),
-        });
+        // Windows keeps quiet about this one too: what lies in it belongs to the other programs.
+        if name != "Memory Compression" {
+            out.push(Raw {
+                id: Id { pid: e.pid as u32, born: e.born as u64 },
+                parent: e.parent as u32,
+                name,
+                used: (e.user + e.kernel) as u64,
+                memory: e.private.max(0) as u64,
+                moved: (e.read as u64).wrapping_add(e.written as u64),
+            });
+        }
         if e.next == 0 {
             break;
         }

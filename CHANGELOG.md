@@ -2,6 +2,16 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## 0.1.2
+
+- The dock, its pill, the panels, Start and their movement are those of Smooth 0.6.0 again, with what Skew adds on top. Panels grow out of the pill instead of appearing beside it. A dock that somebody arranged stays as it was.
+- The clock and the song on the dock open the home panel in the same place, at the pill.
+- The colours of the cover lie behind the music card, and the played part of a song is a wave that moves, and lies flat while the song is stopped. Windows moves it, so it costs next to nothing.
+- Memory counts as in the Task Manager of Windows everywhere. The list on the dock had counted what programs had asked for instead of what they use, the widgets counted a GB as 1000 MB, and web pages inside a program now count for that program.
+- No coloured band above Skew's windows when Windows colours its title bars, and everything in their top lies on one line.
+- "Show recent files" and "Show all apps" work: folders no longer push the files out of the list, all apps are shown without "Apps below the pins" too, and Settings says when Windows keeps no such list.
+- Edges, lines and switches lie on whole pixels at every size of the screen, and round corners are smoothed by the compositor.
+
 ## 0.1.1
 
 - Clicks in Skew's own windows count again: letting go of the button had cancelled every one of them, except on the button that maximizes. This was so in the file manager, the task manager, the video editor, the viewer, Debloat and Wallpaper.

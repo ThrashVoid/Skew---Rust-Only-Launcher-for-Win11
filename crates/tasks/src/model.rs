@@ -347,7 +347,7 @@ pub fn speed(n: f64) -> String {
 mod tests {
     use super::*;
     fn p(pid: u32, path: &str, cpu: f32) -> Proc {
-        Proc { id: Id { pid, born: 1000 - pid as u64 }, name: path.rsplit('\\').next().unwrap().into(), path: path.into(), cpu, memory: 1 << 20, moved: 0.0 }
+        Proc { id: Id { pid, born: 1000 - pid as u64 }, name: path.rsplit('\\').next().unwrap().into(), path: path.into(), cpu, memory: 1 << 20, ..Default::default() }
     }
     const MAIL: &str = r"C:\Apps\mail.exe";
     fn model() -> Model {

@@ -134,6 +134,7 @@ Check "installed" ((Ends $Setup "/S") -eq 0 -and (Test-Path "$home0\skew.exe"))
 $null = Ends "$home0\skew.exe" "--uninstall --quiet --purge"
 Check "everything is gone, settings too" (Until { @(Traces).Count -eq 0 -and -not (Test-Path $data) } 60)
 Say "      left: $(Traces) $(if (Test-Path $data) { $data })"
+Get-CimInstance Win32_Process | Where-Object { $_.Name -match "skew|explorer|^Un" } | ForEach-Object { $id = $_.ParentProcessId; Say "      runs: $($_.CommandLine), since $($_.CreationDate.ToString('T')), started by $((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName) ($id)" }
 Check "the taskbar is there" ([Hand]::Taskbar())
 
 Say "$($failed.Count) failed"

@@ -245,7 +245,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        test: [top, switches, music]
+        test: [top, switches, music, memory]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

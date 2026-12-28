@@ -15,6 +15,8 @@ pub struct Id {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Raw {
     pub id: Id,
+    /// The number of the one that started it.
+    pub parent: u32,
     /// The name of its file.
     pub name: String,
     /// Processor time in 100 ns, all cores together.
@@ -29,6 +31,8 @@ pub struct Raw {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Proc {
     pub id: Id,
+    /// The number of the one that started it, which may have ended since.
+    pub parent: u32,
     pub name: String,
     /// The whole path, where Windows tells it.
     pub path: String,
@@ -56,7 +60,7 @@ impl Meter {
             let (used, moved) = was.get(&r.id).copied().unwrap_or_default();
             let rate = |now: u64, was: u64| if time > 0.0 { now.saturating_sub(was) as f64 / time } else { 0.0 };
             let cpu = (rate(r.used, used) / cores.max(1) as f64).min(1.0) as f32;
-            Proc { id: r.id, name: r.name, path: String::new(), cpu, memory: r.memory, moved: rate(r.moved, moved) * 1e7 }
+            Proc { id: r.id, parent: r.parent, name: r.name, path: String::new(), cpu, memory: r.memory, moved: rate(r.moved, moved) * 1e7 }
         });
         out.collect()
     }
@@ -166,24 +170,59 @@ impl Group {
     }
 }
 
+/// Many programs show web pages in processes that carry the name of Edge. Those count for the program that started them, as in
+/// Windows, or a player would seem to need next to nothing and "WebView2" half a gigabyte.
+const WEB: &str = "msedgewebview2.exe";
+/// Where in the list the program is that each process works for: itself, except for the web pages of others.
+fn hosts(procs: &[Proc], windows: &str) -> Vec<usize> {
+    let by_pid: HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.id.pid, i)).collect();
+    let web = |i: usize| procs[i].name.eq_ignore_ascii_case(WEB);
+    let host = |i: usize| {
+        let mut at = i;
+        // They start each other, but never this deep.
+        for _ in 0..8 {
+            if !web(at) {
+                break;
+            }
+            // A number that was given to somebody younger says nothing about who started this one.
+            match by_pid.get(&procs[at].parent) {
+                Some(&up) if up != at && procs[up].id.born <= procs[at].id.born => at = up,
+                _ => return i,
+            }
+        }
+        if web(at) || at != i && !matches!(care(&procs[at], windows, ""), Care::Free) {
+            i
+        } else {
+            at
+        }
+    };
+    (0..procs.len()).map(host).collect()
+}
+
 /// Put the processes of one program together. `windowed`: which processes have windows, and whether those hang.
 /// `title`: the readable name of a program, if it is known yet.
 pub fn group(procs: Vec<Proc>, windows: &str, windowed: &HashMap<u32, bool>, title: impl Fn(&str) -> Option<String>) -> Vec<Group> {
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<Group> = vec![];
-    for p in procs {
+    let hosts = hosts(&procs, windows);
+    let keys: Vec<String> = hosts.iter().map(|h| &procs[*h]).map(|p| low(if p.path.is_empty() { &p.name } else { &p.path })).collect();
+    // The program itself first, so that it gives the group its name.
+    for (h, key) in hosts.iter().zip(&keys) {
+        let p = &procs[*h];
         // This one stands for the time in which nothing is done.
         if p.id.pid == 0 {
             continue;
         }
-        let key = low(if p.path.is_empty() { &p.name } else { &p.path });
-        let i = *at.entry(key.clone()).or_insert_with(|| {
+        at.entry(key.clone()).or_insert_with(|| {
             let stem = p.name.strip_suffix(".exe").or(p.name.strip_suffix(".EXE")).unwrap_or(&p.name);
             let known = Some(p.path.as_str()).filter(|p| !p.is_empty()).and_then(&title);
-            let own = care(&p, windows, "") == Care::Never || within(&p.path, windows) || p.path.is_empty();
-            out.push(Group { name: known.unwrap_or_else(|| stem.to_string()), key, path: p.path.clone(), kind: if own { Kind::Windows } else { Kind::Background }, ..Default::default() });
+            let own = care(p, windows, "") == Care::Never || within(&p.path, windows) || p.path.is_empty();
+            out.push(Group { name: known.unwrap_or_else(|| stem.to_string()), key: key.clone(), path: p.path.clone(), kind: if own { Kind::Windows } else { Kind::Background }, ..Default::default() });
             out.len() - 1
         });
+    }
+    for (p, key) in procs.into_iter().zip(&keys) {
+        let Some(&i) = at.get(key).filter(|_| p.id.pid != 0) else { continue };
         let g = &mut out[i];
         if let Some(hangs) = windowed.get(&p.id.pid) {
             g.kind = Kind::App;
@@ -327,13 +366,13 @@ mod tests {
     use super::*;
     const WIN: &str = r"C:\Windows";
     fn raw(pid: u32, born: u64, used: u64, moved: u64) -> Raw {
-        Raw { id: Id { pid, born }, name: format!("{pid}.exe"), used, memory: 1, moved }
+        Raw { id: Id { pid, born }, parent: 0, name: format!("{pid}.exe"), used, memory: 1, moved }
     }
     fn at(name: &str, path: &str) -> Proc {
         Proc { id: Id { pid: 100, born: 1 }, name: name.into(), path: path.into(), ..Default::default() }
     }
     fn busy(pid: u32, path: &str, cpu: f32) -> Proc {
-        Proc { id: Id { pid, born: 1 }, name: path.rsplit('\\').next().unwrap().into(), path: path.into(), cpu, memory: 10, moved: 0.0 }
+        Proc { id: Id { pid, born: 1 }, name: path.rsplit('\\').next().unwrap().into(), path: path.into(), cpu, memory: 10, ..Default::default() }
     }
 
     #[test]
@@ -385,6 +424,18 @@ mod tests {
         assert!((g[0].cpu - 0.3).abs() < 1e-6);
         assert_eq!(g[0].procs[0].id.pid, 6);
         assert_eq!((g[1].kind, g[2].kind, g[2].name.as_str()), (Kind::Windows, Kind::Background, "b"));
+    }
+    #[test]
+    fn web_pages_count_for_the_program_that_shows_them() {
+        const WEB: &str = r"C:\Program Files (x86)\Microsoft\EdgeWebView\msedgewebview2.exe";
+        let web = |pid, parent, born| Proc { parent, id: Id { pid, born }, ..busy(pid, WEB, 0.1) };
+        let sizes = |v: Vec<Proc>| group(v, WIN, &HashMap::new(), |_| None).into_iter().map(|g| (g.name, g.procs.len())).collect::<Vec<_>>();
+        let player = Proc { id: Id { pid: 9, born: 5 }, ..busy(9, r"C:\P\player.exe", 0.1) };
+        assert_eq!(sizes(vec![web(20, 10, 7), web(10, 9, 6), player.clone(), web(30, 77, 6)]), [("player".to_string(), 3), ("msedgewebview2".to_string(), 1)]);
+        assert_eq!(sizes(vec![web(10, 9, 4), player]), [("msedgewebview2".to_string(), 1), ("player".to_string(), 1)], "the number was given away again");
+        let shell = busy(3, r"C:\Windows\explorer.exe", 0.0);
+        assert_eq!(sizes(vec![shell, web(10, 3, 6)]).len(), 2, "whoever only starts programs is not one");
+        assert_eq!(sizes(vec![web(10, 11, 6), web(11, 10, 6)]).len(), 1, "a circle ends");
     }
     #[test]
     fn a_group_is_as_delicate_as_its_most_delicate_part() {

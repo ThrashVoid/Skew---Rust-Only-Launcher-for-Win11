@@ -2,7 +2,7 @@
 ; The first page is the folder (%LOCALAPPDATA%\Programs\Skew, or where it already is), then it copies one file,
 ; adds shortcuts, an uninstaller and an entry in Installed apps, and opens Skew.
 ; Everything that concerns Windows itself, such as giving the taskbar back, is done by skew.exe.
-;   makensis -DEXE=/full/path/skew.exe -DVERSION=0.1.1 -DOUTFILE=/full/path/Skew-Setup.exe installer/skew.nsi
+;   makensis -DEXE=/full/path/skew.exe -DVERSION=0.1.2 -DOUTFILE=/full/path/Skew-Setup.exe installer/skew.nsi
 ; Without questions: Skew-Setup.exe /S [/D=folder], "Uninstall Skew.exe" /S [/PURGE]. /PURGE deletes the settings too.
 Unicode true
 !ifndef EXE | VERSION | OUTFILE

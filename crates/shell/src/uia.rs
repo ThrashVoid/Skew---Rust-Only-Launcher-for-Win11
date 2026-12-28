@@ -125,6 +125,7 @@ pub fn publish(a: &App) {
                     out.focus = id;
                 }
                 let hidden = matches!(p, Place::Body(_)) && !f.page.in_view(r);
+                let r = if matches!(p, Place::Body(_)) && !hidden { f.page.seen(r) } else { r };
                 out.nodes.push(Node {
                     id,
                     parent: group,

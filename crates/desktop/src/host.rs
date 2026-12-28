@@ -1513,7 +1513,7 @@ impl Host {
         self.timer(SAMPLE, on.then_some(3000));
     }
     fn sample(&mut self) {
-        let s = self.sampler.sample(true, false);
+        let s = self.sampler.sample(true, false, true);
         self.facts.traffic.push_back((s.down, s.up));
         if self.facts.traffic.len() > TRAFFIC {
             self.facts.traffic.pop_front();

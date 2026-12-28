@@ -770,6 +770,12 @@ impl Page {
     pub fn in_view(&self, r: Rect) -> bool {
         self.body.as_ref().is_none_or(|b| r.bottom() > b.area.y + 2.0 && r.y < b.area.bottom() - 2.0)
     }
+    /// The part of it that can be seen, and clicked.
+    pub fn seen(&self, r: Rect) -> Rect {
+        let Some(b) = &self.body else { return r };
+        let y = r.y.clamp(b.area.y, b.area.bottom());
+        Rect { y, h: (r.bottom().min(b.area.bottom()) - y).max(0.0), ..r }
+    }
     /// All places in reading order: what is above the scrolled part, the part itself, the rest.
     pub fn order(&self) -> Vec<Place> {
         let chrome = (0..self.out.spots.len()).map(Place::Chrome);

@@ -255,6 +255,8 @@ pub struct App {
     apps_at: Option<Instant>,
     /// How many panels were painted ahead, so that they have nothing left to load.
     warm: usize,
+    /// How often the numbers on the bar were asked for.
+    looks: u32,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// About updates, from one run to the next.
@@ -376,6 +378,7 @@ impl App {
             reveal: false,
             apps_at: None,
             warm: 0,
+            looks: 0,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
@@ -686,9 +689,14 @@ impl App {
                 };
                 let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
+                let busy = self.st.cfg.bar.disk == DiskShows::Activity;
+                // How much is free changes slowly: every tenth second is enough for the bar.
+                self.looks = self.looks.wrapping_add(1);
+                let free = self.st.stats.disks.is_empty() || self.looks.is_multiple_of(5);
                 let ask = StatsAsk {
-                    disks: widget == Some(Island::Disk) || disk_bar,
-                    disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
+                    disks: widget == Some(Island::Disk) || disk_bar && (busy || free),
+                    disk_activity: widget == Some(Island::Disk) || disk_bar && busy,
+                    network: widget == Some(Island::Network) || bar && self.st.cfg.bar.order.contains(&Island::Network),
                     top: match widget {
                         Some(Island::Memory) => Some(true),
                         Some(Island::Cpu) => Some(false),
@@ -1143,7 +1151,11 @@ impl App {
                     self.after(Tick::Cover, 300);
                 }
             }
-            Msg::Stats(s, top) => {
+            Msg::Stats(mut s, top) => {
+                if s.disks.is_empty() {
+                    // Not asked for this time.
+                    s.disks = std::mem::take(&mut st.stats.disks);
+                }
                 st.cpu.push_back(s.cpu);
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 while st.cpu.len() > 60 {

@@ -401,7 +401,8 @@ impl Tasks {
             let part = a.w * v.len().saturating_sub(1) as f32 / (History::LEN - 1) as f32;
             ui.p.fill(rect(a.x, a.bottom() - 1.0, a.w, 1.0), 0.5, c.line);
             ui.p.chart(rect(a.right() - part, a.y + 1.0, part, a.h - 2.0), &v, 1.6, col, on);
-            ui.spot(cell, label, Some(12.0), Act::Sort(by));
+            // Who cannot see the graphs hears the numbers.
+            ui.spot(cell, format!("{label}, {value} {more}").trim_end(), Some(12.0), Act::Sort(by));
         }
     }
     fn headings(&self, ui: &mut Ui<Act>, r: Rect) {
@@ -525,17 +526,17 @@ fn watch(l: &Link<Msg>, pace: &Arc<Pace>, names: std::sync::mpsc::Receiver<Strin
     let (link, p) = (l.clone(), pace.clone());
     util::thread("load", move || {
         let mut s = stats::Sampler::default();
-        s.sample(true, true);
+        s.sample(true, true, true);
         std::thread::sleep(Duration::from_millis(200));
         loop {
-            let v = s.sample(true, true);
+            let v = s.sample(true, true, true);
             let disk = v.disks.iter().map(|d| d.busy).fold(0.0, f32::max);
             if !link.send(Msg::Read(Reading { cpu: v.cpu, used: v.mem_used, total: v.mem_total, disk, down: v.down, up: v.up })) {
                 return;
             }
             if p.next(TURN) {
                 s = stats::Sampler::default();
-                s.sample(true, true);
+                s.sample(true, true, true);
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
@@ -606,6 +607,7 @@ pub fn picture(args: &[String]) -> Result<()> {
             // The first ones take most of it.
             let part = |all: f64| if *n == 1 { all } else { all * 0.5f64.powi(k as i32 + 1) * 1.02 };
             all.push(Proc {
+                parent: 0,
                 id: Id { pid, born: 1 },
                 name: path.rsplit('\\').next().unwrap().into(),
                 path: path.clone(),

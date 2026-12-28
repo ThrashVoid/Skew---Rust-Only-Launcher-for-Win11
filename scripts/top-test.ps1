@@ -42,9 +42,9 @@ function Color($x, $y) {
   $b = New-Object Drawing.Bitmap 1, 1; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($x, $y, 0, 0, $b.Size)
   $c = $b.GetPixel(0, 0); $g.Dispose(); $b.Dispose(); $c
 }
-$plain = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = "plain"; $f.TopMost = $true; $f.Add_Shown({ $f.Activate() }); [void]$f.ShowDialog()'
+$plain = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = "plain"; $f.TopMost = $true; $f.Add_Shown({ $f.Hide(); $f.Show(); $f.Activate() }); [Windows.Forms.Application]::Run($f)'
 $null = Wait 20 { $plain.Refresh(); $plain.MainWindowTitle -eq "plain" }; Start-Sleep 2
-$s = [Dwm]::Seen($plain.MainWindowHandle); $c = Color ([int](($s[0] + $s[2]) / 2)) ($s[1] + 12)
+$null = Wait 15 { $plain.Refresh(); $s = [Dwm]::Seen($plain.MainWindowHandle); $script:c = Color ([int](($s[0] + $s[2]) / 2)) ($s[1] + 12); $c.R -gt $c.B + 60 }
 Say "      a title bar of Windows: $($c.R), $($c.G), $($c.B)"
 Shot "0-plain"
 Check "Windows colours its title bars" ($c.R -gt $c.B + 60)

@@ -9,13 +9,6 @@ $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 . "$PSScriptRoot\hand.ps1"
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public static class Recent {
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern void SHAddToRecentDocs(uint how, string path);
-  public static void Add(string path) { SHAddToRecentDocs(3, path); }
-}
-"@
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-switches-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
@@ -27,11 +20,13 @@ $track = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
 Set-ItemProperty $track Start_TrackDocs 1 -Type DWord
 $dir = Join-Path ([IO.Path]::GetTempPath()) "skew recent"
 New-Item -ItemType Directory -Force $dir | Out-Null
-[IO.File]::WriteAllText("$dir\a recent file.txt", "x"); [Recent]::Add("$dir\a recent file.txt"); Start-Sleep 2
-foreach ($i in 1..30) { $null = New-Item -ItemType Directory -Force "$dir\folder $i"; [Recent]::Add("$dir\folder $i") }
-$links = "$env:APPDATA\Microsoft\Windows\Recent"
-$null = Wait 15 { @(Get-ChildItem $links -Filter "folder *.lnk").Count -ge 30 }
-Say "      Windows has noted: $(@(Get-ChildItem $links -Filter "folder *.lnk").Count) folders, the file: $(@(Get-ChildItem $links -Filter "a recent file*").Count)"
+[IO.File]::WriteAllText("$dir\a recent file.txt", "x")
+# What Windows itself would write there, but at once and in this order.
+$links = "$env:APPDATA\Microsoft\Windows\Recent"; $null = New-Item -ItemType Directory -Force $links
+$wsh = New-Object -ComObject WScript.Shell; $now = Get-Date
+function Note($name, $ago) { $l = $wsh.CreateShortcut("$links\$name.lnk"); $l.TargetPath = "$dir\$name"; $l.Save(); (Get-Item "$links\$name.lnk").LastWriteTime = $now.AddSeconds(-$ago) }
+Note "a recent file.txt" 60
+foreach ($i in 1..30) { $null = New-Item -ItemType Directory -Force "$dir\folder $i"; Note "folder $i" $i }
 
 [Hand]::Real()
 Start-Process $Exe
@@ -65,7 +60,7 @@ Say "Start and search"
 function Start-Has($name) {
   $null = Point $dock "Start"; $null = There $dock "Search apps, files and the web"; Start-Sleep 1
   $r = There $dock $name 3; $script:tiles = @(Things $dock).Count
-  Shot "start-$($script:shots++)"; $null = Point $dock "Start"; Start-Sleep -Milliseconds 500; $r
+  Shot "start-$script:shots"; $script:shots++; [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1; $r
 }
 $shots = 0
 Check "a recent file is in Start, behind many folders" (Start-Has "a recent file.txt"); $few = $tiles
@@ -89,7 +84,7 @@ Check "it is kept" (Wait 5 { $c = Get-Content $config -Raw; $c -match "(?m)^ever
 Check "both turn back" ((Flip "Show all apps") -and (Flip "Apps below the pins"))
 Set-ItemProperty $track Start_TrackDocs 0 -Type DWord
 $null = Point $dock "General"; Settings "Start and search"
-Check "it says when Windows keeps no list" (There $dock "Open settings"); Shot "settings-no-list"
+Check "it says when Windows keeps no list" (There $dock "*Windows keeps no list*"); Shot "settings-no-list"
 Set-ItemProperty $track Start_TrackDocs 1 -Type DWord
 
 Say "Every switch"
