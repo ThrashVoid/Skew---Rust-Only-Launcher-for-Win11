@@ -112,6 +112,7 @@ Say "      window after $($times -join ', ') ms"
 Check "a window opens" ((OurTitles).Count -gt 0)
 Start-Sleep 5; Calm; Ours | ForEach-Object { [Desk]::Front($_.Id) }; Start-Sleep 2
 Shot "1-first"
+Start-Sleep 15
 foreach ($o in Ours) {
   $a = $o.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $o.Refresh()
   Say ("      process {0}: {1} MB of its own, idle {2:n2} %, {3} threads" -f $o.Id, [int]($o.PrivateMemorySize64 / 1MB), (($o.TotalProcessorTime.TotalMilliseconds - $a) / 100), $o.Threads.Count)
@@ -139,7 +140,8 @@ $skew = Join-Path (Split-Path $Exe) "skew.exe"
 if (Test-Path $skew) {
   Say "Skew opens folders with it, and only while Skew runs"
   $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-home"
-  New-Item -ItemType Directory -Force $env:SKEW_HOME | Out-Null
+  New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
+  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
   Set-Content "$env:SKEW_HOME\folders.on" ""
   $classes = "HKCU:\Software\Classes"
   function Verbs($is, $seconds) { $null -ne (Wait $seconds { ((Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") -eq "skewfiles") -eq $is }) }

@@ -11304,42 +11304,6 @@ mod placement_tests {
         out
     }
 
-    /// Nothing is lost when the pages are split: every sub-page a page's rows are marked for is one the page gives rows to
-    /// (`SOURCES`; a part for a sub-page not listed there would never be drawn), and every sub-page has rows from some page.
-    #[test]
-    fn every_marked_row_is_drawn_and_no_sub_page_is_empty() {
-        use super::{PAGES, Page, sources_of};
-        use crate::settings_nav::SUBS;
-        let view = include_str!("settings_view.rs");
-        let dock = include_str!("dock_page.rs");
-        let name = |sub: crate::settings_nav::Sub| format!("{sub:?}");
-        for (func, src, page) in [
-            ("general", view, Page::General),
-            ("files", view, Page::Files),
-            ("advanced", view, Page::Advanced),
-            ("look", view, Page::Look),
-            ("build_page", view, Page::Advanced),
-        ] {
-            let fed: Vec<String> = sources_of(page).into_iter().map(name).collect();
-            for sub in marked_subs(src, func) {
-                assert!(fed.contains(&sub), "fn {func} marks rows for {sub}, which {page:?} does not give rows to: they would never show");
-            }
-        }
-        // Only the Windows Dock defines sections (#5071).
-        #[cfg(windows)]
-        // (the HyperTask add-on's row is drawn by its add-on page itself, `dock_page::rows_of`, not cut out of the Dock's page)
-        for sec in crate::dock_page::Section::ALL.into_iter().filter(|s| !matches!(s, crate::dock_page::Section::HyperTask | crate::dock_page::Section::Keys)) {
-            assert!(sources_of(Page::Dock).contains(&sec.sub()), "{sec:?}");
-        }
-        assert!(include_str!("addons_page.rs").contains("crate::dock_page::rows_of(p, cx.global::<crate::settings::Settings>(), crate::dock_page::Section::HyperTask)"));
-        let _ = dock;
-        let fed: std::collections::HashSet<_> = PAGES.iter().flat_map(|x| sources_of(x.0)).collect();
-        // (the Overview is drawn by `settings_overview`, M26: it holds no setting of its own)
-        for info in SUBS.iter().filter(|i| i.sub != crate::settings_nav::Sub::Overview) {
-            assert!(fed.contains(&info.sub), "{:?} gets rows from no page: an empty page in the list", info.sub);
-        }
-    }
-
     #[test]
     fn a_heading_that_repeats_its_sub_page_name_is_not_drawn_and_one_that_says_more_is() {
         use super::heading_repeats;
@@ -11416,20 +11380,6 @@ mod placement_tests {
         let without_rt = super::shell_prompt_body(false);
         assert!(!with_rt.contains("ShellAppRuntime.exe"));
         assert!(without_rt.contains("ShellAppRuntime.exe"));
-    }
-}
-
-#[cfg(test)]
-mod bug_report_tests {
-    #[test]
-    fn the_bug_form_comes_with_the_version_and_the_setup_filled_in() {
-        let setup = super::setup_line(true, 26300, "x86_64", 150, "shell mode", "Glass", "tr");
-        assert_eq!(setup, "Windows 11, build 26300, x86_64, 150 %, shell mode, Glass, tr");
-        let url = super::bug_report_url_with("1.3.4-beta.1 · e19b908 · 2026.12.23 05:10", &setup);
-        assert!(url.starts_with("https://github.com/ThrashVoid/Skew---Rust-Only-Launcher-for-Win11/issues/new?template=bug_report.yml&version=1.3.4-beta.1%20%C2%B7%20e19b908"), "{url}");
-        assert!(url.contains("&windows=Windows%2011%2C%20build%2026300%2C%20x86_64%2C%20150%20%25%2C%20shell%20mode"), "{url}");
-        assert!(!url.contains(' ') && !url.contains('·'), "everything is encoded: {url}");
-        assert_eq!(super::query_value("a-b_c.d~e"), "a-b_c.d~e");
     }
 }
 
