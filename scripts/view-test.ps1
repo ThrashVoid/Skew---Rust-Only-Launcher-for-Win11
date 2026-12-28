@@ -171,8 +171,10 @@ Keys "{LEFT}"; Keys "{LEFT}"; Check "and 1 before it" (Shows "holiday 1.png")
 Keys "{LEFT}" 1000; Check "then the first of all, the right way up" (Shows "held.jpg")
 $null = Shot "9-view-held"
 Keys "{RIGHT}"
+[Asking]::Began = [Environment]::TickCount64
 Keys "{DEL}" 100
 Check "deleting takes it away after $(Until { -not (Test-Path "$work\holiday 1.png") } 10) ms" (-not (Test-Path "$work\holiday 1.png"))
+Slow
 Check "the next one is shown" (Shows "holiday 2 ü.jpg")
 Start-Sleep 1
 $null = Shot "9-view-deleted"

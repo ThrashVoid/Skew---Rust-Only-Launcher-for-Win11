@@ -1,5 +1,6 @@
 //! Changing files, one step at a time. Nothing in here replaces anything that is there: whoever wants that has to
 //! move the old thing out of the way first. Errors carry the number Windows gave.
+use crate::slow::note;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::io::{Error, ErrorKind, Result};
@@ -217,7 +218,7 @@ unsafe fn recycle_here(items: &[PathBuf]) -> Vec<Fate> {
     let names: Vec<String> = items.iter().map(|p| short(&whole_name(p)).to_string_lossy().to_lowercase()).collect();
     let all = (|| -> windows::core::Result<()> {
         unsafe {
-            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            let op: IFileOperation = note(|| "asking for the shell".into(), || CoCreateInstance(&FileOperation, None, CLSCTX_ALL))?;
             // Windows still asks if something is too large for the bin.
             op.SetOperationFlags(FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_NOERRORUI | FOF_SILENT)?;
             let sink: IFileOperationProgressSink = Watcher { fates: fates.clone() }.into();
@@ -226,7 +227,7 @@ unsafe fn recycle_here(items: &[PathBuf]) -> Vec<Fate> {
                 let r = SHCreateItemFromParsingName::<_, _, IShellItem>(&short(p), None).and_then(|i| op.DeleteItem(&i, None));
                 early.push(r.err().map(|e| number(e.code())));
             }
-            let r = if early.iter().any(|e| e.is_none()) { op.PerformOperations() } else { Ok(()) };
+            let r = if early.iter().any(|e| e.is_none()) { note(|| "moving to the Recycle Bin".into(), || op.PerformOperations()) } else { Ok(()) };
             let _ = op.Unadvise(cookie);
             r
         }

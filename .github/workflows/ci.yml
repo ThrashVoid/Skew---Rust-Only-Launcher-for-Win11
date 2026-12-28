@@ -224,30 +224,49 @@ jobs:
         if: always()
         shell: pwsh
 
-  # With [cold] in the message of a commit: the first video ever on a computer, on eight of them each. What takes long there
-  # is rare, so that one run says little.
-  cold:
+  # With [cold] in the message of a commit: the first video ever on a computer, on eight of them each. What takes long
+  # there is rare, so that one run says little. Windows on ARM translates a program for x64, so there is one for ARM as well.
+  cold-build:
     if: contains(github.event.head_commit.message, '[cold]')
-    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustup target add aarch64-pc-windows-msvc
+      - run: |
+          foreach ($t in "x86_64", "aarch64") {
+            cargo build --profile fast --locked --target "$t-pc-windows-msvc" -p skew-video --example video && cargo build --profile fast --locked --target "$t-pc-windows-msvc" -p skew-cut --example cut
+            if ($LASTEXITCODE) { exit 1 }
+            mkdir "bin\$t" | Out-Null
+            Copy-Item "target\$t-pc-windows-msvc\fast\examples\video.exe", "target\$t-pc-windows-msvc\fast\examples\cut.exe" "bin\$t"
+          }
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cold
+          path: bin
+  cold:
+    needs: cold-build
     strategy:
       fail-fast: false
       matrix:
-        part: [video]
         run: [1, 2, 3, 4, 5, 6, 7, 8]
+        kind: [x86_64, aarch64]
         ahead: [1, 2]
-    env:
-      SKEW_AHEAD: ${{ matrix.ahead }}
+        # Reading ahead is only tried with the one that is translated.
+        exclude:
+          - kind: aarch64
+            ahead: 1
     runs-on: windows-11-arm
     timeout-minutes: 10
+    env:
+      SKEW_AHEAD: ${{ matrix.ahead }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ matrix.part }}
+          name: cold
           path: bin
-      - run: |
-          if ("${{ matrix.part }}" -eq "video") { .\scripts\video-test.ps1 -Exe bin\video.exe -Cut bin\cut.exe -Out desktop }
-          else { .\scripts\view-test.ps1 -Exe bin\view.exe -Out desktop }
+      - run: .\scripts\video-test.ps1 -Exe bin\${{ matrix.kind }}\video.exe -Cut bin\${{ matrix.kind }}\cut.exe -Out desktop
         shell: pwsh
 
   # The viewer: goes through a folder of pictures, zooms, deletes and brings back, and plays a film with subtitles.

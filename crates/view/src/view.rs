@@ -11,6 +11,7 @@ use skew_core::media::{kind, order, Kind as Sort, FILMS, PICTURES};
 use skew_core::{rect, Rect};
 use skew_platform::clipboard;
 use skew_platform::image::{save_png, Pixels};
+use skew_platform::slow::note;
 use skew_platform::{disk, util};
 use skew_play::{pictures, News, Player};
 use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
@@ -279,6 +280,9 @@ struct Viewer {
     minimized: bool,
     /// What was deleted last: where it was, its place in the list, and where it is in the bin.
     binned: Option<(PathBuf, usize, PathBuf)>,
+    /// How many are still on their way there, and whether the last one is wanted back as soon as it has arrived.
+    binning: usize,
+    back: bool,
     /// For a picture of the window without a window.
     still: Option<Rc<Bitmap>>,
 }
@@ -373,6 +377,8 @@ impl Viewer {
             pan: None,
             minimized: false,
             binned: None,
+            binning: 0,
+            back: false,
             still: None,
         }
     }
@@ -767,10 +773,11 @@ impl Viewer {
         self.kept.retain(|k| k.0.path != path);
         self.enter();
         self.set_slides(false, cx);
+        (self.binning, self.back) = (self.binning + 1, false);
         l.work(move |l| {
             let mut r = Err(ErrorKind::Other.into());
             for _ in 0..40 {
-                r = disk::recycle(std::slice::from_ref(&path)).pop().unwrap_or_else(|| Err(ErrorKind::Other.into()));
+                r = note(|| "the Recycle Bin".into(), || disk::recycle(std::slice::from_ref(&path))).pop().unwrap_or_else(|| Err(ErrorKind::Other.into()));
                 // ERROR_SHARING_VIOLATION: a film is let go of a moment later, on a slow computer much later.
                 if !r.as_ref().is_err_and(|e: &std::io::Error| e.raw_os_error() == Some(32)) {
                     break;
@@ -779,6 +786,15 @@ impl Viewer {
             }
             l.send(Msg::Binned(path, at, r));
         });
+    }
+    /// Bring the last one back from the Recycle Bin.
+    fn fetch(&mut self, cx: &mut Cx<Self>) {
+        if let Some((path, at, bin)) = self.binned.take() {
+            cx.link().work(move |l| {
+                let ok = disk::restore(&bin, &path).is_ok();
+                l.send(Msg::Back(path, at, ok));
+            });
+        }
     }
     /// Put a file back into the list, and show it.
     fn insert(&mut self, path: PathBuf, at: usize) {
@@ -1134,11 +1150,11 @@ impl App for Viewer {
             Act::Bin => self.bin(cx),
             Act::Undo => {
                 self.told = None;
-                if let Some((path, at, bin)) = self.binned.take() {
-                    cx.link().work(move |l| {
-                        let ok = disk::restore(&bin, &path).is_ok();
-                        l.send(Msg::Back(path, at, ok));
-                    });
+                if self.binning > 0 {
+                    // Windows can take its time for the first one.
+                    self.back = true;
+                } else {
+                    self.fetch(cx);
                 }
             }
             Act::More => {
@@ -1402,7 +1418,7 @@ impl App for Viewer {
             (0x52, false) if !film => Act::Turn,
             (0x74, _) => Act::Slides,
             (0x2E, _) => Act::Bin,
-            (0x5A, true) if self.binned.is_some() => Act::Undo,
+            (0x5A, true) if self.binned.is_some() || self.binning > 0 => Act::Undo,
             (0x43, true) => Act::Copy,
             (0x49, false) => Act::About,
             (0x4D, false) if film => Act::Mute,
@@ -1517,24 +1533,32 @@ impl App for Viewer {
                     self.facts = v;
                 }
             }
-            Msg::Binned(path, at, r) => match r {
-                Ok(bin) => {
-                    let back = bin.is_some().then_some(("Undo", Act::Undo));
-                    self.binned = bin.map(|b| (path, at, b));
-                    self.tell(tr("Moved to the Recycle Bin").into(), back, cx);
+            Msg::Binned(path, at, r) => {
+                self.binning -= 1;
+                let back = self.binning == 0 && std::mem::take(&mut self.back);
+                match r {
+                    Ok(bin) if back && bin.is_some() => {
+                        self.binned = bin.map(|b| (path, at, b));
+                        self.fetch(cx);
+                    }
+                    Ok(bin) => {
+                        let back = bin.is_some().then_some(("Undo", Act::Undo));
+                        self.binned = bin.map(|b| (path, at, b));
+                        self.tell(tr("Moved to the Recycle Bin").into(), back, cx);
+                    }
+                    Err(e) => {
+                        self.insert(path, at);
+                        let why = match e.kind() {
+                            ErrorKind::Unsupported => tr("This place has no Recycle Bin, so nothing was deleted"),
+                            ErrorKind::NotFound => tr("It is no longer there"),
+                            ErrorKind::PermissionDenied => tr("Windows did not allow it"),
+                            _ if e.raw_os_error() == Some(32) => tr("Another program is using it"),
+                            _ => tr("That did not work"),
+                        };
+                        self.tell(why.into(), None, cx);
+                    }
                 }
-                Err(e) => {
-                    self.insert(path, at);
-                    let why = match e.kind() {
-                        ErrorKind::Unsupported => tr("This place has no Recycle Bin, so nothing was deleted"),
-                        ErrorKind::NotFound => tr("It is no longer there"),
-                        ErrorKind::PermissionDenied => tr("Windows did not allow it"),
-                        _ if e.raw_os_error() == Some(32) => tr("Another program is using it"),
-                        _ => tr("That did not work"),
-                    };
-                    self.tell(why.into(), None, cx);
-                }
-            },
+            }
             Msg::Back(path, at, ok) => {
                 if ok {
                     self.insert(path, at);
