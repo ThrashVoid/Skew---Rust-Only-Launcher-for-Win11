@@ -570,6 +570,7 @@ impl Editor {
     fn save(&mut self, folder: Option<PathBuf>) {
         let Some(l) = self.link.clone().filter(|_| self.saving.is_none() && !self.m.clips().is_empty()) else { return };
         let (sources, runs, joined) = (self.m.sources.clone(), self.m.runs(), self.m.joined);
+        note("asked to save");
         let missing = self.m.missing();
         self.m.tidy();
         let fresh = if self.m.exact { self.m.fresh.clone() } else { HashMap::new() };
@@ -579,7 +580,9 @@ impl Editor {
         let stop = Arc::new(AtomicBool::new(false));
         self.saving = Some((0.0, stop.clone()));
         self.note = Note::None;
+        let begun = Instant::now();
         l.work(move |l| {
+            note(&format!("at work after {:.0?}", begun.elapsed()));
             let all: Vec<&Source> = sources.iter().map(|s| &**s).collect();
             let runs: Vec<Cut> = (runs.iter())
                 .map(|c| {
@@ -594,6 +597,7 @@ impl Editor {
                     Cut { source: c.source, piece: c.piece, exact }
                 })
                 .collect();
+            let packed = begun.elapsed();
             let files: Vec<_> = if joined { vec![&runs[..]] } else { runs.chunks(1).collect() };
             let mut done = vec![];
             let mut told = Instant::now();
@@ -614,7 +618,10 @@ impl Editor {
                     r = export(&all, &plain, &to, &mut tell);
                 }
                 match r {
-                    Ok(r) => done.push(r.path),
+                    Ok(r) => {
+                        note(&format!("packed after {packed:.0?} {}, saved: {:.0?}", if missing.is_empty() { "(nothing to do)" } else { "" }, r.steps));
+                        done.push(r.path)
+                    }
                     Err(e) => {
                         l.send(Msg::Saved(Err(e)));
                         return;
@@ -835,6 +842,15 @@ impl Editor {
             let w = ui.p.measure(tr("Open a video"), 13.0, 600) + 64.0;
             ui.button(b.cut_top(38.0).center(w, 38.0), Some(g::OPEN), tr("Open a video"), Kind::Main, Act::Open);
         }
+    }
+}
+
+/// For the tests: a line in the file that `SKEW_SAVES` names, with the time since the program was started.
+fn note(t: &str) {
+    static BEGUN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let begun = BEGUN.get_or_init(Instant::now);
+    if let Some(mut f) = std::env::var_os("SKEW_SAVES").and_then(|p| std::fs::File::options().create(true).append(true).open(p).ok()) {
+        let _ = std::io::Write::write_all(&mut f, format!("{:.0?} {t}\n", begun.elapsed()).as_bytes());
     }
 }
 

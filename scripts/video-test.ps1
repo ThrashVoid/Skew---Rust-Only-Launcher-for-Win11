@@ -169,7 +169,7 @@ function Save-Next($n, $before) {
   if ($before) { [Windows.Forms.SendKeys]::SendWait($before) }
   $t = [Diagnostics.Stopwatch]::StartNew()
   [Windows.Forms.SendKeys]::SendWait("^s")
-  $there = Until { Test-Path $f } 20
+  $there = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   if ($null -eq $there) { $null = Shot "9-video-stuck"; Write-Host "      nothing came, and in front is: $([Win]::Title())" }
   $ms; Start-Sleep 1
@@ -192,9 +192,12 @@ Push-Location $long
 foreach ($e in "mp4", "mkv") { $all = 1..600 | ForEach-Object { "a.$e"; "0-" }; & $Cut "long.$e" @all | Select-Object -Last 1 | ForEach-Object { Say "      two hours of ${e}: $_" } }
 Pop-Location
 $took = @{}
-foreach ($e in "mp4", "mkv") {
+# Where the time goes when something is saved.
+$env:SKEW_SAVES = "$Out\saves.txt"
+foreach ($n in 1..5) { foreach ($e in "mp4", "mkv") {
+  Copy-Item "$long\long.$e" "$long\long $n.$e"
   $null = & $Cut "$long\long.$e"; Say "      $e, only read: $((& $Cut "$long\long.$e")[-1])"
-  $q = Start-Process $Exe "`"$long\long.$e`"" -PassThru
+  $q = Start-Process $Exe "`"$long\long $n.$e`"" -PassThru
   $ms = Until { [Win]::Of($q.Id) -ne [IntPtr]::Zero } 30
   [Asking]::Start([Win]::Of($q.Id)); $title = Until { $q.Refresh(); $q.MainWindowTitle -like "long*" } 30; Start-Sleep 4; $slowest = [Asking]::Finish()
   $took[$e] = $title
@@ -204,12 +207,14 @@ foreach ($e in "mp4", "mkv") {
   # The end goes away, and what is left is saved.
   $was = $p; $p = $q
   Keys "{HOME}"; 1..4 | ForEach-Object { Keys "^{RIGHT}" 150 }; Keys "o" 1500
-  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $null = Until { Test-Path "$long\long - cut.$e" } 20
+  $t = [Diagnostics.Stopwatch]::StartNew(); [Windows.Forms.SendKeys]::SendWait("^s"); $f = "$long\long $n - cut.$e"; $null = Until { (Test-Path $f) -and (Get-Item $f).Length -gt 0 } 20
   $ms = [int]$t.ElapsedMilliseconds
   Check "a part of the $e saved after $ms ms, at most $($limits.save * $slow)" ($ms -le $limits.save * $slow)
-  $p = $was
-  Say "      $((& $Cut "$long\long - cut.$e")[0])"
+  $p = $was; Start-Sleep -Milliseconds 300
+  Get-Content $env:SKEW_SAVES | ForEach-Object { Say "        $_" }; Remove-Item $env:SKEW_SAVES
+  Say "      $((& $Cut "$long\long $n - cut.$e")[0])"
   $q.Kill(); $q.WaitForExit()
+}
 }
 Remove-Item $long -Recurse -Force -ErrorAction SilentlyContinue
 $null = [Win]::SetForegroundWindow([Win]::Of($p.Id)); Start-Sleep -Milliseconds 500
