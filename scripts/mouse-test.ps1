@@ -30,7 +30,9 @@ public static class Hand {
   [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, int data, UIntPtr extra);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot p);
   // In real pixels, whatever the scale.
-  static void Real() { SetThreadDpiAwarenessContext((IntPtr)(-4)); }
+  public static void Real() { SetThreadDpiAwarenessContext((IntPtr)(-4)); }
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  public static int[] Screen() { Real(); return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
   static void Do(uint what) { mouse_event(what, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); }
   static void Go(int x, int y) { Real(); SetCursorPos(x - 3, y - 2); Thread.Sleep(40); SetCursorPos(x, y); Thread.Sleep(120); }
   public static void Click(int x, int y) { Go(x, y); Do(2); Do(4); }
@@ -91,9 +93,9 @@ function Say($t) { $t = "{0,4:n0} s  {1}" -f $clock.Elapsed.TotalSeconds, $t; Wr
 function Check($name, $ok) { Say ("{0}  {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $name); if (-not $ok) { $script:failed += $name; Shot "fail-$($failed.Count)" } }
 function Shot($name) {
   try {
-    $b = [Windows.Forms.SystemInformation]::VirtualScreen
-    $i = New-Object Drawing.Bitmap $b.Width, $b.Height
-    $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+    $w, $t = [Hand]::Screen()
+    $i = New-Object Drawing.Bitmap $w, $t
+    $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
     $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
   } catch { Say "      no picture of ${name}: $_" }
 }
@@ -151,6 +153,8 @@ Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$dir\Inside" | Out-Null
 [IO.File]::WriteAllText("$dir\one.txt", "first"); [IO.File]::WriteAllText("$dir\two.txt", "second")
 
+# From here on in real pixels, also what Windows says about places.
+[Hand]::Real()
 Say "The dock"
 Start-Process $Exe
 $null = Wait 30 { (Parts "--watch").Count -gt 0 }; Start-Sleep 6
@@ -198,6 +202,10 @@ if ($files) {
   Parts "--files" | ForEach-Object { Stop-Process -Id $_ -Force }
 }
 $null = Point $dock "Start" "Right"
+Check "the right button on Start opens its menu" (There $dock "Shut down")
+$null = Point $dock "Start" # only closes the menu
+Check "a click beside a menu closes it" (-not (There $dock "Shut down" 1))
+$null = Point $dock "Quick settings*" "Right"
 Check "the right button opens the menu of the dock" (There $dock "What is on the bar")
 Shot "3-menu"
 $null = Point $dock "Settings"
@@ -262,7 +270,7 @@ foreach ($part in "--files", "--tasks", "--view", "--video", "--debloat", "--wal
 }
 
 Say "The end"
-$null = Point $dock "Start" "Right"
+$null = Point $dock "Quick settings*" "Right"
 $null = Point $dock "Quit"
 Check "Quit in the menu of the dock" (Wait 10 { -not (Get-Process -Id $dock -ErrorAction SilentlyContinue) })
 Start-Process $Exe "--quit" -Wait
