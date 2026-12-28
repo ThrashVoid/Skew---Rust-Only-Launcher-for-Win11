@@ -566,6 +566,10 @@ fn steam_dirs() -> Vec<PathBuf> {
     steam_libs().into_iter().map(|l| l.join("steamapps")).filter(|d| d.is_dir()).take(8).collect()
 }
 
+/// Tells of every file that comes, goes or gets another name in a folder. Costs nothing while nothing happens; does not return.
+pub fn watch_folder(dir: &Path, then: impl Fn() + Send + Sync + 'static) {
+    wait_loop(Source::dir(dir, false).into_iter().collect(), None, std::sync::Arc::new(move |()| then()));
+}
 fn wait_loop(mut sources: Vec<Source>, stop: Option<HANDLE>, post: Post<()>) {
     while !sources.is_empty() {
         let mut handles: Vec<HANDLE> = sources.iter().map(Source::handle).collect();

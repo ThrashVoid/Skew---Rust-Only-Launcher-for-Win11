@@ -300,7 +300,10 @@ impl App {
         st.folders = skew_files::takeover::on();
         if !run.trial && !run.hands_off {
             // They open in Explorer whenever Skew does not run.
-            util::thread("folders", skew_files::takeover::resume);
+            util::thread("folders", || {
+                skew_files::takeover::resume();
+                skew_files::takeover::watch();
+            });
         }
         crate::measure::step("state");
         let to = Services {

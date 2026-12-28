@@ -177,7 +177,8 @@ pub fn target(arg: &str) -> PathBuf {
 #[cfg(windows)]
 mod real {
     use super::Registry;
-    use skew_platform::{disk, util};
+    use skew_platform::{apps, disk, util};
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     use std::sync::Mutex;
     use windows::Win32::System::Registry::HKEY_CURRENT_USER as USER;
 
@@ -206,7 +207,12 @@ mod real {
     static ONE: Mutex<()> = Mutex::new(());
 
     fn change(on: bool) -> Result<(), String> {
-        let r = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| super::switch(&mut User, &util::data_dir(), &exe, on));
+        let exe = std::env::current_exe().and_then(|exe| match on {
+            // Entries that lead nowhere are worse than none.
+            true => exe.metadata().map(|_| exe),
+            false => Ok(exe),
+        });
+        let r = exe.map_err(|e| e.to_string()).and_then(|exe| super::switch(&mut User, &util::data_dir(), &exe, on));
         disk::kinds_changed();
         r
     }
@@ -233,6 +239,25 @@ mod real {
         if super::turn_off(&mut User, &dir) {
             disk::kinds_changed();
         }
+    }
+    /// Windows lets a program that runs be moved away or renamed. Then no folder would open at all, so they go back to
+    /// Explorer until the file is there again. Does not return.
+    pub fn watch() {
+        let Ok(exe) = std::env::current_exe() else { return };
+        let Some(dir) = exe.parent().map(std::path::Path::to_path_buf) else { return };
+        let there = AtomicBool::new(true);
+        apps::watch_folder(&dir, move || {
+            // An update puts another file in its place at once.
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let now = exe.exists();
+            if there.swap(now, SeqCst) != now {
+                if now {
+                    resume();
+                } else {
+                    pause();
+                }
+            }
+        });
     }
     /// Skew starts: put the entries in place again, or take away what is left of them if the switch is off.
     pub fn resume() {
