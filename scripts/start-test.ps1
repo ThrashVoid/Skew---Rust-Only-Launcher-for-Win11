@@ -23,6 +23,7 @@ public static class Roll {
   [StructLayout(LayoutKind.Sequential)] struct Info { public int Size, W, H; public short Planes, Bits; public int Comp, Img, XP, YP, Used, Imp, C; }
   public static void Win() { keybd_event(0x5B, 0, 0, UIntPtr.Zero); Thread.Sleep(40); keybd_event(0x5B, 0, 2, UIntPtr.Zero); }
   public static void Escape() { keybd_event(0x1B, 0, 0, UIntPtr.Zero); Thread.Sleep(40); keybd_event(0x1B, 0, 2, UIntPtr.Zero); }
+  public static void Tap() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(20); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
   // Turns the wheel under the pointer while it films a part of the screen, and tells how far the list moved from picture to picture.
   // Returns: how far in all, the longest it held still on the way in ms, the farthest it went back, pictures, and the share it had done when the wheel stopped.
   public static List<string> Log = new List<string>();
@@ -82,6 +83,16 @@ function Boxes($id, $name) {
 function Button($id) { Boxes $id "Start" | Where-Object { $_[3] -lt 150 } | Select-Object -First 1 }
 function Panel($id) { Boxes $id "Start" | Where-Object { $_[3] -gt 250 } | Select-Object -First 1 }
 function Row($id) { foreach ($n in "Clock and status", "Pill", "Apps", "Memory", "Processor", "Disks") { Boxes $id $n | Where-Object { $_[3] -lt 150 } | Select-Object -First 1 | ForEach-Object { "$n $($_ -join ',')" } } }
+
+# Clicks where the pointer is and puts twelve pictures of the next moments side by side.
+function Film($name, $x, $y, $w, $h) {
+  $one = foreach ($i in 1..12) { New-Object Drawing.Bitmap $w, $h }; $g = @($one | ForEach-Object { [Drawing.Graphics]::FromImage($_) }); $when = @()
+  $c = [Diagnostics.Stopwatch]::StartNew(); [Roll]::Tap()
+  foreach ($i in 0..11) { $when += $c.ElapsedMilliseconds; $g[$i].CopyFromScreen($x, $y, 0, 0, $one[$i].Size) }
+  $s = New-Object Drawing.Bitmap ($w * 2), ([int]($h * 2 / 3)); $d = [Drawing.Graphics]::FromImage($s)
+  foreach ($i in 0..11) { $d.DrawImage($one[$i], [int](($i % 6) * $w / 3), [int]([Math]::Floor($i / 6) * $h / 3), [int]($w / 3), [int]($h / 3)) }
+  $s.Save("$Out\$name.png"); Say "      ${name}: at $($when -join ', ') ms"
+}
 
 $plain = "[general]`nwelcomed = true`nupdates = false"
 # What 0.1.2 left behind for somebody who has moved the dock and the sections.
@@ -163,6 +174,7 @@ foreach ($t in $tries) {
   Look "click"
   [Hand]::Click($b[0] + [int]($b[2] / 2), $b[1] + [int]($b[3] / 2))
   Check "${n}: a second click closes it" (Wait 3 { -not (Panel $dock) })
+  if ($n -eq "old-top-hidden") { foreach ($how in "opens", "closes") { Start-Sleep 1; Film "$n-film-$how" ($b[0] - 480) 0 960 720 }; Start-Sleep 1 }
   # In 0.1.3 the button was somewhere else by then, and the click opened something else.
   foreach ($i in 1..2) { [Roll]::Escape(); Start-Sleep -Milliseconds 500 }
   [Hand]::Point([int]($w / 2), [int]($h * 0.9 - $(if ($t.edge -eq "top") { 0 } else { $h * 0.8 }))); Start-Sleep 2
