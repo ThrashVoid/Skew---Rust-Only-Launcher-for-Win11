@@ -1,0 +1,35 @@
+# The test with the real mouse on a version people already have, to see there what they report.
+name: mouse
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A release, such as v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mouse:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        scale: [100, 150]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir bin | Out-Null
+          gh release download $env:TAG --pattern skew.exe --dir bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        shell: pwsh
+      - run: .\scripts\mouse-test.ps1 -Exe bin\skew.exe -Out desktop -Scale ${{ matrix.scale }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh

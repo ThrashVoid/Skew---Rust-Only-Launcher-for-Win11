@@ -2,6 +2,12 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## Not released yet
+
+- Clicks in Skew's own windows count again: letting go of the button had cancelled every one of them, except on the button that maximizes. This was so in the file manager, the task manager, the video editor, the viewer, Debloat and Wallpaper.
+- In the file manager Tab goes to the places at the side, the arrows choose one and Enter opens it.
+- A saved video can be used at once, also while the disk is busy.
+
 ## 0.1.0
 
 The first release, 28 December 2026.

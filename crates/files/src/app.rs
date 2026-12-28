@@ -111,6 +111,8 @@ pub struct Files {
     pub wrong: Option<String>,
     pub ready: bool,
     pub places: Vec<Place>,
+    /// The place at the side the keyboard is on; the Recycle Bin comes after the last one.
+    pub side: Option<usize>,
     pub grid: bool,
     pub icons: Icons,
     watch: Option<disk::Watch>,
@@ -149,6 +151,7 @@ impl Files {
             wrong: None,
             ready: false,
             places: vec![],
+            side: None,
             grid: false,
             icons: Icons::default(),
             watch: None,
@@ -189,6 +192,52 @@ impl Files {
 
     // Folders.
 
+    /// Tab goes from the files to the places at the side, and from there to the buttons. `None` when the key is for the files.
+    fn side_key(&mut self, code: VIRTUAL_KEY, m: Mods, cx: &mut Cx<Self>) -> Option<bool> {
+        let last = self.places.len();
+        let Some(at) = self.side else {
+            if code != VK_TAB || m.ctrl || m.alt || cx.ringed() || view::side(cx.size.0) == 0.0 {
+                return None;
+            }
+            self.go_side(self.places.iter().position(|p| names::same(&p.path, self.here())).unwrap_or(0), cx);
+            return Some(true);
+        };
+        match code {
+            _ if m.ctrl || m.alt => {}
+            VK_UP => return Some(self.go_side(at.saturating_sub(1), cx)),
+            VK_DOWN => return Some(self.go_side((at + 1).min(last), cx)),
+            VK_HOME => return Some(self.go_side(0, cx)),
+            VK_END => return Some(self.go_side(last, cx)),
+            VK_RETURN | VK_SPACE => {
+                let act = self.places.get(at).map_or(Act::Bin, |p| Act::Place(p.path.clone()));
+                self.hit(act, cx);
+                // Still there, for the next one.
+                self.side = Some(at);
+                return Some(true);
+            }
+            VK_TAB => {
+                self.side = None;
+                return Some(m.shift);
+            }
+            VK_ESCAPE | VK_RIGHT => {
+                self.side = None;
+                return Some(true);
+            }
+            VK_SHIFT => return Some(false),
+            _ => {}
+        }
+        self.side = None;
+        None
+    }
+    fn go_side(&mut self, to: usize, cx: &mut Cx<Self>) -> bool {
+        self.side = Some(to);
+        if to < self.places.len() {
+            cx.see(PLACES, to);
+        } else {
+            cx.say(tr("Recycle Bin"));
+        }
+        true
+    }
     fn look_for_places(&self) {
         let Some(l) = &self.link else { return };
         l.work(|l| {
@@ -473,6 +522,7 @@ impl App for Files {
         view::row(self, list, i, r, ui);
     }
     fn act(&mut self, act: Act, how: skew_window::How, cx: &mut Cx<Self>) {
+        self.side = None;
         match how.button {
             Button::Back => return self.act(Act::Back, Default::default(), cx),
             Button::Forward => return self.act(Act::Forward, Default::default(), cx),
@@ -718,6 +768,9 @@ impl App for Files {
                 _ => false,
             };
         }
+        if let Some(used) = self.side_key(code, m, cx) {
+            return used;
+        }
         let cols = view::columns(self.grid, cx.size.0) as isize;
         let page = view::page(self.grid, cx.size.1) as isize * cols;
         // Any other key ends the name that is being typed.
@@ -862,7 +915,10 @@ impl App for Files {
                 }
                 cx.still();
             }
-            Msg::Places(p) => self.places = p,
+            Msg::Places(p) => {
+                self.places = p;
+                self.side = self.side.map(|i| i.min(self.places.len()));
+            }
             Msg::Icons(l) => {
                 self.icons.take(l);
                 cx.only_rows(FILES);

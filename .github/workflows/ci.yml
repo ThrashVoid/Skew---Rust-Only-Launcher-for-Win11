@@ -170,6 +170,28 @@ jobs:
           name: desktop-${{ matrix.os }}-${{ matrix.part }}
           path: desktop
 
+  # Everything with the real mouse, on screens of different scales. With a hand on the mouse is how people use it.
+  mouse:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        scale: [100, 150]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-x64
+          path: bin
+      - run: .\scripts\mouse-test.ps1 -Exe bin\skew.exe -Out desktop -Scale ${{ matrix.scale }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
   # The task manager, among other things on a computer that has far too much to do.
   tasks:
     needs: build
