@@ -2,6 +2,12 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## 0.1.4
+
+- Start comes out of its own button and goes back into it, wherever the section with the button stands and at either edge of the screen. Before, it took the place of the pill in the middle.
+- The clock with the status, the pill and everything else on the dock stay where they are while Start is open. Panels that do grow out of the pill let widgets go first, and the clock and the apps last.
+- Start and every other list scroll evenly: a list keeps its speed when the next step of a wheel or a touchpad arrives, follows a touchpad closely, and shows no gaps when it moves fast.
+
 ## 0.1.3
 
 - A much bigger file manager, `skewfiles.exe`, a program of its own beside `skew.exe`. The setup brings both. It replaces the small one, which is gone.

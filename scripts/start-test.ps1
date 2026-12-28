@@ -163,6 +163,8 @@ foreach ($t in $tries) {
   Look "click"
   [Hand]::Click($b[0] + [int]($b[2] / 2), $b[1] + [int]($b[3] / 2))
   Check "${n}: a second click closes it" (Wait 3 { -not (Panel $dock) })
+  # In 0.1.3 the button was somewhere else by then, and the click opened something else.
+  foreach ($i in 1..2) { [Roll]::Escape(); Start-Sleep -Milliseconds 500 }
   [Hand]::Point([int]($w / 2), [int]($h * 0.9 - $(if ($t.edge -eq "top") { 0 } else { $h * 0.8 }))); Start-Sleep 2
   [Roll]::Win()
   Look "key"

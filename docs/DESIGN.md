@@ -37,6 +37,7 @@ Each monitor has a pair of windows covering all of it:
 
 One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without any window being
 resized. With *Floating panels* enabled, the same pair draws the panel separately and leaves the islands in place.
+Start always does that (`hangs` in `shell/overlay.rs`): it grows out of its button and goes back into it, wherever that is, and the row stays whole.
 Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
 
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
