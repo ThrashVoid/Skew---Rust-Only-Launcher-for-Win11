@@ -147,7 +147,7 @@ if ($Part -eq "memory") {
 }
 if ($Part -eq "use") {
   Alone
-  Start-Process notepad; Start-Sleep 5
+  Start-Process notepad; $null = Until { [Pc]::Away("Notepad") -eq 0 } 30; Start-Sleep 3
   [Pc]::Press(0x5B, 0x44); Start-Sleep 2; Shot "win-d"
   Check "Win+D puts windows away" ([Pc]::Away("Notepad") -eq 1)
   [Pc]::Press(0x5B, 0x44); Start-Sleep 2
@@ -183,7 +183,7 @@ if ($Part -eq "use") {
   Check "an app of Windows opens for another program, after $($t.ElapsedMilliseconds) ms" $there; Shot "calculator"
   Get-Process CalculatorApp, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force
   $t.Restart(); [Pc]::Press(0x5B, 0x49)
-  Check "Settings open a second time" (Until { Framed "Settings" } 25); Say "      after $($t.ElapsedMilliseconds) ms"
+  Check "Settings open a second time" (Until { Framed "Settings" } 25); Say "      after $($t.ElapsedMilliseconds) ms"; Windows "Settings again"
   Ask "--quit"; Plain "quit"
 }
 if ($Part -eq "kill") {

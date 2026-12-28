@@ -180,7 +180,7 @@ pub fn ready() {
     }
     if let Ok(g) = unsafe { FindWindowW(GROUND, None) } {
         let _ = unsafe { PostMessageW(Some(g), READY, WPARAM(0), LPARAM(0)) };
-        wait(8, || !shell_window().is_invalid() && opens_apps());
+        wait(8, || !shell_window().is_invalid() && opens_apps() && !find(&HELPERS[..3]).is_empty());
     }
 }
 /// The window of the runtime is there before the part that opens apps is. An app opened in between stays out of sight for good.
@@ -216,14 +216,37 @@ pub fn stop_runtime() {
         end_all(&WANTED.map(|w| w.0));
     }
 }
-/// Another program has opened an app of Windows, and nobody has asked for the runtime first: the app waits in vain. Which one?
-pub fn stranded() -> Option<usize> {
-    let i = WANTED.iter().position(|w| !find(&[w.0]).is_empty())?;
-    (shell_window().is_invalid() && !runtime_runs()).then_some(i)
+/// One of the apps other programs open.
+pub struct App {
+    which: usize,
+    pub pid: u32,
+    /// Seconds since it was started.
+    pub age: u64,
+    /// It has a window that can be seen, or that is put away.
+    pub shown: bool,
 }
-/// Help does not reach one that waits already, so it is ended and opened again.
-pub fn help(stranded: usize) {
-    let (exe, open) = WANTED[stranded];
+pub fn apps() -> Vec<App> {
+    let mut out: Vec<App> = vec![];
+    for (which, w) in WANTED.iter().enumerate() {
+        out.extend(find(&[w.0]).into_iter().filter_map(|pid| Some(App { which, pid, age: age(pid)?, shown: false })));
+    }
+    // The window belongs to Windows; what is in it is a window of the app.
+    let mut at = None;
+    while let Some(h) = (!out.is_empty()).then(|| unsafe { FindWindowExW(None, at, w!("ApplicationFrameWindow"), None) }.ok()).flatten() {
+        at = Some(h);
+        if unsafe { IsIconic(h).as_bool() || IsWindowVisible(h).as_bool() && !crate::wins::cloaked(h) } {
+            if let Ok(inner) = unsafe { FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) } {
+                let pid = crate::wins::pid(inner);
+                out.iter_mut().filter(|a| a.pid == pid).for_each(|a| a.shown = true);
+            }
+        }
+    }
+    out
+}
+/// It has been opened before Windows could, by another program or a moment too early, and would stay out of sight for good.
+/// Help does not reach it any more, so it is ended and opened again.
+pub fn help(a: &App) {
+    let (exe, open) = WANTED[a.which];
     ready();
     if on() && !shell_window().is_invalid() {
         end_all(&[exe]);

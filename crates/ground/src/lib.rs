@@ -18,11 +18,12 @@ use skew_platform::{disk, taskbar, wallpaper};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -43,6 +44,8 @@ const EVERY: u32 = 15_000;
 const SPARE: u32 = 4;
 /// How often to look for an app that waits for the runtime in vain, while somebody uses the computer.
 const GLANCE: u32 = 3000;
+/// By then an app shows its window, in seconds.
+const SLOW: u64 = 5;
 
 struct Tile {
     window: isize,
@@ -64,8 +67,9 @@ struct Ground {
     busy: bool,
     news: Arc<Mutex<News>>,
     unused: u32,
-    /// When somebody last used the keyboard or the mouse.
-    used: u32,
+    /// Apps of Windows that have been seen, or helped.
+    known: Vec<u32>,
+    helped: Option<Instant>,
     monitors: Vec<Monitor>,
     explorer: u32,
     _watch: Vec<disk::Watch>,
@@ -146,7 +150,8 @@ fn show(dock: u32) -> Result<()> {
             busy: false,
             news: Default::default(),
             unused: 0,
-            used: 0,
+            known: vec![],
+            helped: None,
             monitors: util::monitors(),
             explorer: RegisterWindowMessageW(w!("TaskbarCreated")),
             _watch: watch,
@@ -482,15 +487,32 @@ impl Ground {
             self.choose(Some(w));
         }
     }
+    /// Apps of Windows that wait for the runtime in vain.
     fn stranded(&mut self) {
         let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, ..Default::default() };
-        let _ = unsafe { GetLastInputInfo(&mut last) };
+        let now = unsafe {
+            let _ = GetLastInputInfo(&mut last);
+            GetTickCount()
+        };
         // Nobody there, nothing opened.
-        if std::mem::replace(&mut self.used, last.dwTime) == last.dwTime {
+        if now.wrapping_sub(last.dwTime) > 60_000 {
             return;
         }
-        if let Some(i) = alone::stranded() {
-            util::thread("help", move || alone::help(i));
+        let apps = alone::apps();
+        self.known.retain(|k| apps.iter().any(|a| a.pid == *k));
+        for a in apps {
+            if self.known.contains(&a.pid) {
+                continue;
+            }
+            let lost = !a.shown && (a.age >= SLOW || !alone::runtime_runs());
+            if a.shown || lost {
+                self.known.push(a.pid);
+            }
+            // Where that does not help it is not tried over and over.
+            if lost && self.helped.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+                self.helped = Some(Instant::now());
+                util::thread("help", move || alone::help(&a));
+            }
         }
     }
     /// The runtime goes once nothing has needed it for a minute.
