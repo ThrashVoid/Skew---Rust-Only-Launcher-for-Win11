@@ -40,8 +40,8 @@ foreach ($round in 1..4) {
   Start-Sleep 5
   $windows = @(Texts $tm | Where-Object { $_ -match "^(\d+\.\d+)/(\d+\.\d+) GB" })[0]
   $seen = if ($windows -match "^(\d+\.\d+)/") { Number $Matches[1] }
-  $os = Get-CimInstance Win32_PerfRawData_PerfOS_Memory; $all = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-  $counted = ($all - $os.AvailableBytes) / 1GB
+  $os = Get-CimInstance Win32_PerfRawData_PerfOS_Memory; $whole = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+  $counted = ($whole - $os.AvailableBytes) / 1GB
   $d = InUse (Texts $dock) "^Memory|%, "; $t = InUse (Texts $mine.Id) "^Memory, "
   Say ("      Windows: {0}, counted {1:0.00}; the dock: {2}; the task manager: {3}" -f $windows, $counted, $d, $t)
   if (-not $seen) { $seen = $counted }

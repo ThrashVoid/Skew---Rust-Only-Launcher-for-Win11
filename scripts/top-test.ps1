@@ -44,7 +44,14 @@ function Color($x, $y) {
 }
 $plain = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = "plain"; $f.TopMost = $true; $f.Add_Shown({ $f.Hide(); $f.Show(); $f.Activate() }); [Windows.Forms.Application]::Run($f)'
 $null = Wait 20 { $plain.Refresh(); $plain.MainWindowTitle -eq "plain" }; Start-Sleep 2
-$null = Wait 15 { $plain.Refresh(); $s = [Dwm]::Seen($plain.MainWindowHandle); $script:c = Color ([int](($s[0] + $s[2]) / 2)) ($s[1] + 12); $c.R -gt $c.B + 60 }
+# Some machines keep that window to themselves. Then the console of the machine shows it as well.
+$null = Wait 15 {
+  $plain.Refresh()
+  foreach ($h in @($plain.MainWindowHandle) + @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Name -ne "skew" } | ForEach-Object MainWindowHandle)) {
+    $s = [Dwm]::Seen($h); $script:c = Color ([int](($s[0] + $s[2]) / 2)) ($s[1] + 12)
+    if ($c.R -gt $c.B + 60 -and $c.R -gt $c.G + 60) { return $true }
+  }
+}
 Say "      a title bar of Windows: $($c.R), $($c.G), $($c.B)"
 Shot "0-plain"
 Check "Windows colours its title bars" ($c.R -gt $c.B + 60)

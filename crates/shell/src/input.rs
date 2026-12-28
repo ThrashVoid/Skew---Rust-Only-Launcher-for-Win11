@@ -441,13 +441,16 @@ impl App {
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
         match grab {
-            Grab::Press { win, slot, place, label, button: b, .. } if win == h && b == button => {
+            Grab::Press { win, slot, place, label, button: b, x: x0, y: y0, .. } if win == h && b == button => {
                 self.squeeze(n, slot, false);
                 self.feel(n, slot, place, None);
                 let hit = self.screens[n].hit(&self.st, x, y);
-                let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
-                // The page may have changed in the meantime; then this is a different button.
-                if hit != Some((slot, Some(place))) || spot.label != label {
+                // News on the page may have given the places other numbers in the meantime. What lies under a pointer that has not
+                // moved and has the same name still is what was pressed; anything else is a different button.
+                let still = (x - x0).abs() < 4.0 && (y - y0).abs() < 4.0;
+                let Some((_, Some(now))) = hit.filter(|(s, p)| *s == slot && (*p == Some(place) || still)) else { return };
+                let Some((spot, from)) = self.screens[n].spot(slot, now).map(|(s, r)| (s.clone(), r)) else { return };
+                if spot.label != label {
                     return;
                 }
                 let at = At { monitor, slot, from, x, y };

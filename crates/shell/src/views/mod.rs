@@ -48,6 +48,9 @@ pub mod topic {
     pub const PLAYERS: u32 = 1 << 24;
     pub const MARKET: u32 = 1 << 25;
     pub const PAD: u32 = 1 << 26;
+    /// These two on the bar, where they stay the same for minutes.
+    pub const MEMORY: u32 = 1 << 27;
+    pub const DISK: u32 = 1 << 28;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -87,7 +90,9 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
-        What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
+        What::Island(I::Memory) => MEMORY,
+        What::Island(I::Disk) => DISK,
+        What::Island(I::Cpu | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
         What::Island(I::Ai) | What::Widget(I::Ai) => LIMITS | CLOCK,
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,

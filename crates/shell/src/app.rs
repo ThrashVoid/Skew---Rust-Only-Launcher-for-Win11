@@ -1152,6 +1152,8 @@ impl App {
                 }
             }
             Msg::Stats(mut s, top) => {
+                let says = |st: &State| [Island::Memory, Island::Disk].map(|i| crate::views::bar::detail(st, i));
+                let said = says(st);
                 if s.disks.is_empty() {
                     // Not asked for this time.
                     s.disks = std::mem::take(&mut st.stats.disks);
@@ -1169,6 +1171,11 @@ impl App {
                     st.top = t;
                 }
                 self.dirty |= topic::STATS;
+                for ((was, now), t) in said.iter().zip(says(st)).zip([topic::MEMORY, topic::DISK]) {
+                    if *was != now {
+                        self.dirty |= t;
+                    }
+                }
             }
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
@@ -2058,7 +2065,12 @@ impl App {
         let all = [What::Start, What::Home, What::Quick(Quick::Main), What::Market, What::Settings(Page::General)];
         let Some(what) = all.get(self.warm) else {
             // Whoever asks the network first should not have to wait for this, and neither should the windows.
-            util::thread("network", os::web::ready);
+            if self.warm == all.len() {
+                util::thread("network", os::web::ready);
+                // Icons and numbers still arrive for a moment, and what it took to paint them can go as well.
+                self.warm += 1;
+                self.later(Tick::Warm, 2500);
+            }
             // What was painted is gone by now, and so is the need for the memory it took.
             return self.later(Tick::Trim, 150);
         };
