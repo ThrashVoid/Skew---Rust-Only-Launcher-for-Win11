@@ -1,4 +1,6 @@
 # Publishes the very files that a run of the ci workflow has built and tested. Started by hand, with the number of that run.
+# First beside the newest release, where no Skew looks for updates. Only when an installed Skew has fetched its file explorer
+# from there does it become the newest one, and then an older Skew has to update itself to it.
 name: release
 on:
   workflow_dispatch:
@@ -63,4 +65,42 @@ jobs:
             echo "$f: here sha256:$sum, there $there"
             [[ "$there" == "sha256:$sum" ]]
           done
-          gh release edit "v$VERSION" --draft=false --latest
+          gh release edit "v$VERSION" --draft=false --prerelease
+
+  fetches:
+    needs: publish
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps: &try
+      - uses: actions/checkout@v4
+      - name: What is published, and where to begin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ matrix.from || format('v{0}', inputs.version) }}
+        run: |
+          gh release download "v${{ inputs.version }}" --pattern skewfiles.exe --dir new
+          gh release download $env:FROM --pattern Skew-Setup.exe --dir from
+          $older = @{}; if ($env:FROM -ne "v${{ inputs.version }}") { $older.Older = $true }
+          .\scripts\update-test.ps1 -Setup from\Skew-Setup.exe -Files new\skewfiles.exe -Version "${{ inputs.version }}" -Out desktop @older
+        shell: pwsh
+      - if: always()
+        run: .\scripts\show-pictures.ps1 desktop
+        shell: pwsh
+
+  newest:
+    needs: fetches
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "v${{ inputs.version }}" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  updates:
+    needs: newest
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [v0.1.1, v0.1.2]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps: *try
