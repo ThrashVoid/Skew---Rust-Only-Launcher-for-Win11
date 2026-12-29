@@ -44,11 +44,16 @@ function Color($x, $y) {
 }
 $plain = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = "plain"; $f.TopMost = $true; $f.Add_Shown({ $f.Hide(); $f.Show(); $f.Activate() }); [Windows.Forms.Application]::Run($f)'
 $null = Wait 20 { $plain.Refresh(); $plain.MainWindowTitle -eq "plain" }; Start-Sleep 2
-# Some machines keep that window to themselves. Then the console of the machine shows it as well.
-$null = Wait 15 {
+# Some machines keep that window to themselves. Then the console of the machine shows it as well, once it is the active window:
+# the others have no colour.
+$t = [Diagnostics.Stopwatch]::StartNew()
+$null = Wait 25 {
   $plain.Refresh()
   foreach ($h in @($plain.MainWindowHandle) + @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Name -ne "skew" } | ForEach-Object MainWindowHandle)) {
-    $s = [Dwm]::Seen($h); $script:c = Color ([int](($s[0] + $s[2]) / 2)) ($s[1] + 12)
+    $s = [Dwm]::Seen($h); $x = [int](($s[0] + $s[2]) / 2)
+    if ($s[2] -le $s[0]) { continue }
+    if ($t.Elapsed.TotalSeconds -gt 10) { [Hand]::Click($x, $s[1] + 12); Start-Sleep 1 }
+    $script:c = Color $x ($s[1] + 12)
     if ($c.R -gt $c.B + 60 -and $c.R -gt $c.G + 60) { return $true }
   }
 }
