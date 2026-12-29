@@ -1033,7 +1033,9 @@ impl App {
         let Some(p) = self.passing.take() else { return false };
         self.cancel(Tick::Passing);
         // Somebody else has the keyboard by now, most likely the right one.
-        let still = wins::foreground() == p.holder && h != p.holder;
+        let front = wins::foreground();
+        // For a moment, while a panel goes and the window comes, it can be with nobody at all.
+        let still = (front == p.holder || front == 0) && h != p.holder;
         if still {
             wins::activate(h);
         }
