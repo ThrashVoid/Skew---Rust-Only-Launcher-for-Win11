@@ -118,7 +118,18 @@ Section "Install" Main
   SetOutPath "$INSTDIR"
   File "/oname=skew.exe" "${EXE}"
   File "/oname=skewfiles.exe" "${FILES}"
-  WriteUninstaller "$INSTDIR\${REMOVER}"
+  ; Over the one before, which a virus scanner may be reading. A try that fails deletes the file, so there is always another.
+  StrCpy $0 0
+  ${Do}
+    ClearErrors
+    WriteUninstaller "$INSTDIR\${REMOVER}"
+    ${IfNot} ${Errors}
+    ${AndIf} ${FileExists} "$INSTDIR\${REMOVER}"
+      ${Break}
+    ${EndIf}
+    Sleep 250
+    IntOp $0 $0 + 1
+  ${LoopUntil} $0 >= 40
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\skew.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\skew.exe"
   CreateDirectory "$SMPROGRAMS\${APP} extras"
