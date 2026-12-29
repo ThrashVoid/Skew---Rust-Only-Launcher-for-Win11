@@ -62,7 +62,10 @@ pub struct Options<'a> {
     names: &'a dyn Names,
     seen: Option<&'a RefCell<HashMap<String, Option<String>>>>,
 }
-impl Options<'_> {
+impl<'a> Options<'a> {
+    pub(crate) fn new(skin: &'a Skin, of: &'a Section, names: &'a dyn Names, seen: Option<&'a RefCell<HashMap<String, Option<String>>>>) -> Options<'a> {
+        Options { skin, of, names, seen }
+    }
     pub fn text(&self, key: &str) -> Option<String> {
         let Some(seen) = self.seen else { return self.skin.text(self.of, key, self.names) };
         if let Some(v) = seen.borrow().get(key) {
@@ -108,6 +111,7 @@ struct State {
     /// Rounds until its turn; -1 is never again.
     wait: i64,
     begun: bool,
+    plain: bool,
     /// How often it was asked.
     count: u64,
     round: Round,
@@ -159,6 +163,20 @@ impl Live {
     pub fn part(&self, name: &str) -> Option<f64> {
         self.state(name).map(State::part)
     }
+    pub(crate) fn now<'a>(&'a self, skin: &'a Skin, host: &'a dyn Host) -> Now<'a> {
+        Now { skin, live: self, host }
+    }
+    /// Whether it has nothing to say but its number.
+    pub(crate) fn plain(&self, name: &str) -> bool {
+        self.state(name).is_some_and(|s| s.plain)
+    }
+    pub(crate) fn range(&self, name: &str) -> Option<(f64, f64)> {
+        self.state(name).map(|s| s.range)
+    }
+    /// Of a clock.
+    pub(crate) fn ticks(&self, name: &str) -> Option<i64> {
+        self.state(name)?.ticks
+    }
     /// One round. Gives back what is to be done now, in order.
     pub fn update(&mut self, skin: &Skin, host: &dyn Host) -> Vec<String> {
         let mut out = vec![];
@@ -191,7 +209,7 @@ impl Live {
     fn with<T>(&self, skin: &Skin, host: &dyn Host, i: usize, m: &Section, f: impl FnOnce(&Options, &Now) -> T) -> T {
         let now = Now { skin, live: self, host };
         let dynamic = skin.number(m, "DynamicVariables", &now).is_some_and(|v| v != 0.0);
-        f(&Options { skin, of: m, names: &now, seen: (!dynamic).then_some(&self.measures[i].seen) }, &now)
+        f(&Options::new(skin, m, &now, (!dynamic).then_some(&self.measures[i].seen)), &now)
     }
     fn ask(&mut self, skin: &Skin, host: &dyn Host, i: usize, m: &Section, out: &mut Vec<String>) {
         if self.seed == 0 {
@@ -249,12 +267,16 @@ impl Live {
                 }
                 v = s.past.iter().sum::<f64>() / s.past.len() as f64;
             }
+            let mut plain = r.text.is_none();
             let mut text = r.text.unwrap_or_else(|| decimals(v, 5, true));
             if let Some(p) = substitute.filter(|p| !p.is_empty()) {
-                text = replace(text, &p, regular);
+                let new = replace(text.clone(), &p, regular);
+                plain &= new == text;
+                text = new;
             }
             changed = s.begun && (s.number != v || s.text != text);
             s.begun = true;
+            s.plain = plain;
             (s.number, s.text, s.range, s.ticks) = (v, text, range, ticks);
         }
         if !self.measures[i].begun {
@@ -304,7 +326,7 @@ fn conditions(skin: &Skin, m: &Section, now: &Now, s: &State, met: &mut HashMap<
 }
 
 /// What the names stand for right now.
-struct Now<'a> {
+pub(crate) struct Now<'a> {
     skin: &'a Skin,
     live: &'a Live,
     host: &'a dyn Host,

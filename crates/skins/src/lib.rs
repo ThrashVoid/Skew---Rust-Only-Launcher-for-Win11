@@ -6,6 +6,8 @@
 pub mod ini;
 pub mod live;
 pub mod math;
+pub mod scene;
+pub mod shape;
 pub mod skin;
 pub mod time;
 pub mod vars;

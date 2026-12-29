@@ -3,11 +3,7 @@ use crate::ini::{Ini, Section};
 use crate::math;
 use crate::vars::{expand, Names};
 use skew_shapes::color::Color;
-use skew_shapes::{rect, Rect};
 use std::collections::HashMap;
-
-/// How large the content of a meter is, with the width it has to keep to if there is one.
-pub type Size<'a> = &'a dyn Fn(&Section, Option<f64>) -> (f64, f64);
 
 /// Along one edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,7 +16,7 @@ pub enum Place {
     After(f64),
 }
 impl Place {
-    fn read(s: &str, name: &dyn Fn(&str) -> Option<f64>) -> Place {
+    pub(crate) fn read(s: &str, name: &dyn Fn(&str) -> Option<f64>) -> Place {
         let s = s.trim();
         let (n, how): (&str, fn(f64) -> Place) = match s.strip_suffix('r') {
             Some(n) => (n, Place::Before),
@@ -29,7 +25,7 @@ impl Place {
         // `r` alone is `0r`.
         how(math::number(n, name).unwrap_or(0.0))
     }
-    fn on(self, before: (f64, f64)) -> f64 {
+    pub(crate) fn on(self, before: (f64, f64)) -> f64 {
         match self {
             Place::At(v) => v,
             Place::Before(v) => before.0 + v,
@@ -93,31 +89,6 @@ impl Skin {
     pub fn color(&self, of: &Section, key: &str, names: &dyn Names) -> Option<Color> {
         color(&self.text(of, key, names)?, &numbers(names))
     }
-    /// Where every meter lies, in the order of `meters`. `size` says how large the content of one is that does not say
-    /// it itself, such as a text, with the width it has to keep to if there is one.
-    pub fn places(&self, names: &dyn Names, size: Size) -> Vec<Rect> {
-        let mut before = ((0.0, 0.0), (0.0, 0.0));
-        let word = numbers(names);
-        let mut out = vec![];
-        for m in self.meters() {
-            let place = |key| self.text(m, key, names).map_or(Place::At(0.0), |v| Place::read(&v, &word));
-            let (x, y) = (place("X").on(before.0), place("Y").on(before.1));
-            let pad: Vec<f64> = self.text(m, "Padding", names).map_or(vec![], |p| commas(&p).iter().map(|v| math::number(v, &word).unwrap_or(0.0)).collect());
-            let pad = |i: usize| pad.get(i).copied().unwrap_or(0.0).max(0.0);
-            let (w, h) = (self.number(m, "W", names), self.number(m, "H", names));
-            let (w, h) = match (w, h) {
-                (Some(w), Some(h)) => (w, h),
-                _ => {
-                    let own = size(m, w);
-                    (w.unwrap_or(own.0), h.unwrap_or(own.1))
-                }
-            };
-            let (w, h) = (w.max(0.0) + pad(0) + pad(2), h.max(0.0) + pad(1) + pad(3));
-            before = ((x, w), (y, h));
-            out.push(rect(x as f32, y as f32, w as f32, h as f32));
-        }
-        out
-    }
 }
 /// A measure can be used by its name in any formula.
 pub(crate) fn numbers(names: &dyn Names) -> impl Fn(&str) -> Option<f64> + '_ {
@@ -144,7 +115,7 @@ impl Names for In<'_> {
 }
 
 /// At commas that are not in brackets.
-fn commas(s: &str) -> Vec<&str> {
+pub(crate) fn commas(s: &str) -> Vec<&str> {
     let (mut out, mut from, mut open) = (vec![], 0, 0);
     for (i, c) in s.char_indices() {
         match c {
@@ -237,12 +208,6 @@ Padding=1,2,3,4
         // The last style counts, and it was chosen by a variable.
         let c = s.color(name, "FontColor", &n).unwrap();
         assert!((c.r - 200.0 / 255.0).abs() < 1e-3 && c.g == 0.0 && (c.a - 0.5).abs() < 0.01, "{c:?}");
-    }
-    #[test]
-    fn where_the_meters_lie() {
-        let s = clock();
-        let v = s.places(&Now(&s), &|_, w| (w.unwrap_or(0.0), 30.0));
-        assert_eq!(v, [rect(0.0, 0.0, 200.0, 100.0), rect(10.0, 10.0, 60.0, 30.0), rect(10.0, 45.0, 80.0, 8.0), rect(94.0, 43.0, 64.0, 36.0)]);
     }
     #[test]
     fn colours() {
