@@ -97,7 +97,10 @@ pub fn language(own: Lang) -> Lang {
 pub fn leave_out(s: &mut Settings) {
     s.dock_enabled = false;
     s.desktop_only = false;
-    s.catch_explorer_windows = false;
+    // (both only while Skew keeps the explorer ready, see `stay`)
+    s.catch_explorer_windows = STAYS.load(Ordering::Relaxed) != 0;
+    s.run_in_background = s.catch_explorer_windows;
+    s.hide_tray_icon = true;
     s.quick_search = false;
     s.cursor_blur = false;
     s.cursor_shake = false;
@@ -113,6 +116,53 @@ pub fn leave_out(s: &mut Settings) {
     s.donate_never = true;
 }
 
+/// Whether folders open here. Another program's "Show in folder" then waits for a window that takes the file to select.
+#[cfg(windows)]
+pub use rf_win::explorer_catch::opens_folders;
+#[cfg(not(windows))]
+pub fn opens_folders() -> bool {
+    false
+}
+
+/// `--stay <process>`: Skew starts this when folders are to open here. The explorer then waits without a window, so that a folder
+/// is there at once, and takes over the windows of File Explorer that other programs open. It lasts as long as that process, which
+/// is Skew itself; 0 ends it at once. Windows that are open stay open.
+pub const STAY_ARG: &str = "--stay";
+/// The same for the copy that runs already, followed by the number of the process.
+pub const STAY_MSG: &str = "\u{1}stay ";
+/// The process it stays for, 0 for none.
+static STAYS: AtomicU32 = AtomicU32::new(0);
+
+/// The process named on the command line.
+pub fn stay_arg() -> Option<u32> {
+    let mut args = std::env::args().skip(1);
+    (args.next().as_deref() == Some(STAY_ARG)).then(|| args.next().and_then(|p| p.parse().ok()).unwrap_or(0))
+}
+pub fn stay(process: u32, cx: &mut App) {
+    if STAYS.swap(process, Ordering::Relaxed) == process && process != 0 {
+        return;
+    }
+    crate::settings::update(cx, leave_out);
+    if process == 0 {
+        return crate::last_window::settle(cx, false);
+    }
+    let (tx, rx) = futures::channel::oneshot::channel::<()>();
+    let _ = std::thread::Builder::new().name("skew-there".into()).spawn(move || {
+        rf_win::single_instance::wait_for_process(process);
+        let _ = tx.send(());
+    });
+    cx.spawn(async move |cx| {
+        let _ = rx.await;
+        cx.update(|cx| {
+            // (another Skew may have come in the meantime)
+            if STAYS.load(Ordering::Relaxed) == process {
+                stay(0, cx);
+            }
+        });
+    })
+    .detach();
+}
+
 /// What `--quit` says to the copy that runs. Unlike an Exit it is not followed while something is being copied.
 pub const LEAVE_MSG: &str = "\u{1}leave";
 
@@ -122,6 +172,9 @@ pub fn command(arg: Option<&str>) -> Option<i32> {
     match arg? {
         "--version" => println!("Skew Files {}", env!("CARGO_PKG_VERSION")),
         "--quit" => return Some(quit()),
+        // (there is nobody to let go)
+        #[cfg(windows)]
+        STAY_ARG if stay_arg() == Some(0) && !rf_win::single_instance::runs(&rf_win::single_instance::instance_name()) => {}
         _ => return None,
     }
     Some(0)

@@ -1,4 +1,4 @@
-//! `--files [path]`: a folder, or a file to show in its folder.
+//! `--files [path]`: a folder, or an archive to look into.
 use crate::takeover;
 use skew_platform::disk;
 use std::path::{Path, PathBuf};
@@ -13,9 +13,7 @@ pub fn run(args: &[String]) {
     }
 }
 fn skewfiles(at: Option<&Path>) -> bool {
-    let Some(exe) = std::env::current_exe().ok().map(|e| e.with_file_name("skewfiles.exe")).filter(|e| e.is_file()) else {
-        return false;
-    };
+    let Some(exe) = crate::ready::exe() else { return false };
     skew_platform::wins::let_forward();
     // The folder it starts in would stay locked for as long as it runs.
     let home = exe.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -25,6 +23,11 @@ fn skewfiles(at: Option<&Path>) -> bool {
 }
 /// Whoever opened a folder should see it, whatever is wrong with us.
 fn explorer(at: Option<&Path>) {
+    // An archive. Explorer would do with it what we are there for, and ask us again.
+    if let Some(file) = at.filter(|p| p.is_file()) {
+        skew_platform::util::open(&file.to_string_lossy());
+        return;
+    }
     // Once and no further, should Explorer ever hand it back to us.
     if std::env::var_os("SKEW_HANDED_ON").is_none() {
         let at = at.map(PathBuf::from).or_else(|| disk::own_folders()[0].clone());

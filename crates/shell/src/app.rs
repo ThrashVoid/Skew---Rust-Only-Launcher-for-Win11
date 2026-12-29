@@ -308,6 +308,7 @@ impl App {
                 skew_files::takeover::resume();
                 skew_files::takeover::watch();
             });
+            crate::update::explorer_ready(Duration::from_secs(3));
         }
         crate::measure::step("state");
         let to = Services {

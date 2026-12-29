@@ -68,6 +68,19 @@ pub fn settle() {
         // It stays where it was unpacked, and the next start tries again.
     });
 }
+/// Keep the file explorer ready, or no longer, as the switch says. Not while the one of an update is still to be put in its
+/// place, or the one before it still runs: that one knows nothing of it.
+pub fn explorer_ready(after: Duration) {
+    thread("explorer-ready", move || {
+        std::thread::sleep(after);
+        let exe = exe();
+        while room(&exe).exists() || explorer::before(&explorer::beside(&exe)).exists() {
+            std::thread::sleep(Duration::from_secs(5));
+            let _ = std::fs::remove_file(explorer::before(&explorer::beside(&exe)));
+        }
+        skew_files::ready();
+    });
+}
 /// Why the file explorer could not be replaced, for whoever looks into it.
 fn trouble() -> PathBuf {
     crate::app::file("update.txt")

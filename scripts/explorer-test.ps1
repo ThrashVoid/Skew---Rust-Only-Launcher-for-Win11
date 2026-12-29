@@ -37,6 +37,10 @@ public static class Desk {
     foreach (var h in All(of)) { var t = new StringBuilder(260); GetWindowText(h, t, 260); if (t.Length > 0) v.Add(t.ToString()); }
     return v.ToArray();
   }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern IntPtr ILCreateFromPathW(string p);
+  [DllImport("shell32.dll")] static extern int SHOpenFolderAndSelectItems(IntPtr folder, uint n, IntPtr[] items, uint flags);
+  // As browsers do it for "Show in folder".
+  public static int Reveal(string file) { return SHOpenFolderAndSelectItems(ILCreateFromPathW(file), 0, null, 0); }
   // Windows without a title, and what they are.
   public static string[] Nameless(uint of) {
     var v = new List<string>();
@@ -160,14 +164,58 @@ if (Test-Path $skew) {
   Check "Skew runs and folders are its own" (Verbs $true 25)
   Check "a folder opens in the new explorer" (Opens "$dir\work"); Start-Sleep 2; Shot "3-opened-by-skew"; Away
   Check "a whole drive too" (Opens "C:\"); Away
+
+  Say "One waits without a window, so that a folder is there at once"
+  Check "it waits" ($null -ne (Wait 20 { (Ours).Count -eq 1 -and (OurTitles).Count -eq 0 })); Start-Sleep 5
+  $wait = (Ours)[0].Id
+  foreach ($i in 1..5) { $null = Opens "$dir\work"; Away; Start-Sleep 1 }
+  $o = @(Ours)
+  Check "the same one still waits" ($o.Count -eq 1 -and $o[0].Id -eq $wait)
+  $a = $o[0].TotalProcessorTime.TotalMilliseconds; Start-Sleep 25; $o[0].Refresh(); $idle = ($o[0].TotalProcessorTime.TotalMilliseconds - $a) / 250
+  Say ("      waiting: {0} MB of its own, {1} MB in memory, idle {2:n2} %" -f [int]($o[0].PrivateMemorySize64 / 1MB), [int]($o[0].WorkingSet64 / 1MB), $idle)
+  Check "it does next to nothing meanwhile" ($idle -lt 0.5)
+  $null = Opens "$dir\work"; Away
+
+  Say "What other programs open"
+  Compress-Archive "$dir\work\one.txt", "$dir\work\two.txt" "$dir\work\got.zip" -Force
+  tar -cf "$dir\work\got.tar" -C "$dir\work" one.txt two.txt
+  foreach ($f in "got.zip", "got.tar") {
+    Check "$f, as from the list of downloads" ((Opens "$dir\work\$f") -and (OurTitles) -match "got"); Start-Sleep 2; Shot "4-$f"
+    Check "      and nothing in File Explorer" ([Desk]::Titles(0).Count -eq 0); Away
+  }
+  # The file that is selected is the one that a copy takes.
+  function Selected($what, [scriptblock]$do) {
+    Set-Clipboard "nothing"
+    $t = [Diagnostics.Stopwatch]::StartNew(); & $do | Out-Null; $asked = $t.ElapsedMilliseconds
+    $null = Wait 12 { (OurTitles).Count -gt 0 }
+    Say "      ${what}: the other program goes on after $asked ms, a window after $($t.ElapsedMilliseconds) ms: $((OurTitles) -join ' | ')"
+    Start-Sleep 3; Calm; Say "      in front: $([Desk]::InFront())"; Shot "5-$($what -replace '\W+', '-')"
+    Check "$what opens in Skew Files only" ((OurTitles).Count -gt 0 -and [Desk]::Titles(0).Count -eq 0)
+    Check "      and does not keep the other program waiting" ($asked -lt 5000)
+    Ours | ForEach-Object { [Desk]::Front($_.Id) }; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("^c"); Start-Sleep 1
+    $got = @([Windows.Forms.Clipboard]::GetFileDropList())
+    Check "      with the file selected ($($got -join ', '))" ($got.Count -eq 1 -and $got[0] -like "*\two.txt"); Away
+  }
+  Selected "Show in folder" { [Desk]::Reveal("$dir\work\two.txt") }
+  Selected "Show in folder again" { [Desk]::Reveal("$dir\work\two.txt") }
+  Selected "explorer /select" { Start-Process explorer.exe "/select,`"$dir\work\two.txt`"" }
+  Start-Process control.exe; $null = Wait 12 { [Desk]::Titles(0).Count -gt 0 }; Start-Sleep 3; Shot "6-control-panel"
+  Check "the Control Panel stays Explorer's" ([Desk]::Titles(0).Count -eq 1 -and (OurTitles).Count -eq 0); Away
+  Say "      explorers: $((Ours).Count)"
+
   Rename-Item $Exe "away.exe"
   Start-Process "$dir\work"
   Check "without the explorer's file, the folder opens in File Explorer" ($null -ne (Wait 12 { @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ -and $_.LocationURL -like "*/work" }).Count -gt 0 }))
   Away
+  Start-Process "$dir\work\got.zip"
+  Check "      and so does a ZIP" ($null -ne (Wait 12 { [Desk]::Titles(0).Count -eq 1 })); Start-Sleep 3
+  Check "      once" ([Desk]::Titles(0).Count -eq 1); Away
   Rename-Item (Join-Path (Split-Path $Exe) "away.exe") "$name.exe"
   & $skew --quit | Out-Null
   Check "Skew ends, and folders are Explorer's again" ((Verbs $false 15) -and -not (Opens "$dir\work")); Away
-  Check "      no key of ours is left" (-not (Test-Path "$classes\Directory\shell\skewfiles") -and -not (Test-Path "$classes\Drive\shell\skewfiles"))
+  Check "      a ZIP too" (-not (Opens "$dir\work\got.zip")); Away
+  Check "      no key of ours is left" (-not ("Directory", "Drive", "CompressedFolder", "ArchiveFolder" | Where-Object { Test-Path "$classes\$_\shell\skewfiles" }))
+  Check "      and none waits any longer" ((Ours).Count -eq 0)
   if (-not $main.HasExited) { Stop-Process $main -Force }
 }
 if ($failed) { throw "failed: $($failed -join ', ')" }

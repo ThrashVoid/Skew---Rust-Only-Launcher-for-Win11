@@ -41,11 +41,15 @@ const VERB: &str = "skewfiles";
 /// What Win+E and the shortcut called File Explorer open.
 const NEW_WINDOW: &str = r"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
 
+/// Folders, drives, and the archives that Windows itself opens as folders: `.zip`, and `.7z`, `.rar`, `.tar` and the like.
+/// Whoever has given those to another program keeps it, as they are of another kind then.
+const CLASSES: [&str; 4] = ["Directory", "Drive", "CompressedFolder", "ArchiveFolder"];
+
 fn wanted(exe: &Path) -> Vec<(String, &'static str, String)> {
     let exe = exe.display();
     let mut v = vec![];
     // First what the entry does, and only then that it is the one to use.
-    for class in ["Directory", "Drive"] {
+    for class in CLASSES {
         v.push((format!(r"{class}\shell\{VERB}\command"), "", format!("\"{exe}\" --files \"%1\"")));
         v.push((format!(r"{class}\shell\{VERB}"), "", skew_core::i18n::tr("Open in Skew").to_string()));
         v.push((format!(r"{class}\shell"), "", VERB.into()));
@@ -346,7 +350,9 @@ mod tests {
             turn_on(&mut r, &d.0, Path::new(EXE)).unwrap();
             assert!(is_on(&d.0));
             assert_eq!(r.get(r"Directory\shell", "").as_deref(), Some(VERB));
-            assert_eq!(r.get(r"Drive\shell\skewfiles\command", "").as_deref(), Some(r#""C:\Apps\skew.exe" --files "%1""#));
+            for class in CLASSES {
+                assert_eq!(r.get(&format!(r"{class}\shell\skewfiles\command"), "").as_deref(), Some(r#""C:\Apps\skew.exe" --files "%1""#));
+            }
             // Again, from another place, as after an update.
             turn_on(&mut r, &d.0, Path::new(r"D:\skew.exe")).unwrap();
             turn_off(&mut r, &d.0);

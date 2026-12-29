@@ -535,10 +535,10 @@ Say "Folders open in Skew only while it runs"
 $classes = "HKCU:\Software\Classes"
 function Verb { (Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") }
 function Verbs($is, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (((Verb) -eq "skewfiles") -eq $is) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
-# Where a folder really opens: ours is a process of its own.
+# Where a folder really opens: ours is a process of its own, and one of it may wait without a window.
 function InSkew {
   Start-Process "$env:SystemRoot\Media"; $ours = $false
-  foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
+  foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue | Where-Object { [Desk]::Windows($_.Id) }) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
   Get-Process skewfiles -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   # A window that is just closing is still in the list, as nothing, or goes before it is asked.

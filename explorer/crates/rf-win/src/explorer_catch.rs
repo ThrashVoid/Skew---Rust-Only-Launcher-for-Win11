@@ -38,13 +38,15 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static QUIET_UNTIL: AtomicU64 = AtomicU64::new(0);
 static HANDLER: Mutex<Option<Box<dyn Fn(Caught) + Send>>> = Mutex::new(None);
 
-/// How long after it appears a window is read (Explorer fills its view after showing the frame).
+/// How often the windows that wait are looked at. There is no timer while none waits.
+const LOOK_EVERY_MS: u32 = 50;
+/// How long a folder's window may still name the item to select. With one it is taken over at once.
 const SETTLE: Duration = Duration::from_millis(600);
 /// How long a window that is not ready yet is tried again.
 const GIVE_UP: Duration = Duration::from_secs(4);
-/// How many consecutive `look_at_waiting` checks (every 200 ms after [`SETTLE`]) a window must stay on Home before it is taken over,
+/// How many consecutive `look_at_waiting` checks ([`LOOK_EVERY_MS`] apart, after [`SETTLE`]) a window must stay on Home before it is taken over,
 /// so an Explorer window that briefly passes through Home on its way to a target folder is not closed before reaching that folder.
-const HOME_CONFIRM_LOOKS: u8 = 4;
+const HOME_CONFIRM_LOOKS: u8 = 16;
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
@@ -95,10 +97,17 @@ pub fn set(on: bool, found: impl Fn(Caught) + Send + 'static) {
     std::thread::Builder::new().name("explorer-catch".into()).spawn(run).ok();
 }
 
+/// Whether folders open here: the entry that Skew makes with Windows, see `skew_files::takeover`. It takes the entry away when it
+/// gives the folders back to File Explorer, also while this process still runs.
+pub fn opens_folders() -> bool {
+    windows_registry::CURRENT_USER.open(r"Software\Classes\Directory\shell").and_then(|k| k.get_string("")).is_ok_and(|verb| verb == "skewfiles")
+}
+
 thread_local! {
     /// Windows seen (shown at least once), and those waiting to be read: (window, first seen, consecutive Home looks).
     static SEEN: std::cell::RefCell<HashSet<isize>> = std::cell::RefCell::new(HashSet::new());
     static WAITING: std::cell::RefCell<Vec<(isize, Instant, u8)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static TIMER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How each waiting window was put out of sight: its extended style before it was made see-through, or `None` when it had to
     /// be hidden.
     static VEILED: std::cell::RefCell<Vec<(isize, Option<isize>)>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -116,7 +125,8 @@ unsafe extern "system" fn on_show(_: HWINEVENTHOOK, _: u32, hwnd: HWND, id_objec
     if !SEEN.with(|s| s.borrow_mut().insert(key)) {
         return;
     }
-    if quiet_now() {
+    // (moved away or removed while it runs: nothing could take the window's place)
+    if quiet_now() || !opens_folders() || !std::env::current_exe().is_ok_and(|exe| exe.exists()) {
         return;
     }
     // Out of sight at once, while it is read (issue 781: it was seen for about 750 ms before it closed). Made fully see-through,
@@ -125,6 +135,9 @@ unsafe extern "system" fn on_show(_: HWINEVENTHOOK, _: u32, hwnd: HWND, id_objec
     let veil = veil(hwnd);
     VEILED.with(|v| v.borrow_mut().push((key, veil)));
     WAITING.with(|w| w.borrow_mut().push((key, Instant::now(), 0)));
+    if TIMER.get() == 0 {
+        TIMER.set(unsafe { SetTimer(None, 0, LOOK_EVERY_MS, None) });
+    }
 }
 
 /// Makes an Explorer window fully see-through (it stays shown, active and in its place); its extended style before, or `None`
@@ -176,12 +189,13 @@ fn run() {
         log::warn!("explorer catch: the window hook could not be set");
         return;
     }
-    // a look at the waiting windows five times a second
-    let timer = unsafe { SetTimer(None, 0, 200, None) };
     let mut msg = MSG::default();
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
         if msg.message == WM_TIMER {
             look_at_waiting();
+            if WAITING.with(|w| w.borrow().is_empty()) {
+                let _ = unsafe { KillTimer(None, TIMER.take()) };
+            }
             continue;
         }
         unsafe {
@@ -189,7 +203,6 @@ fn run() {
             DispatchMessageW(&msg);
         }
     }
-    let _ = unsafe { KillTimer(None, timer) };
 }
 
 /// Advances the consecutive-Home confirmation count. Returns `(new_count, confirmed)`.
@@ -199,7 +212,7 @@ fn confirm_home(hits: u8) -> (u8, bool) {
 }
 
 fn look_at_waiting() {
-    let due: Vec<(isize, Instant, u8)> = WAITING.with(|w| w.borrow().iter().copied().filter(|(_, t, _)| t.elapsed() >= SETTLE).collect());
+    let due: Vec<(isize, Instant, u8)> = WAITING.with(|w| w.borrow().clone());
     for (key, first, home_hits) in due {
         if !ON.load(Ordering::Relaxed) {
             // switched off meanwhile: every window still waiting is shown again
@@ -210,7 +223,12 @@ fn look_at_waiting() {
         }
         let hwnd = HWND(key as *mut _);
         use crate::look::target::ExplorerPlace;
-        let done = match crate::look::target::explorer_place_now(key) {
+        let place = crate::look::target::explorer_place_now(key);
+        // (what is there at first can still change, but not once an item is selected)
+        if first.elapsed() < SETTLE && !matches!(&place, ExplorerPlace::Folder(c) if c.selected.is_some()) {
+            continue;
+        }
+        let done = match place {
             ExplorerPlace::Folder(c) => {
                 VEILED.with(|v| v.borrow_mut().retain(|(k, _)| *k != key));
                 let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };

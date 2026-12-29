@@ -2755,6 +2755,10 @@ fn route_ipc_step(msg: String, cx: &mut App) -> RouteStep {
         cx.defer(crate::background::quit_all);
         return RouteStep::Done(true);
     }
+    if let Some(process) = msg.strip_prefix(crate::skew::STAY_MSG) {
+        crate::skew::stay(process.trim().parse().unwrap_or(0), cx);
+        return RouteStep::Done(true);
+    }
     if msg.trim() == crate::skew::LEAVE_MSG {
         crate::skew::leave(cx);
         return RouteStep::Done(true);
