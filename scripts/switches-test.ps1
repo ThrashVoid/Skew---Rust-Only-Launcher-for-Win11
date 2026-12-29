@@ -51,9 +51,9 @@ function Switches {
 function Is($name) { (Switches | Where-Object Name -eq $name | Select-Object -First 1).On }
 function Flip($name) {
   # Some switches make the bars and the page anew, and for a moment there is nothing to be read.
-  if (-not (Wait 4 { $null -ne (Is $name) })) { Say "      ${name} is not on the page any more"; return $false }
-  $s = Switches | Where-Object Name -eq $name | Select-Object -First 1
-  if (-not $s) { return $false }
+  $s = $null; $t = [Diagnostics.Stopwatch]::StartNew()
+  while (-not $s -and $t.Elapsed.TotalSeconds -lt 4) { $s = Switches | Where-Object Name -eq $name | Select-Object -First 1; if (-not $s) { Start-Sleep -Milliseconds 100 } }
+  if (-not $s) { Say "      ${name} is not on the page any more"; return $false }
   $front = [Hand]::Front(); $under = [Hand]::Under($s.X, $s.Y)
   [Hand]::Click($s.X, $s.Y)
   $after = [Hand]::Front()

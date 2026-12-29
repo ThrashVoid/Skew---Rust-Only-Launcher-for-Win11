@@ -1495,13 +1495,14 @@ impl App {
         let _ = self.to.power.send(power::Pick::Refresh);
         Ok(())
     }
+    /// Whether there is a bar on every screen that is to have one, and on no other.
+    fn same_screens(&self) -> bool {
+        let now = self.monitors();
+        now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
+    }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
-        let same = {
-            let now = self.monitors();
-            now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
-        };
-        if same {
+        if self.same_screens() {
             if self.gfx.recover() {
                 for s in &mut self.screens {
                     s.recover_thumbs();
@@ -2568,7 +2569,11 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.look.skin != now.look.skin || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.distance != now.bar.distance || was.bar.all_screens != now.bar.all_screens
+        if was.look.skin != now.look.skin
+            || was.general.size != now.general.size
+            || was.bar.edge != now.bar.edge
+            || was.bar.distance != now.bar.distance
+            || was.bar.all_screens != now.bar.all_screens && !self.same_screens()
         {
             let (open, wanted) = (self.shown.panel.clone(), self.st.drafts.get(&Field::Settings).cloned());
             self.start_over();
