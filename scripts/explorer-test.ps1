@@ -136,6 +136,32 @@ Start-Process $Exe "`"$dir\work`""; $null = Wait 15 { (OurTitles).Count -gt 0 }
 $q = Start-Process $Exe "--quit" -PassThru -Wait
 Say "      --quit answered $($q.ExitCode), processes left: $((Ours).Count)"
 Check "--quit ends it, and says so" ($q.ExitCode -eq 0 -and (Ours).Count -eq 0)
+
+# Sending files listens on the network only once it is switched on; folders take the chosen colour; Settings opens.
+function Ports { @(Ours | ForEach-Object { Get-NetUDPEndpoint -OwningProcess $_.Id -ErrorAction SilentlyContinue; Get-NetTCPConnection -OwningProcess $_.Id -State Listen -ErrorAction SilentlyContinue }) }
+Start-Process $Exe "`"$dir`""; $null = Wait 15 { (OurTitles).Count -gt 0 }; Start-Sleep 6
+Check "nothing listens on the network by itself" ((Ports).Count -eq 0); Shot "8-folders"
+& $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }
+$toml = "$env:SKEWFILES_CONFIG_DIR\settings.toml"
+$had = if (Test-Path $toml) { @(Get-Content $toml | Where-Object { $_ -notmatch "^(ferry_enabled|folder_color|corners) =" }) } else { @() }
+[IO.File]::WriteAllLines($toml, [string[]](@("ferry_enabled = true", "folder_color = 5017078", 'corners = "small"') + $had))
+Start-Process $Exe "`"$dir`""; $null = Wait 15 { (OurTitles).Count -gt 0 }
+Check "sending files listens once it is on" ($null -ne (Wait 15 { (Ports).Count -gt 0 })); Start-Sleep 4; Shot "8-folders-blue"
+Say "      ports: $((Ports | ForEach-Object { $_.LocalPort }) -join ', '); $([int]((Ours | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB of its own"
+function Yellow($file) {
+  $b = [Drawing.Bitmap]::FromFile("$Out\$file.png"); $n = 0
+  for ($y = 0; $y -lt $b.Height; $y += 2) { for ($x = 0; $x -lt $b.Width; $x += 2) { $c = $b.GetPixel($x, $y); if ($c.R -gt 200 -and $c.G -gt 140 -and $c.G -lt 230 -and $c.B -lt 130) { $n++ } } }
+  $b.Dispose(); $n
+}
+$was, $now = (Yellow "8-folders"), (Yellow "8-folders-blue"); Say "      yellow: $was, then $now"
+Check "folders take the chosen colour" ($was -gt 10 -and $now -lt $was / 3)
+foreach ($page in "appearance/theme", "files/view", "addons/ferry") {
+  Start-Process $Exe "--settings=$page"; Start-Sleep 4; Shot "9-$($page -replace '\W', '-')"
+  Check "Settings opens at $page" ((OurTitles) -match "Settings")
+}
+& $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }
+Remove-Item $toml -Force -ErrorAction SilentlyContinue
+
 $v = & $Exe --version | Out-String
 Check "--version answers: $($v.Trim())" ($v -match "^Skew Files \d+\.\d+\.\d+\s*$")
 $info = (Get-Item $Exe).VersionInfo

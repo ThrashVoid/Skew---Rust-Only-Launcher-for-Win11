@@ -112,7 +112,7 @@ impl CloudPreview {
         if let Some(size) = self.key.size { label.push_str(&format!(" ({})", format::size(size))); }
         let key = self.key.clone();
         Some(panel.child(div().id("hyperdrive-preview").role(Role::Button).aria_label(label.clone())
-            .cursor_pointer().px_3().py_2().rounded(theme::RADIUS).text_color(p.accent)
+            .cursor_pointer().px_3().py_2().rounded(theme::radius()).text_color(p.accent)
             .hover(|s| s.bg(p.hover)).child(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.cloud_key(cx).is_some_and(|(k, _)| k == key) {

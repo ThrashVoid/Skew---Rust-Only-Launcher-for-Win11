@@ -248,7 +248,10 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("accent_commandbar", Some(AppearanceTheme), Child),
     p("toolbar_accent_icons", Some(AppearanceTheme), Child),
     p("tint", Some(AppearanceTheme), Top),
+    p("corners", Some(AppearanceTheme), Top),
+    p("folder_color", Some(AppearanceTheme), Top),
     p("background_image", Some(AppearanceTheme), Top),
+    p("background_blur", Some(AppearanceTheme), Child),
     p("background_opacity", Some(AppearanceTheme), Child),
     p("icon_theme", Some(AppearanceTheme), Top),
     p("icon_theme_pack", Some(AppearanceTheme), Top),
@@ -1048,7 +1051,7 @@ pub(crate) fn inert_switch(id: &'static str, p: &Palette, on: bool) -> AnyElemen
 
 /// What stands where any other control would be on an inert row: the current value in a plain box, nothing to click.
 pub(crate) fn inert_value(p: &Palette, text: String) -> AnyElement {
-    div().h(px(32.)).px_3().flex().items_center().rounded(crate::theme::RADIUS_SM).border_1().border_color(p.border).text_sm().child(text).into_any_element()
+    div().h(px(32.)).px_3().flex().items_center().rounded(crate::theme::radius_sm()).border_1().border_color(p.border).text_sm().child(text).into_any_element()
 }
 
 // ---------------------------------------------------------------- the Modified bar and the row's menu (design 4.3, step M9)
@@ -1156,7 +1159,7 @@ fn menu_button(p: &Palette, row: RowMenu) -> AnyElement {
         .gap(px(2.))
         .items_center()
         .justify_center()
-        .rounded(crate::theme::RADIUS_SM)
+        .rounded(crate::theme::radius_sm())
         .cursor_pointer()
         .invisible()
         .group_hover(ROW_GROUP, |s| s.visible())
@@ -1277,7 +1280,10 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("seasonal_snow_size", "Kar tanesi boyutu", Shown::Name),
     ("seasonal_snow_speed", "Düşme hızı", Shown::Name),
     ("seasonal_snow_sway", "Yana salınım", Shown::Name),
+    ("corners", "Köşelerin yuvarlaklığı", Shown::Name),
+    ("folder_color", "Klasör rengi", Shown::Name),
     ("background_image", "Arka plan resmi", Shown::Name),
+    ("background_blur", "Resmin bulanıklığı", Shown::Name),
     ("background_opacity", "Resmin belirginliği", Shown::Name),
     ("font", "Yazı tipi", Shown::Name),
     ("hg_frost", "Bulanıklık", Shown::Name),
@@ -1681,9 +1687,9 @@ pub(crate) fn link_of(field: &str) -> Option<String> {
 
 /// The last version whose search results still say "Renamed from …" for the names this redesign changed (two versions after the
 /// one it ships in), and the last whose pages still say "Moved here from …" (one version). Set by the lead when the branch merges:
-/// the old names stay search words after that (`settings_search::OLD_NAMES`), only the lines go.
-pub(crate) const RENAMED_UNTIL: &str = "1.3.6";
-pub(crate) const MOVED_UNTIL: &str = "1.3.5";
+/// the old names stay search words after that (`settings_search::OLD_NAMES`), only the lines go. (Skew never had the old pages.)
+pub(crate) const RENAMED_UNTIL: &str = "0.0.0";
+pub(crate) const MOVED_UNTIL: &str = "0.0.0";
 
 /// Whether a trail is still shown in version `now`: its release numbers are at most `until`'s (a beta of a version counts as that
 /// version; a number that cannot be read shows the trail, which is the harmless side).
@@ -2035,7 +2041,6 @@ impl Knob {
             assert!(subs.insert(*sub), "{sub:?} twice");
             assert!(en.contains(old), "{old} has no English");
         }
-        crate::dock_page::while_turkish(|| assert!(moved_line(crate::settings_nav::Sub::DockLeft).unwrap().contains("Dock: sol ada")));
         assert!(moved_line(crate::settings_nav::Sub::Overview).is_none());
     }
 }

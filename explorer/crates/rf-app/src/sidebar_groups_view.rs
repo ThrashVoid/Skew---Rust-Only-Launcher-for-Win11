@@ -22,7 +22,7 @@ pub(super) struct GroupFolderDrag {
 impl Render for GroupFolderDrag {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let p = Palette::for_window(window);
-        div().px_3().py_1p5().rounded(theme::RADIUS).bg(p.card_bg).border_1().border_color(p.accent).text_sm().text_color(p.text).shadow_md().child(self.title.clone())
+        div().px_3().py_1p5().rounded(theme::radius()).bg(p.card_bg).border_1().border_color(p.accent).text_sm().text_color(p.text).shadow_md().child(self.title.clone())
     }
 }
 
@@ -119,7 +119,7 @@ impl Workspace {
             })
             .gap_1()
             .items_center()
-            .rounded(theme::RADIUS_SM)
+            .rounded(theme::radius_sm())
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.text_tertiary)
             .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_ellipsis().group_hover(group_id, move |s| s.text_color(hover_text)).child(name.clone()))
@@ -224,7 +224,7 @@ impl Workspace {
             .items_center()
             .justify_center()
             .when(rail_peek, |d| d.mx_0().justify_start().pl(px(rail_peek_icon_pad(explorer_look, f32::from(icon::SM), crate::settings::text_rem()))))
-            .rounded(theme::RADIUS_SM)
+            .rounded(theme::radius_sm())
             .text_sm()
             .text_color(p.text_secondary)
             .hover(|d| d.bg(p.hover).text_color(p.text))

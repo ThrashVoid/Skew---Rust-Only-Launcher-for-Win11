@@ -105,7 +105,6 @@ pub fn leave_out(s: &mut Settings) {
     s.cursor_blur = false;
     s.cursor_shake = false;
     s.hyperdrive_enabled = false;
-    s.ferry_enabled = false;
     s.auto_update = false;
     s.addons_auto_update = false;
     s.seasonal_decor = false;

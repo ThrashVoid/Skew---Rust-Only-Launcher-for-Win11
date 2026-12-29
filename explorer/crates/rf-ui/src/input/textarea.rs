@@ -73,7 +73,7 @@ impl RenderOnce for Textarea {
         let frame = match self.surface {
             Surface::Dialog { background, border } => {
                 let theme = cx.global::<Theme>();
-                let frame = frame.rounded(radius::SMALL).bg(background).border(BORDER)
+                let frame = frame.rounded(radius::small()).bg(background).border(BORDER)
                     .px(input::FIELD_X).py(space::SM);
                 if let Some(border) = border {
                     frame.border_color(border)

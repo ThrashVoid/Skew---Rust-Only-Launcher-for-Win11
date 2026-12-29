@@ -51,6 +51,7 @@ mod brand;
 mod ui_font;
 mod settings_bundle;
 mod settings_transfer;
+mod ferry;
 mod addon_look;
 mod addons;
 mod addons_page;
@@ -147,6 +148,8 @@ mod settings_related;
 mod settings_reset;
 mod settings_risky;
 mod settings_search;
+mod own_look;
+mod settings_shown;
 mod settings_spec;
 mod spring_load;
 mod suggest;
@@ -846,6 +849,7 @@ pub(crate) fn activate_main_services(cx: &mut App) {
     // the folder organizer's watchers (only if a rule runs by itself); not in helper processes
     organizer::init(cx);
     // Ferry (off until the user turns it on): only the main process listens
+    ferry::init(cx);
     cx.background_spawn(async { crate::admin_helper::check_version() }).detach();
     #[cfg(windows)]
     cx.background_spawn(async { ctx_menu::find_bridge() }).detach();

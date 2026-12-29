@@ -370,7 +370,7 @@ fn chip(id: ElementId, name: impl Into<SharedString>, on: bool, p: &Palette, cx:
         .gap_1p5()
         .items_center()
         .justify_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .border_1()
         .border_color(if on { p.accent } else { gpui::transparent_black() })
         .when(on, |d| d.bg(p.selection))

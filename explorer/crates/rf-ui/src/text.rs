@@ -835,7 +835,7 @@ fn render_block(block: &Block, colors: Colors, inside: Option<bool>, page: &Page
         Block::Table(table) => {
             let rtl = table.rtl;
             div().w_full().text_size(body * document::TABLE_SCALE).bg(theme.card)
-                .border(tokens::BORDER).border_color(border).rounded(radius::SMALL).overflow_hidden()
+                .border(tokens::BORDER).border_color(border).rounded(radius::small()).overflow_hidden()
                 .children(table.rows.iter().enumerate().map(|(r, row)| {
                     div().w_full().flex().when(rtl, |d| d.flex_row_reverse())
                         .when(r + 1 < table.rows.len(), |d| d.border_b(tokens::BORDER)).border_color(border)
@@ -865,7 +865,7 @@ fn render_block(block: &Block, colors: Colors, inside: Option<bool>, page: &Page
                 .bg(colors.code_bg)
                 .border(tokens::BORDER)
                 .border_color(theme.document().rule)
-                .rounded(radius::SMALL)
+                .rounded(radius::small())
                 .font_family(crate::theme::mono_font(cx))
                 .text_size(typography::CODE)
                 .line_height(relative(document::CODE_LINE))
@@ -1437,7 +1437,7 @@ impl Element for RichText {
             for (_, x) in marked.iter().filter(|(m, _)| m.code) {
                 let pad = tokens::BORDER * 2.;
                 let b = Bounds::new(point(left + px(x.start) - pad, origin.y + lh * 0.08), size(px(x.end - x.start) + pad * 2., lh * 0.84));
-                window.paint_quad(fill(b, self.colors.code_bg).corner_radii(radius::SMALL / 2.));
+                window.paint_quad(fill(b, self.colors.code_bg).corner_radii(radius::small() / 2.));
             }
             // the selection behind the letters, where they stand (a right-to-left row puts them right to left)
             if let Some(sel) = &selected {

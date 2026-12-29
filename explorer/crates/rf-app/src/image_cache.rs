@@ -419,6 +419,9 @@ impl ImageCache {
             if let Some(box_px) = boxes.lock().ok().and_then(|mut b| b.remove(&r.key)) {
                 r.image = r.image.map(|b| with_sharp_pixels(b, box_px));
             }
+            if r.folder {
+                r.image = r.image.map(crate::own_look::coloured);
+            }
             let _ = tx.unbounded_send(r);
         });
         let task = cx.spawn(async move |this, cx| {
