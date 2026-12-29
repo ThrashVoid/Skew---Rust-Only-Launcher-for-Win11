@@ -141,6 +141,7 @@ struct One {
     again: bool,
     shown: Scene,
     drawn: u64,
+    pressed: u32,
 }
 impl Drop for One {
     fn drop(&mut self) {
@@ -302,6 +303,7 @@ impl Skins {
             WHEEL_DOWN => Press::Down,
             _ => return Some(None),
         };
+        o.pressed += 1;
         o.tell(&self.pc);
         if let Some(wishes) = o.run.press(at, press, &*self.pc, &o.brush) {
             o.draw();
@@ -312,7 +314,7 @@ impl Skins {
     pub fn report(&self) -> String {
         let mut s = String::new();
         for o in &self.list {
-            s += &format!("skin {} at {:.0},{:.0} size {:.0}x{:.0} drawn {} missing {}\n", o.worn.file, o.r.x, o.r.y, o.r.w, o.r.h, o.drawn, o.run.skin.ini.missing.len());
+            s += &format!("skin {} at {:.0},{:.0} size {:.0}x{:.0} drawn {} missing {} pressed {}\n", o.worn.file, o.r.x, o.r.y, o.r.w, o.r.h, o.drawn, o.run.skin.ini.missing.len(), o.pressed);
         }
         for r in &self.refused {
             s += &format!("refused {r}\n");
@@ -350,6 +352,7 @@ impl One {
             again: false,
             shown: Scene::default(),
             drawn: 0,
+            pressed: 0,
         })
     }
     /// Where it is, for skins that want to know.

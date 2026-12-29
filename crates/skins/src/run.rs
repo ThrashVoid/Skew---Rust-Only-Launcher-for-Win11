@@ -345,6 +345,19 @@ mod tests {
     fn say(r: &Running) -> Vec<String> {
         r.scene.items.iter().filter(|i| !i.hidden).flat_map(|i| &i.what).filter_map(|w| if let What::Text { text, .. } = w { Some(text.clone()) } else { None }).collect()
     }
+    /// The skin that the tests on Windows use, where a click counts and wants to start a program.
+    #[test]
+    fn the_button_of_the_tryout_skin() {
+        let file = |f: &str| f.ends_with("look.inc").then(|| include_str!("../../desktop/examples/skins/Tryout/@Resources/look.inc").to_string());
+        let mut r = Running::new(Skin::read(include_str!("../../desktop/examples/skins/Tryout/Tryout.ini"), &HashMap::from([("@".into(), "R\\".into())]), &file));
+        r.round(&Pc, &Paper);
+        for (n, at) in [(1, (95.0, 218.0)), (2, (30.0, 218.0))] {
+            let w = r.press(at, Press::Left, &Pc, &Paper).unwrap();
+            assert_eq!(w, [Wish::Open(vec!["C:\\Windows\\System32\\notepad.exe".into()])]);
+            r.round(&Pc, &Paper);
+            assert!(say(&r).contains(&format!("Pressed {n}")), "{:?}", say(&r));
+        }
+    }
     #[test]
     fn taken_apart() {
         assert_eq!(

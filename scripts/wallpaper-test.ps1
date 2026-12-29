@@ -341,14 +341,15 @@ $there = $r.text -match "skin Tryout\\Tryout.ini at (-?\d+),(-?\d+) size (\d+)x(
 Check "a skin is on the desktop" $there
 Check "one that is not there is reported" ($r.text -match "no skin Gone")
 if ($there) {
-  $x, $y, $w, $h, $n = $Matches[1..5] | ForEach-Object { [int]$_ }
+  $x = [int]$Matches[1]; $y = [int]$Matches[2]; $w = [int]$Matches[3]; $h = [int]$Matches[4]; $n = [int]$Matches[5]
   Start-Sleep 3
   Check "it goes on" ((Ask).text -match "drawn (\d+) missing" -and [int]$Matches[1] -gt $n)
   Say ("      with it {0:n1} MB, without {1:n1}" -f (Memory), $without)
   Shot "9-wallpaper-skin"
   [Sys]::Click($x + [int]($w * 95 / 340), $y + [int]($h * 218 / 260)); Start-Sleep 2
+  Say "      clicked in $x,$y ${w}x$h on $([Sys]::Under())"
   Shot "9-wallpaper-skin-pressed"
-  $r = Ask
+  $r = Ask; $r.text -split "`n" -match "^skin|^refused" | ForEach-Object { Say "      $_" }
   Check "a click does what the skin says, but starts no program" ($r.text -match "refused .*notepad.exe" -and -not (Get-Process notepad -ErrorAction SilentlyContinue))
   $cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20; Start-Sleep 2
   $null = (Ask).text -match "drawn (\d+) missing"; $n = [int]$Matches[1]; Start-Sleep 4
