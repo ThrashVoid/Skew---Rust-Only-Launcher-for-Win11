@@ -338,10 +338,11 @@ $without = Memory
 Settings "scene:folds" ($few + "[[skins]]`nfile = 'Tryout\Tryout.ini'`nx = 0.1`ny = 0.4`n[[skins]]`nfile = 'Gone\Gone.ini'`n"); Change; Start-Sleep 4
 $r = Ask
 $there = $r.text -match "skin Tryout\\Tryout.ini at (-?\d+),(-?\d+) size (\d+)x(\d+) drawn (\d+) missing 0"
+$at = $Matches # the next -match writes over it
 Check "a skin is on the desktop" $there
 Check "one that is not there is reported" ($r.text -match "no skin Gone")
 if ($there) {
-  $x = [int]$Matches[1]; $y = [int]$Matches[2]; $w = [int]$Matches[3]; $h = [int]$Matches[4]; $n = [int]$Matches[5]
+  $x = [int]$at[1]; $y = [int]$at[2]; $w = [int]$at[3]; $h = [int]$at[4]; $n = [int]$at[5]
   Start-Sleep 3
   Check "it goes on" ((Ask).text -match "drawn (\d+) missing" -and [int]$Matches[1] -gt $n)
   Say ("      with it {0:n1} MB, without {1:n1}" -f (Memory), $without)
