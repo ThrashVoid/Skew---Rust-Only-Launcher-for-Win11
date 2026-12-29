@@ -85,6 +85,9 @@ pub enum What {
         area: Rect,
         color: Color,
         effect: Option<(Effect, Color)>,
+        /// Turned clockwise about a point.
+        radians: f32,
+        about: Point,
     },
     /// `shown` is the part of the area that can be seen.
     Image {
@@ -405,7 +408,7 @@ impl Drawing<'_> {
         let black = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
         let effect = effect.map(|e| (e, self.color("FontEffectColor").unwrap_or(black)));
         if !text.is_empty() && look.size > 0.0 {
-            self.out.push(What::Text { text, look, area, color: self.color("FontColor").unwrap_or(black), effect });
+            self.out.push(What::Text { text, look, area, color: self.color("FontColor").unwrap_or(black), effect, radians: self.n("Angle").unwrap_or(0.0), about: self.at });
         }
         (size, shift)
     }

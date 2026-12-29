@@ -3,6 +3,7 @@ use crate::behind::{class, Behind, Sheets};
 use crate::cores::Cores;
 use crate::faces::{self, Facts, Focus, Habits, Switch, Tap, TRAFFIC};
 use crate::far;
+use crate::skins::{Skins, WHEEL_DOWN, WHEEL_UP};
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
 use skew_core::color::{self, Color, Palette};
@@ -65,6 +66,8 @@ const LINE: usize = 9;
 const TICK: usize = 10;
 /// Long enough to see which colour was copied.
 const TAKEN: usize = 11;
+/// The next skin.
+const SKINS: usize = 12;
 /// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
 /// looked at every second for this many seconds, and built anew at most this often.
 const SETTLING: (u32, u32) = (40, 8);
@@ -202,6 +205,7 @@ struct Host {
     gfx: Option<Rc<Gfx>>,
     items: Vec<Item>,
     drag: Option<Drag>,
+    skins: Skins,
     facts: Facts,
     /// What lies behind the widgets of a screen, small, by the name Windows has for it.
     small: HashMap<String, Arc<Pixels>>,
@@ -311,6 +315,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
             gfx: None,
             items: vec![],
             drag: None,
+            skins: Skins::default(),
             facts: Facts::default(),
             small: HashMap::new(),
             marks: HashMap::new(),
@@ -409,7 +414,12 @@ unsafe extern "system" fn widget(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                     None => p.flags |= SWP_NOZORDER,
                 }
             }
-            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEMOVE => {
+            WM_MOUSEWHEEL => {
+                let (x, y) = util::cursor();
+                push(Ev::Mouse(id(h), if (w.0 >> 16) as i16 > 0 { WHEEL_UP } else { WHEEL_DOWN }, x, y));
+                return LRESULT(0);
+            }
+            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEMOVE => {
                 if m == WM_MOUSEMOVE && w.0 & 1 == 0 {
                     return LRESULT(0);
                 }
@@ -528,6 +538,10 @@ impl Host {
                 SETTLE => self.settle(),
                 SECOND => self.second(),
                 TICK => self.tick(),
+                SKINS => {
+                    self.skins.tick();
+                    self.pulse();
+                }
                 TAKEN => {
                     self.timer(TAKEN, None);
                     self.facts.taken = None;
@@ -757,6 +771,7 @@ impl Host {
         self.turn = None;
         self.whose();
         self.arrange(!same);
+        self.wear();
         if said {
             self.photos();
             self.apps();
@@ -832,6 +847,15 @@ impl Host {
         if let Err(e) = self.place() {
             eprintln!("widgets: {e}");
         }
+        self.wear();
+    }
+    fn wear(&mut self) {
+        self.skins.wear(&self.cfg.skins, &self.monitors, WIDGET);
+        self.pulse();
+    }
+    /// Skins go on while somebody can see them.
+    fn pulse(&self) {
+        self.timer(SKINS, self.skins.wait().filter(|_| self.watched()));
     }
     /// What belongs on a screen.
     fn source(&self, screen: &str) -> Source {
@@ -931,6 +955,7 @@ impl Host {
         for w in old {
             self.paint(w);
         }
+        self.pulse();
         self.sampling();
         self.fetch();
         self.music();
@@ -1453,7 +1478,8 @@ impl Host {
     }
     /// Behind all other windows, except while Windows has the desktop itself in front of them.
     fn level(&mut self) {
-        let Some(first) = self.items.first().map(|i| i.window) else { return };
+        let all: Vec<isize> = self.items.iter().map(|i| i.window).chain(self.skins.windows()).collect();
+        let Some(first) = all.first().copied() else { return };
         let mut up = false;
         unsafe {
             let mut at = GetTopWindow(None).ok();
@@ -1476,19 +1502,32 @@ impl Host {
             }
             RAISED.set(up);
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-            for i in &self.items {
+            for i in all {
                 if up {
-                    let _ = SetWindowPos(hwnd(i.window), Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+                    let _ = SetWindowPos(hwnd(i), Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
                 } else {
                     RAISED.set(true);
-                    let _ = SetWindowPos(hwnd(i.window), Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+                    let _ = SetWindowPos(hwnd(i), Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
                     RAISED.set(false);
-                    let _ = SetWindowPos(hwnd(i.window), Some(HWND_BOTTOM), 0, 0, 0, 0, flags);
+                    let _ = SetWindowPos(hwnd(i), Some(HWND_BOTTOM), 0, 0, 0, 0, flags);
                 }
             }
         }
     }
     fn mouse(&mut self, h: isize, m: u32, x: i32, y: i32) {
+        if let Some(put) = self.skins.mouse(h, m, x, y, self.cfg.locked) {
+            if let Some(p) = put {
+                // Someone may have changed other settings since.
+                let path = Desktop::path(&util::data_dir());
+                let mut cfg = Desktop::load(&path);
+                if let Some(s) = cfg.skins.get_mut(p.n).filter(|s| s.file == p.file) {
+                    (s.screen, s.x, s.y) = (p.screen, p.x, p.y);
+                    let _ = cfg.save(&path);
+                    self.cfg.skins = cfg.skins;
+                }
+            }
+            return self.pulse();
+        }
         let Some(n) = self.items.iter().position(|i| i.window == h) else { return };
         match m {
             WM_LBUTTONDOWN => {
@@ -1711,6 +1750,7 @@ impl Host {
             let kind = self.cfg.widgets.get(i.n).map(|w| w.kind);
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);
         }
+        s += &self.skins.report();
         s += &format!("copied {}\n", self.facts.clips.len());
         s += &format!("apps {}\n", self.facts.apps.values().map(Vec::len).sum::<usize>());
         s += &format!("rates {}\n", self.facts.rates.values().flatten().map(Vec::len).sum::<usize>());

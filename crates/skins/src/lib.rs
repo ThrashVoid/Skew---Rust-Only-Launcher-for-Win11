@@ -6,6 +6,7 @@
 pub mod ini;
 pub mod live;
 pub mod math;
+pub mod run;
 pub mod scene;
 pub mod shape;
 pub mod skin;
@@ -13,5 +14,6 @@ pub mod time;
 pub mod vars;
 
 pub use ini::{Ini, Section};
-pub use live::{Host, Live};
-pub use skin::{Place, Skin};
+pub use live::Host;
+pub use run::{Press, Running, Wish};
+pub use skin::Skin;

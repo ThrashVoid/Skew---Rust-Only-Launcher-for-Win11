@@ -1,9 +1,10 @@
 //! The desktop on its own, without the dock: `desktop`, or what comes after `skew`, `--desktop` and `--wallpaper`.
+//! `desktop --picture out.png skin folder Name\\File.ini` draws a skin, and
 //! `desktop --picture out.png folds|ridges|snow|ink|choose|sound|turns|pauses|widgets|sheet [light] [de]` draws how it looks.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 fn main() -> windows::core::Result<()> {
-    use skew_desktop::{shots, studio};
+    use skew_desktop::{shots, skins, studio};
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::HiDpi::*;
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -25,6 +26,7 @@ fn main() -> windows::core::Result<()> {
                 "pauses" => studio::picture(false, studio::Tab::Rests, dark)?,
                 "widgets" => studio::picture(true, studio::Tab::Look, dark)?,
                 "sheet" => shots::sheet(dark)?,
+                "skin" => skins::picture(rest[2].as_ref(), &rest[3], 2.0)?,
                 scene => shots::desktop(shots::full(scene), (1920, 1080), 1.25, dark)?,
             };
             return skew_platform::image::save_png(rest[0].as_ref(), &p);

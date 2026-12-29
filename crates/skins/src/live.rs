@@ -1,6 +1,7 @@
 //! A skin while it runs: what its measures come to, and what is to be done when they change.
 use crate::ini::Section;
 use crate::math;
+use crate::run::Action;
 use crate::skin::{numbers, Skin};
 use crate::time::{self, Own, Style, Words, SECOND};
 use crate::vars::Names;
@@ -150,6 +151,12 @@ impl Live {
             m.seen.borrow_mut().clear();
         }
     }
+    /// A loop begins anew.
+    pub fn reset(&mut self, name: &str) {
+        if let Some(i) = self.index.get(&name.to_lowercase()) {
+            self.measures[*i].round = Round::default();
+        }
+    }
     fn state(&self, name: &str) -> Option<&State> {
         self.measures.get(*self.index.get(&name.to_lowercase())?)
     }
@@ -178,7 +185,7 @@ impl Live {
         self.state(name)?.ticks
     }
     /// One round. Gives back what is to be done now, in order.
-    pub fn update(&mut self, skin: &Skin, host: &dyn Host) -> Vec<String> {
+    pub fn update(&mut self, skin: &Skin, host: &dyn Host) -> Vec<Action> {
         let mut out = vec![];
         for (i, m) in skin.measures().enumerate() {
             if i < self.measures.len() && self.turn(skin, host, i, m) {
@@ -188,7 +195,7 @@ impl Live {
         out
     }
     /// One measure at once, whoever's turn it is.
-    pub fn update_one(&mut self, skin: &Skin, host: &dyn Host, name: &str) -> Vec<String> {
+    pub fn update_one(&mut self, skin: &Skin, host: &dyn Host, name: &str) -> Vec<Action> {
         let mut out = vec![];
         if let Some((i, m)) = skin.measures().enumerate().find(|m| m.1.name.eq_ignore_ascii_case(name)).filter(|m| m.0 < self.measures.len()) {
             self.ask(skin, host, i, m, &mut out);
@@ -211,7 +218,7 @@ impl Live {
         let dynamic = skin.number(m, "DynamicVariables", &now).is_some_and(|v| v != 0.0);
         f(&Options::new(skin, m, &now, (!dynamic).then_some(&self.measures[i].seen)), &now)
     }
-    fn ask(&mut self, skin: &Skin, host: &dyn Host, i: usize, m: &Section, out: &mut Vec<String>) {
+    fn ask(&mut self, skin: &Skin, host: &dyn Host, i: usize, m: &Section, out: &mut Vec<Action>) {
         if self.seed == 0 {
             self.seed = host.clock().ticks as u64 | 1;
         }
@@ -284,7 +291,7 @@ impl Live {
         }
         let mut met = std::mem::take(&mut self.measures[i].met);
         let now = Now { skin, live: self, host };
-        let action = |key: &str, out: &mut Vec<String>| out.extend(skin.text(m, key, &now).filter(|a| !a.trim().is_empty()));
+        let action = |key: &str, out: &mut Vec<Action>| out.extend(skin.raw(m, key).filter(|a| !a.trim().is_empty()).map(|a| Action { of: m.name.clone(), text: a.into() }));
         conditions(skin, m, &now, &self.measures[i], &mut met, |key| action(key, out));
         action("OnUpdateAction", out);
         if changed {
@@ -664,7 +671,7 @@ mod tests {
     }
     impl Run {
         fn go(&mut self) -> Vec<String> {
-            self.1.update(&self.0, &self.2)
+            self.1.update(&self.0, &self.2).into_iter().map(|a| a.text).collect()
         }
         fn say(&self, s: &str) -> String {
             expand(s, &Now { skin: &self.0, live: &self.1, host: &self.2 })
@@ -742,7 +749,7 @@ OnUpdateAction=[Tick]
         assert_eq!(r.go(), ["[Yes]", "[Tick]"]);
         assert_eq!(r.go(), ["[Tick]"]);
         r.2 .0.set(80.0);
-        assert_eq!(r.go(), ["[Above 80]", "[No]", "[Eighty]", "[NotTwo]", "[Changed]", "[Tick]"]);
+        assert_eq!(r.go(), ["[Above [C]]", "[No]", "[Eighty]", "[NotTwo]", "[Changed]", "[Tick]"]);
         r.0.ini.sections[0].set("IfConditionMode", "1");
         assert_eq!(r.go(), ["[No]", "[Eighty]", "[Tick]"]);
         r.0.ini.sections[0].set("Disabled", "1");

@@ -332,6 +332,32 @@ $l = Load 10
 Check ("covered, all of them take {0:n2} % of one core, at most {1}" -f $l, ($limits.many * $slow)) ($l -le $limits.many * $slow)
 $cover.Kill(); Start-Sleep 2; Clear-Desk
 
+Say "Skins"
+Copy-Item "$PSScriptRoot\..\crates\desktop\examples\skins" "$env:SKEW_HOME\skins" -Recurse
+$without = Memory
+Settings "scene:folds" ($few + "[[skins]]`nfile = 'Tryout\Tryout.ini'`nx = 0.1`ny = 0.4`n[[skins]]`nfile = 'Gone\Gone.ini'`n"); Change; Start-Sleep 4
+$r = Ask
+$there = $r.text -match "skin Tryout\\Tryout.ini at (-?\d+),(-?\d+) size (\d+)x(\d+) drawn (\d+) missing 0"
+Check "a skin is on the desktop" $there
+Check "one that is not there is reported" ($r.text -match "no skin Gone")
+if ($there) {
+  $x, $y, $w, $h, $n = $Matches[1..5] | ForEach-Object { [int]$_ }
+  Start-Sleep 3
+  Check "it goes on" ((Ask).text -match "drawn (\d+) missing" -and [int]$Matches[1] -gt $n)
+  Say ("      with it {0:n1} MB, without {1:n1}" -f (Memory), $without)
+  Shot "9-wallpaper-skin"
+  [Sys]::Click($x + [int]($w * 95 / 340), $y + [int]($h * 218 / 260)); Start-Sleep 2
+  Shot "9-wallpaper-skin-pressed"
+  $r = Ask
+  Check "a click does what the skin says, but starts no program" ($r.text -match "refused .*notepad.exe" -and -not (Get-Process notepad -ErrorAction SilentlyContinue))
+  $cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20; Start-Sleep 2
+  $null = (Ask).text -match "drawn (\d+) missing"; $n = [int]$Matches[1]; Start-Sleep 4
+  $null = (Ask).text -match "drawn (\d+) missing"; Check "nobody sees it, so it rests" ([int]$Matches[1] -eq $n)
+  $cover.Kill(); Start-Sleep 2; Clear-Desk
+}
+Settings "scene:folds"; Change; Start-Sleep 2
+Check "without skins there are none" ((Ask).text -notmatch "(?m)^skin ")
+
 Say "Explorer ends"
 Settings "scene:snow"; Change; Start-Sleep 2
 Get-Process explorer | Stop-Process -Force

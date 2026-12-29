@@ -210,6 +210,7 @@ dependencies = [
  "skew-compose",
  "skew-core",
  "skew-platform",
+ "skew-skins",
  "skew-window",
  "windows",
  "windows-numerics",

@@ -11,6 +11,7 @@ pub mod gpu;
 pub mod host;
 pub mod media;
 pub mod shots;
+pub mod skins;
 pub mod sound;
 pub mod studio;
 pub mod wall;
