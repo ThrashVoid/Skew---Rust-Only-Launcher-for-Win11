@@ -120,7 +120,7 @@ impl Skin {
     }
 }
 /// A measure can be used by its name in any formula.
-fn numbers(names: &dyn Names) -> impl Fn(&str) -> Option<f64> + '_ {
+pub(crate) fn numbers(names: &dyn Names) -> impl Fn(&str) -> Option<f64> + '_ {
     |n| names.section(n, Some("")).or_else(|| n.starts_with('$').then(|| names.place(&n[1..]))?)?.trim().parse().ok()
 }
 /// Names as one section sees them.

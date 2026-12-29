@@ -9,3 +9,5 @@ license.workspace = true
 
 [dependencies]
 skew-shapes.workspace = true
+# Skins are written with look-around, which the plain regex crate does not have.
+fancy-regex = "0.16"
