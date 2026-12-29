@@ -73,7 +73,8 @@ try {
   $w = Explorer 25; Start-Sleep 3; Shot "4-location"
   Check "it opens in our own explorer: $([Hand]::Title($w))" ($w -ne [IntPtr]::Zero -and [Hand]::Title($w) -like "*Probthree*")
   # The file that is selected is the one that a copy takes.
-  Set-Clipboard "nothing"; [Windows.Forms.SendKeys]::SendWait("^c"); Start-Sleep 1
+  Set-Clipboard "nothing"; [Windows.Forms.SendKeys]::SendWait("^c")
+  $null = Wait 10 { [Windows.Forms.Clipboard]::GetFileDropList().Count -gt 0 }
   $got = @([Windows.Forms.Clipboard]::GetFileDropList())
   Check "      with the program selected ($($got -join ', '))" ($got.Count -eq 1 -and $got[0] -like "*\Probthree.exe")
   Check "      and File Explorer stayed closed" ((Folders) -le $was)
