@@ -414,6 +414,10 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
+        // What was installed just before may not be in the list of Windows yet, least of all right after signing in, and nobody
+        // says when it is.
+        a.apps_again = vec![20_000];
+        a.after(Tick::Apps, 6000);
         a.after(Tick::Warm, 3000);
         a.wallpaper();
         if !run.hands_off {

@@ -70,7 +70,16 @@ try {
   Say "Open file location"
   $was = Folders
   $null = Point $main.Id "Open file location"
-  $w = Explorer 25; Start-Sleep 3; Shot "4-location"
+  # Whoever opened it goes on with the keyboard there, so it has to have it. What had it until then is written down.
+  $w = Explorer 25; $clock = [Diagnostics.Stopwatch]::StartNew(); $last = ""; $keys = $false
+  while ($clock.ElapsedMilliseconds -lt 6000) {
+    $f = [Hand]::Front()
+    if ($f -ne $last) { $last = $f; $of, $c = $f -split " "; Say "      after $($clock.ElapsedMilliseconds) ms the keyboard is with $((Get-Process -Id $of -ErrorAction SilentlyContinue).Name) $c" }
+    $keys = $last -match "^\d" -and (Get-Process -Id ($last -split " ")[0] -ErrorAction SilentlyContinue).Name -eq "skewfiles"
+    Start-Sleep -Milliseconds 50
+  }
+  Shot "4-location"
+  Check "      it has the keyboard" $keys
   Check "it opens in our own explorer: $([Hand]::Title($w))" ($w -ne [IntPtr]::Zero -and [Hand]::Title($w) -like "*Probthree*")
   # The file that is selected is the one that a copy takes. It is read as Windows keeps it, and beside that as .NET sees it.
   Add-Type @"
