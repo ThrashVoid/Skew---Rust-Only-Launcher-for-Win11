@@ -143,6 +143,8 @@ Start-Process $Exe "`"$dir`""; $null = Wait 15 { (OurTitles).Count -gt 0 }; Star
 Check "nothing listens on the network by itself" ((Ports).Count -eq 0); Shot "8-folders"
 & $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }
 $toml = "$env:SKEWFILES_CONFIG_DIR\settings.toml"
+# (Windows' question about the network would stand over everything that follows)
+New-NetFirewallRule -DisplayName "skew test" -Program $Exe -Action Allow | Out-Null
 $had = if (Test-Path $toml) { @(Get-Content $toml | Where-Object { $_ -notmatch "^(ferry_enabled|folder_color|corners) =" }) } else { @() }
 [IO.File]::WriteAllLines($toml, [string[]](@("ferry_enabled = true", "folder_color = 5017078", 'corners = "small"') + $had))
 Start-Process $Exe "`"$dir`""; $null = Wait 15 { (OurTitles).Count -gt 0 }
@@ -150,7 +152,7 @@ Check "sending files listens once it is on" ($null -ne (Wait 15 { (Ports).Count 
 Say "      ports: $((Ports | ForEach-Object { $_.LocalPort }) -join ', '); $([int]((Ours | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB of its own"
 function Yellow($file) {
   $b = [Drawing.Bitmap]::FromFile("$Out\$file.png"); $n = 0
-  for ($y = 0; $y -lt $b.Height; $y += 2) { for ($x = 0; $x -lt $b.Width; $x += 2) { $c = $b.GetPixel($x, $y); if ($c.R -gt 200 -and $c.G -gt 140 -and $c.G -lt 230 -and $c.B -lt 130) { $n++ } } }
+  for ($y = 0; $y -lt $b.Height - 60; $y += 2) { for ($x = 0; $x -lt $b.Width; $x += 2) { $c = $b.GetPixel($x, $y); if ($c.R -gt 200 -and $c.G -gt 140 -and $c.G -lt 230 -and $c.B -lt 130) { $n++ } } }
   $b.Dispose(); $n
 }
 $was, $now = (Yellow "8-folders"), (Yellow "8-folders-blue"); Say "      yellow: $was, then $now"
@@ -160,7 +162,7 @@ foreach ($page in "appearance/theme", "files/view", "addons/ferry") {
   Check "Settings opens at $page" ((OurTitles) -match "Settings")
 }
 & $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }
-Remove-Item $toml -Force -ErrorAction SilentlyContinue
+Remove-Item $toml -Force -ErrorAction SilentlyContinue; Remove-NetFirewallRule -DisplayName "skew test"
 
 $v = & $Exe --version | Out-String
 Check "--version answers: $($v.Trim())" ($v -match "^Skew Files \d+\.\d+\.\d+\s*$")
@@ -183,7 +185,7 @@ if (Test-Path $skew) {
   }
   function Away {
     Ours | ForEach-Object { [Desk]::Close($_.Id) }; $null = Wait 10 { (OurTitles).Count -eq 0 }
-    (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { $_.Quit() }
+    (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { try { $_.Quit() } catch { Say "      a window was closing already" } }
   }
   $main = Start-Process $skew -PassThru
   Check "Skew runs and folders are its own" (Verbs $true 25)
