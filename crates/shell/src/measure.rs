@@ -66,6 +66,9 @@ pub struct Measure {
     start: f64,
     before: usize,
     rest: Option<(Instant, f64, u64)>,
+    /// Windows said during the rest that its apps changed, and how often the rest began anew for that.
+    apps: bool,
+    anew: u8,
     /// The time from one picture of the desktop to the next, while something moves.
     pace: Arc<Mutex<Vec<f64>>>,
     moving: Arc<AtomicBool>,
@@ -152,6 +155,8 @@ impl Measure {
             start: 0.0,
             before: 0,
             rest: None,
+            apps: false,
+            anew: 0,
             pace: Default::default(),
             moving: Default::default(),
             called: Default::default(),
@@ -215,6 +220,12 @@ impl Measure {
 }
 
 impl App {
+    /// Windows says that its apps changed.
+    pub fn apps_moved(&mut self) {
+        if let Some(m) = &mut self.measure {
+            m.apps = true;
+        }
+    }
     /// This was done, in the time since then.
     pub fn took(&mut self, since: Instant, what: Option<String>) {
         let (Some(m), Some(what)) = (&mut self.measure, what) else { return };
@@ -327,6 +338,14 @@ impl App {
                 (Step::Tuck(n + 1), 600)
             }
             Step::Rest if m.moving.swap(false, Relaxed) => (Step::Rest, 6000),
+            // Another program was installed or updated: Skew has read the list of apps, or is about to. That is no rest.
+            Step::Rest | Step::End if m.apps && m.anew < 2 => {
+                m.apps = false;
+                m.anew += 1;
+                m.rest = None;
+                m.notes.push(format!("# rest begins anew, number {}: the apps of this computer changed", m.anew));
+                (Step::Rest, 20_000)
+            }
             Step::Rest => {
                 m.rest = Some((Instant::now(), times().1, cycles()));
                 (Step::End, REST)

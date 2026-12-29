@@ -216,7 +216,8 @@ Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = tr
 function Measured {
   Say "How fast it is and what it costs"
   $p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
-  Check "the measuring ends" ($p.WaitForExit(120000))
+  # Up to 100 s more when Windows changes its apps during the rest, which then begins anew.
+  Check "the measuring ends" ($p.WaitForExit(220000))
   $n = @{}
   if (Test-Path "$Out\numbers.txt") {
     Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; if ($_ -notmatch "^#") { $k, $v = $_ -split " "; $n[$k] = [double]$v } }

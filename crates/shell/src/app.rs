@@ -1242,6 +1242,7 @@ impl App {
                 }
             }
             Msg::AppsChanged => {
+                self.apps_moved();
                 if self.panel() == Some(&What::Market) {
                     crate::market::installed(&self.link);
                 }

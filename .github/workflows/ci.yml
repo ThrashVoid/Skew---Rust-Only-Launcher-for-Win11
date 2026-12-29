@@ -532,7 +532,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The newest state: run again, this job may find its own pictures there already.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/download-artifact@v4
         with:
           name: views
