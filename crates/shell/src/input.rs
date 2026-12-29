@@ -1213,7 +1213,7 @@ impl App {
             VK_L => return util::session::lock(),
             VK_LEFT | VK_RIGHT => return wins::halve(wins::foreground(), k == VK_LEFT),
             VK_U => "ms-settings:easeofaccess",
-            VK_E if self.st.alone => return self.run_part("--files"),
+            VK_E if self.st.alone || self.st.folders => return self.run_part("--files"),
             VK_UP | VK_DOWN => return wins::resize(wins::foreground(), k == VK_UP),
             VK_S if shift => "ms-screenclip:",
             VK_G => "ms-gamebar:",

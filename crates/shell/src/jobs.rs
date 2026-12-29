@@ -277,7 +277,15 @@ pub fn list_apps(file: Option<String>) {
     thread("apps", move || {
         let line = |a: os::apps::App| {
             let icon = if crate::icons::load(&a.id, None).is_some() { "icon" } else { "no icon" };
-            format!("{}\t{icon}\t{}\t{}\t{}\r\n", if a.extra { "extra" } else { "app" }, a.name, a.id, a.target)
+            use skew_core::removal::Remove;
+            let gone = match &a.remove {
+                Remove::No => String::new(),
+                Remove::Package(p) => format!("package {p}"),
+                Remove::Steam(n) => format!("steam {n}"),
+                Remove::Entry(e) => format!("{} {}", if skew_core::removal::ask(&a.name, e) { "asks" } else { "runs" }, e.command),
+                Remove::Perhaps(v) => format!("perhaps {}", v.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(" / ")),
+            };
+            format!("{}\t{icon}\t{}\t{}\t{}\t{gone}\r\n", if a.extra { "extra" } else { "app" }, a.name, a.id, a.target)
         };
         let _ = tx.send(all_apps().into_iter().map(line).collect::<String>());
     });

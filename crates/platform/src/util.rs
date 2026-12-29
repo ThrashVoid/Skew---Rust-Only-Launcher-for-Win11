@@ -260,8 +260,20 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }
 
-/// Open anything the shell can open: a path, a link, `ms-settings:` pages.
+/// Our file explorer lies beside us. `what`: a folder, `--select` and a file, or `shell:RecycleBinFolder`; nothing for its start
+/// page. `false`: it is not there, or did not start, and Windows has to do it.
+pub fn skewfiles(what: &[&str]) -> bool {
+    let Some(exe) = std::env::current_exe().ok().map(|e| e.with_file_name("skewfiles.exe")).filter(|e| e.is_file()) else { return false };
+    crate::wins::let_forward();
+    // The folder it starts in would stay locked for as long as it runs.
+    std::process::Command::new(&exe).args(what).current_dir(exe.with_file_name("")).spawn().is_ok()
+}
+/// Open anything the shell can open: a path, a link, `ms-settings:` pages. Folders open in our file explorer.
 pub fn open(target: &str) -> bool {
+    let whole = target.get(1..3) == Some(":\\") || target.starts_with(r"\\");
+    if whole && std::path::Path::new(target).is_dir() && skewfiles(&[target]) {
+        return true;
+    }
     run(target, "", false)
 }
 pub fn run(target: &str, args: &str, admin: bool) -> bool {
@@ -290,6 +302,9 @@ pub fn edit(path: &str) -> bool {
 }
 /// Show a file selected in its folder.
 pub fn reveal(path: &str) {
+    if skewfiles(&["--select", path]) {
+        return;
+    }
     run("explorer.exe", &format!("/select,\"{path}\""), false);
 }
 

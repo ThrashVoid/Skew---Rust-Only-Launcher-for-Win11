@@ -79,10 +79,10 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
     }
     let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
         Remove::No => vec![],
-        // Steam asks by itself, and the list of Windows has a button of its own.
-        Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into()))],
-        Remove::List => vec![(g::DELETE, tr("Uninstall…"), Act::Url("ms-settings:appsfeatures".into()))],
-        Remove::Package(_) | Remove::Entry(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
+        // They ask by themselves.
+        Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into(), None))],
+        Remove::Entry(e) if !skew_core::removal::ask(&st.app_name(id), e) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into(), None))],
+        Remove::Package(_) | Remove::Entry(_) | Remove::Perhaps(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
     };
     [run, v, gone]
 }
@@ -259,9 +259,14 @@ mod tests {
         let what = |st: &State, id: &str| with_app(st, id).concat().iter().map(|m| m.1).collect::<Vec<_>>();
         let (at, off) = ("Open file location", "Uninstall…");
         assert!(![at, off].iter().any(|t| what(&st, "notepad").contains(t)));
-        (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Entry(Default::default()));
+        (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Perhaps(vec![]));
         assert!([at, off].iter().all(|t| what(&st, "notepad").contains(t)));
-        // Nothing goes without a question.
+        // Its own uninstaller starts at once, unless that one would not ask.
+        let entry = |c: &str| Remove::Entry(skew_core::removal::Entry { name: "Notepad".into(), command: c.into(), ..Default::default() });
+        st.apps[0].name = "Notepad".into();
+        st.apps[0].remove = entry(r"C:\Notes\unins000.exe");
+        assert!(matches!(&with_app(&st, "notepad")[2][..], [(_, _, Act::Uninstall(id, None))] if id == "notepad"));
+        st.apps[0].remove = entry(r"C:\Notes\unins000.exe /S");
         assert!(with_app(&st, "notepad")[2].iter().all(|m| matches!(&m.2, Act::Open(What::Menu(Menu::Uninstall(id))) if id == "notepad")));
         (st.apps[1].id, st.apps[1].place) = ("Notion_x!App".into(), r"C:\Apps\Notion".into());
         assert!([at, "App settings"].iter().all(|t| what(&st, "Notion_x!App").contains(t)));

@@ -94,6 +94,7 @@ pub fn installed() -> Vec<App> {
     };
     let mut v = own_targets(read().unwrap_or_default());
     v.retain(|a| !a.id.is_empty() && !clutter::nameless(&a.name));
+    let shown: Vec<String> = v.iter().map(|a| a.target.clone()).collect();
     let mut seen = std::collections::HashSet::new();
     for a in &mut v {
         if !a.extra && !a.target.is_empty() {
@@ -102,17 +103,24 @@ pub fn installed() -> Vec<App> {
     }
     let entries = Entries::new(entries());
     let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase() + "\\";
-    for a in v.iter_mut().filter(|a| !a.id.contains('!')) {
+    for (n, a) in v.iter_mut().enumerate().filter(|(_, a)| !a.id.contains('!')) {
         // What only starts a part of Windows can still have been installed.
         let own = a.target.get(1..3) == Some(":\\") && !a.target.to_lowercase().starts_with(&windows);
-        a.remove = match (a.id.strip_prefix(STEAM), entries.find(&a.name, if own { &a.target } else { "" })) {
+        a.remove = match (a.id.strip_prefix(STEAM), entries.product(&shown[n]).or_else(|| entries.find(&a.name, if own { &a.target } else { "" }))) {
             (Some(n), _) => Remove::Steam(n.into()),
             (_, Some(e)) => Remove::Entry(e.clone()),
-            _ if own => Remove::List,
+            _ if own => beside(&a.name, &a.target).map_or_else(|| Remove::Perhaps(entries.like(&a.name, &a.target)), Remove::Entry),
             _ => Remove::No,
         };
     }
     v
+}
+/// An uninstaller in the folder of a program that Windows was not told about, if there is exactly one.
+fn beside(name: &str, target: &str) -> Option<Entry> {
+    let dir = Path::new(target).parent().filter(|d| fixed(target) && !removal::shared(&d.to_string_lossy()))?;
+    let mut all = std::fs::read_dir(dir).ok()?.flatten().filter(|f| removal::removes(&f.file_name().to_string_lossy()));
+    let one = all.next().filter(|_| all.next().is_none())?;
+    Some(Entry { name: name.into(), command: format!("\"{}\"", one.path().display()), ..Default::default() })
 }
 /// What `GetDriveTypeW` says of a disk that stays where it is.
 const FIXED: u32 = 3;
@@ -174,8 +182,11 @@ pub fn versions() -> Vec<(String, String)> {
     let all = LISTS.into_iter().flat_map(|(root, list)| reg_keys(root, list).into_iter().map(move |k| (root, format!("{list}\\{k}"))));
     all.filter_map(|(root, at)| Some((reg_text(root, &at, "DisplayName").filter(|n| !n.is_empty())?, reg_text(root, &at, "DisplayVersion").unwrap_or_default()))).collect()
 }
-/// Whether an entry is still in the list.
+/// Whether an entry is still in the list. One that never was lasts as long as its uninstaller.
 pub fn listed(e: &Entry) -> bool {
+    if e.key.is_empty() {
+        return Path::new(&removal::split(&e.command, |_| true).0).is_file();
+    }
     let list = e.key.get(..1).and_then(|n| LISTS.get(n.parse::<usize>().ok()?));
     list.is_some_and(|(root, list)| reg_text(*root, &format!("{list}\\{}", &e.key[1..]), "DisplayName").is_some())
 }
@@ -184,7 +195,7 @@ pub fn listed(e: &Entry) -> bool {
 /// A package is gone when this returns; everything else asks its own questions and takes its time.
 pub fn uninstall(r: &Remove) -> std::result::Result<bool, String> {
     let (program, args) = match r {
-        Remove::No | Remove::List => return Ok(false),
+        Remove::No | Remove::Perhaps(_) => return Ok(false),
         Remove::Package(full) => {
             use windows::Management::Deployment::PackageManager;
             let gone = PackageManager::new().and_then(|m| m.RemovePackageAsync(&HSTRING::from(full))).and_then(|o| o.join());

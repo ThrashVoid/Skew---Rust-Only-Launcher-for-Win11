@@ -71,7 +71,7 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
-    /// Asks first: many uninstallers do not.
+    /// Asks first, or which one is meant.
     Uninstall(String),
     File(String),
     Bar,
@@ -200,7 +200,8 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
-    Uninstall(String),
+    /// With the uninstaller that was chosen, where Skew did not know which one it is.
+    Uninstall(String, Option<skew_core::removal::Entry>),
     HideApp(String),
     /// Whether to leave an app out of Start.
     HideInStart(String, bool),

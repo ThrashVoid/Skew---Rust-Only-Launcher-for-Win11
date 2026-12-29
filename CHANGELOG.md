@@ -5,6 +5,8 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 ## Not published yet
 
 - Start, search, quick settings and every other panel open faster. They still grow out of the dock, but the way there takes about two thirds of the time.
+- "Open file location", "Show in folder", folders in the search and the Recycle Bin on the desktop open in Skew Files, with the file selected, instead of File Explorer.
+- Uninstall in Start opens the uninstaller of the app at once, also one that Windows was never told about, and no longer the settings of Windows. Skew asks first only where the uninstaller would not, and where more than that app would go. If it is not clear which uninstaller belongs to an app, you choose from the likely ones.
 
 ## 0.1.4
 

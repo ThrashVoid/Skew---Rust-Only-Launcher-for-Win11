@@ -431,7 +431,11 @@ impl Ground {
         let Some(i) = self.chosen() else { return };
         match i.kind {
             Kind::Folder => part("--files", Some(&i.path)),
-            Kind::Bin => _ = util::run("explorer.exe", "shell:RecycleBinFolder", false),
+            Kind::Bin => {
+                if !util::skewfiles(&["shell:RecycleBinFolder"]) {
+                    util::run("explorer.exe", "shell:RecycleBinFolder", false);
+                }
+            }
             Kind::File => {
                 let p = i.path.to_string_lossy().into_owned();
                 // A program that is starting may keep whoever started it waiting.

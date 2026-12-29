@@ -94,10 +94,13 @@ impl App {
                 }
                 self.set(|c| c.bar.start_pins = Some(v));
             }
-            Act::Uninstall(id) => {
+            Act::Uninstall(id, chosen) => {
                 self.expect();
                 self.close(false);
-                if let Some(a) = self.st.app(&id).cloned() {
+                if let Some(mut a) = self.st.app(&id).cloned() {
+                    if let Some(e) = chosen {
+                        a.remove = Remove::Entry(e);
+                    }
                     if matches!(a.remove, Remove::Package(_)) {
                         self.say(&tr("Uninstalling {}").replace("{}", &a.name), "");
                     }
@@ -562,6 +565,9 @@ impl App {
         wins::activate(w);
     }
     fn launch(&mut self, id: String, admin: bool) {
+        if self.st.folders && !admin && id.eq_ignore_ascii_case(skew_core::tasks::EXPLORER) {
+            return self.run_part("--files");
+        }
         self.expect();
         self.close(false);
         self.starts(&id);
