@@ -72,10 +72,34 @@ try {
   $null = Point $main.Id "Open file location"
   $w = Explorer 25; Start-Sleep 3; Shot "4-location"
   Check "it opens in our own explorer: $([Hand]::Title($w))" ($w -ne [IntPtr]::Zero -and [Hand]::Title($w) -like "*Probthree*")
-  # The file that is selected is the one that a copy takes.
+  # The file that is selected is the one that a copy takes. It is read as Windows keeps it, and beside that as .NET sees it.
+  Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Copied {
+  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr w);
+  [DllImport("user32.dll")] static extern bool CloseClipboard();
+  [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint f);
+  [DllImport("user32.dll")] static extern uint EnumClipboardFormats(uint f);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint DragQueryFileW(IntPtr h, uint i, StringBuilder s, uint n);
+  public static string[] Files() {
+    var all = new List<string>();
+    if (!OpenClipboard(IntPtr.Zero)) return all.ToArray();
+    try {
+      IntPtr h = GetClipboardData(15);
+      if (h != IntPtr.Zero) for (uint i = 0, n = DragQueryFileW(h, 0xFFFFFFFF, null, 0); i < n; i++) { var s = new StringBuilder(1024); DragQueryFileW(h, i, s, 1024); all.Add(s.ToString()); }
+    } finally { CloseClipboard(); }
+    return all.ToArray();
+  }
+  public static string Formats() {
+    if (!OpenClipboard(IntPtr.Zero)) return "not to be opened";
+    try { var t = ""; for (uint f = EnumClipboardFormats(0); f != 0; f = EnumClipboardFormats(f)) t += f + " "; return t; } finally { CloseClipboard(); }
+  }
+}
+"@
   Set-Clipboard "nothing"; [Windows.Forms.SendKeys]::SendWait("^c")
-  $null = Wait 10 { [Windows.Forms.Clipboard]::GetFileDropList().Count -gt 0 }
-  $got = @([Windows.Forms.Clipboard]::GetFileDropList())
+  $null = Wait 10 { [Copied]::Files().Count -gt 0 }
+  $got = @([Copied]::Files())
+  Say "      on the clipboard: $([Copied]::Formats()), as .NET sees it: $([Windows.Forms.Clipboard]::GetFileDropList() -join ', ')"
   Check "      with the program selected ($($got -join ', '))" ($got.Count -eq 1 -and $got[0] -like "*\Probthree.exe")
   Check "      and File Explorer stayed closed" ((Folders) -le $was)
 } finally {
