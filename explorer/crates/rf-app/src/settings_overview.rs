@@ -60,7 +60,7 @@ pub(crate) const FEATURES: [(&str, &str, L); 8] = [
     ("quick_search", "HyperSearch", L::Search),
     ("dock_hyperisland", "HyperIsland", L::Sparkles),
     ("cursor_blur", "HyperMouse", L::MousePointer),
-    ("ferry_enabled", "Ferry", L::Send),
+    ("ferry_enabled", "Skew Send", L::Send),
     ("org:auto_enabled", "Dosya düzenleyici", L::WandSparkles),
 ];
 
@@ -154,7 +154,7 @@ pub(crate) fn go_button(p: &Palette, id: (&'static str, usize), sub: Sub, mark: 
         .id(id)
         .flex_shrink_0()
         .p_1()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .cursor_pointer()
         .hover(move |d| d.bg(pp.pressed))
         .tooltip(move |_, cx| rf_ui::tooltip::text(path_text(sub), cx))
@@ -261,7 +261,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             .id(("ov-changed", 0usize))
             .flex_shrink_0()
             .p_1()
-            .rounded(theme::RADIUS_SM)
+            .rounded(theme::radius_sm())
             .cursor_pointer()
             .hover(move |d| d.bg(pp.pressed))
             .child(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary))

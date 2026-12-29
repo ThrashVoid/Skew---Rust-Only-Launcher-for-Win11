@@ -635,7 +635,7 @@ impl DialogView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(theme::RADIUS_SM)
+            .rounded(theme::radius_sm())
             .border_1()
             .border_color(p.border)
             .bg(p.hover)
@@ -723,7 +723,7 @@ impl DialogView {
 impl DialogView {
     /// The check boxes, in a list that scrolls past ten rows.
     fn check_list(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let mut list = v_flex().id("dlg-checks").max_h(px(300.)).overflow_y_scroll().rounded(theme::RADIUS_SM).border_1().border_color(p.border).bg(p.content_bg);
+        let mut list = v_flex().id("dlg-checks").max_h(px(300.)).overflow_y_scroll().rounded(theme::radius_sm()).border_1().border_color(p.border).bg(p.content_bg);
         for (i, c) in self.checks.iter().enumerate() {
             let on = c.on.get();
             let cell = c.on.clone();
@@ -789,7 +789,7 @@ impl Render for DialogView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .text_sm()
                     .cursor_pointer()
                     .bg(bg)
@@ -961,7 +961,7 @@ pub(crate) fn segmented(id: impl Into<SharedString>, options: &[SharedString], s
     let id: SharedString = id.into();
     let pick = Rc::new(pick);
     let (hover, pressed) = (p.dialog_button_hover(), p.dialog_button_pressed());
-    let mut seg = h_flex().p(px(2.)).gap(px(2.)).rounded(theme::RADIUS_SM).bg(p.content_bg).border_1().border_color(p.border);
+    let mut seg = h_flex().p(px(2.)).gap(px(2.)).rounded(theme::radius_sm()).bg(p.content_bg).border_1().border_color(p.border);
     for (oi, o) in options.iter().enumerate() {
         let on = oi == selected;
         let pick = pick.clone();
@@ -1049,7 +1049,7 @@ fn rich_body(title: &SharedString, message: Option<SharedString>, r: &Rich, p: &
                         .items_center()
                         .px_3()
                         .py_2()
-                        .rounded(theme::RADIUS_SM)
+                        .rounded(theme::radius_sm())
                         .bg(p.hover)
                         .child(Icon::new(icon).size(px(28.)).text_color(p.accent))
                         .child(

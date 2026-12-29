@@ -22,6 +22,7 @@ impl SettingsExt for Settings {
         crate::skew::leave_out(&mut s);
         crate::skew::read();
         s.apply_side_effects();
+        crate::own_look::take_folder_colour(&s);
         s
     }
 
@@ -46,6 +47,7 @@ impl SettingsExt for Settings {
         rf_win::drives::set_hidden(rf_win::drives::mask_of_letters(&self.hidden_drives));
         // (a text that is no colour is no colour: Skew's)
         rf_win::accent::set_override(crate::skew::accent(&self.accent_color));
+        rf_ui::tokens::radius::set_share((self.corners.scale() * 100.) as u8);
         // (before the tray icon is added at the start, so it is added with the chosen app icon and not swapped a moment later: issue 1721)
         rf_win::tray::set_icon_file(self.app_icon.as_deref());
         crate::background::sync_tray(self.run_in_background, self.hide_tray_icon);
@@ -260,6 +262,7 @@ pub(crate) fn popup_material(choice: MenuMaterial) -> rf_ui::look::Material {
 
 /// Resolve the same palette as the windows, including the theme folder's accent.
 pub fn apply_window_theme(cx: &mut App) {
+    crate::own_look::follow_folder_colour(cx);
     let family = refresh_interface_font(cx);
     let mut p = crate::theme::Palette::for_appearance(cx.global::<Settings>().theme, || cx.window_appearance());
     crate::themes::apply(&mut p);
@@ -382,6 +385,10 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
         // after the save: the dock process reads the file when it is told to reload
         crate::dock::control::sync_process(s);
     });
+    // (Ferry follows its settings: started, stopped, started anew, or shown to others differently)
+    crate::ferry::apply(cx);
+    // (after the accent, which it can follow)
+    crate::own_look::follow_folder_colour(cx);
     if icon_pack_changed || theme_changed {
         // A newly installed pack must be visible without a restart, and a system-theme switch must pick the other variant.
         crate::icon_theme::clear_caches();

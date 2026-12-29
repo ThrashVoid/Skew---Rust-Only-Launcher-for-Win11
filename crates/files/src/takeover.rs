@@ -41,12 +41,25 @@ const VERB: &str = "skewfiles";
 /// What Win+E and the shortcut called File Explorer open.
 const NEW_WINDOW: &str = r"CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
 
+/// What opens in Skew, and what it is told to show. Folders, drives, and the archives that Windows itself opens as
+/// folders: `.zip`, and `.7z`, `.rar`, `.tar` and the like. Whoever has given those to another program keeps it, as they
+/// are of another kind then.
+/// The last two are This PC and the Recycle Bin.
+const CLASSES: [(&str, &str); 6] = [
+    ("Directory", "%1"),
+    ("Drive", "%1"),
+    ("CompressedFolder", "%1"),
+    ("ArchiveFolder", "%1"),
+    (r"CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "shell:MyComputerFolder"),
+    (r"CLSID\{645FF040-5081-101B-9F08-00AA002F954E}", "shell:RecycleBinFolder"),
+];
+
 fn wanted(exe: &Path) -> Vec<(String, &'static str, String)> {
     let exe = exe.display();
     let mut v = vec![];
     // First what the entry does, and only then that it is the one to use.
-    for class in ["Directory", "Drive"] {
-        v.push((format!(r"{class}\shell\{VERB}\command"), "", format!("\"{exe}\" --files \"%1\"")));
+    for (class, what) in CLASSES {
+        v.push((format!(r"{class}\shell\{VERB}\command"), "", format!("\"{exe}\" --files \"{what}\"")));
         v.push((format!(r"{class}\shell\{VERB}"), "", skew_core::i18n::tr("Open in Skew").to_string()));
         v.push((format!(r"{class}\shell"), "", VERB.into()));
     }
@@ -73,6 +86,16 @@ fn mark(dir: &Path) -> PathBuf {
 /// Version 0.1.0 had only the note.
 pub fn is_on(dir: &Path) -> bool {
     mark(dir).exists() || file(dir).exists()
+}
+/// Whether the switch has been turned on once by itself.
+fn once(dir: &Path) -> PathBuf {
+    dir.join("folders.once")
+}
+/// It is on from the beginning. Whoever turns it off keeps it off, so this happens only once.
+fn begin(dir: &Path) {
+    if !once(dir).exists() && std::fs::write(once(dir), "").is_ok() {
+        let _ = std::fs::write(mark(dir), "");
+    }
 }
 /// The switch.
 pub fn switch(r: &mut dyn Registry, dir: &Path, exe: &Path, on: bool) -> Result<(), String> {
@@ -224,6 +247,17 @@ mod real {
     pub fn on() -> bool {
         super::is_on(&util::data_dir())
     }
+    /// At the start, before anything asks whether it is on. Not without the file explorer that is to show the folders.
+    pub fn first() {
+        if crate::ready::exe().is_some() {
+            super::begin(&util::data_dir());
+        }
+    }
+    /// Skew is removed. Should it ever come back, it begins as it did the first time.
+    pub fn forget() {
+        give_back();
+        let _ = std::fs::remove_file(super::once(&util::data_dir()));
+    }
     /// For `--restore` and for removing Skew. Also finds what nothing remembers any more.
     pub fn give_back() {
         let _ = set(false);
@@ -346,7 +380,9 @@ mod tests {
             turn_on(&mut r, &d.0, Path::new(EXE)).unwrap();
             assert!(is_on(&d.0));
             assert_eq!(r.get(r"Directory\shell", "").as_deref(), Some(VERB));
-            assert_eq!(r.get(r"Drive\shell\skewfiles\command", "").as_deref(), Some(r#""C:\Apps\skew.exe" --files "%1""#));
+            for (class, what) in CLASSES {
+                assert_eq!(r.get(&format!(r"{class}\shell\skewfiles\command"), "").unwrap(), format!(r#""C:\Apps\skew.exe" --files "{what}""#));
+            }
             // Again, from another place, as after an update.
             turn_on(&mut r, &d.0, Path::new(r"D:\skew.exe")).unwrap();
             turn_off(&mut r, &d.0);
@@ -455,6 +491,15 @@ mod tests {
         assert!(is_on(&d.0));
         assert!(!turn_off(&mut r, &d.0));
         switch(&mut r, &d.0, Path::new(EXE), false).unwrap();
+        assert!(!is_on(&d.0));
+    }
+    #[test]
+    fn it_begins_switched_on_and_stays_off_once_somebody_turns_it_off() {
+        let d = Dir::new("begin");
+        begin(&d.0);
+        assert!(is_on(&d.0));
+        switch(&mut Fake::default(), &d.0, Path::new(EXE), false).unwrap();
+        begin(&d.0);
         assert!(!is_on(&d.0));
     }
     #[test]

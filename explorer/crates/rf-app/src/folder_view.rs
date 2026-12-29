@@ -569,7 +569,7 @@ struct GridCellCtx {
 
 /// The shaded box behind every other line of the List with Settings → "Alternating row colors", as high as the tiles of the line.
 fn list_stripe(p: &Palette, row_h: Pixels) -> Div {
-    div().absolute().h(row_h - px(4.)).rounded(theme::RADIUS_SM).bg(p.stripe())
+    div().absolute().h(row_h - px(4.)).rounded(theme::radius_sm()).bg(p.stripe())
 }
 
 /// For a line of the List (`striped`: it is one of the shaded lines): whether it gets the stripe and the fill of its hovered tiles.
@@ -3695,7 +3695,7 @@ impl FolderView {
                     .px_2()
                     .gap_2()
                     .items_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .text_size(list_text)
                     .relative()
                     .when(hand_cursor(cx.global::<crate::settings::Settings>().single_click, is_dir), |d| d.cursor_pointer())
@@ -4055,7 +4055,7 @@ impl FolderView {
             .px_3()
             .flex()
             .items_center()
-            .rounded(theme::RADIUS_SM)
+            .rounded(theme::radius_sm())
             .text_sm()
             .when(!granting, |d| d.cursor_pointer().bg(p.accent).text_color(p.accent_text).hover(|s| s.opacity(0.9)))
             .when(granting, |d| d.text_color(p.text_secondary).border_1().border_color(p.border))
@@ -8603,7 +8603,7 @@ impl FolderView {
             .h(row_h - px(4.))
             .when_some(corner_check, |d, c| d.relative().child(div().absolute().top(px(5.)).left(px(5.)).child(c)))
             .when_some(compare_mark, |d, m| d.relative().child(div().absolute().top(px(5.)).right(px(5.)).child(m)))
-            .rounded(theme::RADIUS)
+            .rounded(theme::radius())
             // tiles: quiet fill + a thin accent outline (a pill would read as a crop)
             // (while it is renamed the text box's frame is the only one: two frames, one inside the other, discussion 610)
             .when(selected && !renaming_here, |d| d.bg(theme::selected_item(&p, cx)).border_1().border_color(p.selection_border))
@@ -8612,7 +8612,7 @@ impl FolderView {
             // the keyboard cursor during a Ctrl+arrow walk: an inner accent ring, and a stronger accent wash on a selected item (see
             // `focus_ring`); laid inside the tile, so nothing in it moves
             .when(is_cursor && self.focus_walk && !renaming_here, |d| {
-                d.when(selected, |d| d.bg(focus_walk_fill(&p))).relative().child(focus_ring(&p, theme::RADIUS))
+                d.when(selected, |d| d.bg(focus_walk_fill(&p))).relative().child(focus_ring(&p, theme::radius()))
             })
             // the "Recent changes heatmap" (Sort and group menu): the tile's whole box, under the hover
             .when_some(g.heat_now.filter(|_| !selected).and_then(|now| entry_heat(e, now, p.dark)), |d, h| d.bg(h))
@@ -9610,7 +9610,7 @@ impl FolderView {
                 .px(px(4.))
                 .gap_2()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .text_size(crate::settings::list_text_px(window))
                 .text_color(p.text)
                 .cursor_pointer()
@@ -12439,8 +12439,8 @@ impl FolderView {
                 .px(px(4.))
                 // only the ends of a run of selected rows are rounded; the rows between them are square so the fill is one block
                 // (a row that is not selected keeps its rounded hover and stripes)
-                .when(!selected || !sel_above, |d| d.rounded_tl(theme::RADIUS_SM).rounded_tr(theme::RADIUS_SM))
-                .when(!selected || !sel_below, |d| d.rounded_bl(theme::RADIUS_SM).rounded_br(theme::RADIUS_SM))
+                .when(!selected || !sel_above, |d| d.rounded_tl(theme::radius_sm()).rounded_tr(theme::radius_sm()))
+                .when(!selected || !sel_below, |d| d.rounded_bl(theme::radius_sm()).rounded_br(theme::radius_sm()))
                 .items_center()
                 .text_size(list_text)
                 .relative()
@@ -12457,12 +12457,12 @@ impl FolderView {
                 // the keyboard cursor during a Ctrl+arrow walk: an inner accent ring laid over the row, so it never shifts the row's
                 // content or pill (issue 276), and a stronger accent wash on a selected row (see `focus_ring`)
                 .when(is_cursor && self.focus_walk, |d| {
-                    d.when(selected, |d| d.bg(focus_walk_fill(&p))).child(focus_ring(&p, theme::RADIUS_SM))
+                    d.when(selected, |d| d.bg(focus_walk_fill(&p))).child(focus_ring(&p, theme::radius_sm()))
                 })
                 // the focused one of several outside a focus walk: quiet accent outline, an overlay as above (issue 276)
                 // (with Total Commander's keys the arrows walk too, so the ring above covers its cursor)
                 .when(!self.focus_walk && cursor_outline(is_cursor, selected, self.selected.len(), false, self.tc_on), |d| {
-                    d.child(div().absolute().inset_0().rounded(theme::RADIUS_SM).border_1().border_color(p.selection_border))
+                    d.child(div().absolute().inset_0().rounded(theme::radius_sm()).border_1().border_color(p.selection_border))
                 })
                 .on_mouse_down(
                     MouseButton::Left,
@@ -12577,7 +12577,7 @@ impl FolderView {
                                 .px(px(5.))
                                 .items_center()
                                 .justify_end()
-                                .rounded(theme::RADIUS_SM)
+                                .rounded(theme::radius_sm())
                                 .bg(badge.fill)
                                 .when_some(badge.edge, |d, edge| d.border_1().border_color(edge))
                                 .text_color(badge.text)
@@ -13504,7 +13504,7 @@ impl FolderView {
                 .p_3()
                 .gap_2()
                 .min_w_0()
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(p.tile_bg)
                 .border_1()
                 .border_color(p.border)
@@ -13680,7 +13680,7 @@ impl FolderView {
                         .gap_3()
                         .items_center()
                         .text_sm()
-                        .rounded(theme::RADIUS_SM)
+                        .rounded(theme::radius_sm())
                         .border_1()
                         .border_color(transparent_black())
                         .cursor_pointer()
@@ -13725,7 +13725,7 @@ impl FolderView {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(theme::RADIUS_SM)
+                                .rounded(theme::radius_sm())
                                 .hover(|s| s.bg(p.hover))
                                 .tooltip(|_, cx| rf_ui::tooltip::label(t!("Disk kullanımını göster"), cx))
                                 .on_click(cx.listener(move |_, _, _, cx| {
@@ -13818,7 +13818,7 @@ impl FolderView {
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .rounded(theme::RADIUS_SM)
+                                        .rounded(theme::radius_sm())
                                         .hover(|s| s.bg(p.hover))
                                         .tooltip(|_, cx| rf_ui::tooltip::label(t!("Disk kullanımını göster"), cx))
                                         .on_click(cx.listener(move |_, _, _, cx| {
@@ -14021,7 +14021,7 @@ impl FolderView {
                     .px_2()
                     .gap_3()
                     .items_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .text_sm()
                     .when(selected || checked, |d| d.bg(theme::selected_item(&p, cx)))
                     .when(selected, |d| d.child(home_reveal_probe(home_probe_view.clone())))
@@ -14372,7 +14372,7 @@ impl FolderView {
                                         .flex_shrink_0()
                                         .px_2()
                                         .py_0p5()
-                                        .rounded(theme::RADIUS_SM)
+                                        .rounded(theme::radius_sm())
                                         .text_xs()
                                         .text_color(p.text_secondary)
                                         .cursor_pointer()
@@ -14400,7 +14400,7 @@ impl FolderView {
                                                 .id("recent-remove")
                                                 .px_2()
                                                 .py_0p5()
-                                                .rounded(theme::RADIUS_SM)
+                                                .rounded(theme::radius_sm())
                                                 .text_xs()
                                                 .bg(p.accent)
                                                 .text_color(p.accent_text)
@@ -14429,7 +14429,7 @@ impl FolderView {
                                                 .id("recent-sel-clear")
                                                 .px_2()
                                                 .py_0p5()
-                                                .rounded(theme::RADIUS_SM)
+                                                .rounded(theme::radius_sm())
                                                 .text_xs()
                                                 .text_color(p.text_secondary)
                                                 .cursor_pointer()
@@ -15804,7 +15804,7 @@ fn static_column(
                             .px_2()
                             .gap_2()
                             .items_center()
-                            .rounded(theme::RADIUS_SM)
+                            .rounded(theme::radius_sm())
                             .when(hand_cursor(single_click, is_dir), |d| d.cursor_pointer())
                             // (with Explorer's measures the other columns write as the current one does: 12 px, the folder on the path not
                             // heavier)

@@ -91,7 +91,7 @@ fn pick(id: ElementId, sign: Option<AnyElement>, name: impl Into<SharedString>, 
         .px_2()
         .gap_1p5()
         .items_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .border_1()
         .border_color(if on { p.accent } else { p.divider })
         .text_xs()

@@ -7,7 +7,7 @@ use crate::tokens::{BORDER, input, radius, space, typography};
 /// Keep the accent outline on the existing hit target, including when a name wraps.
 #[inline]
 pub fn rename_frame(fill: Hsla, accent: Hsla) -> Div {
-    div().rounded(radius::SMALL).bg(fill).border(BORDER).border_color(accent)
+    div().rounded(radius::small()).bg(fill).border(BORDER).border_color(accent)
 }
 
 /// Keep the first letter over the row label. A box exactly as wide as the name
@@ -90,7 +90,7 @@ mod tests {
     fn frame_keeps_the_label_origin_and_leaves_two_pixels_for_the_caret() {
         let mut frame = row_rename_frame(black(), white());
         let style = frame.style();
-        assert_eq!(style.corner_radii.top_left, Some(crate::tokens::radius::SMALL.into()));
+        assert_eq!(style.corner_radii.top_left, Some(crate::tokens::radius::small().into()));
         assert_eq!(style.border_widths.left, Some(px(1.).into()));
         assert_eq!(style.padding.left, Some(px(4.).into()));
         assert_eq!(style.margin.left, Some(px(-5.).into()));

@@ -35,7 +35,7 @@ impl Colors {
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .aria_disabled(!enabled)
             .justify_center()
-            .rounded(radius::SMALL)
+            .rounded(radius::small())
             .text_color(ink)
             .border(BORDER)
             .border_color(if on { self.selection_border } else { transparent_black() })

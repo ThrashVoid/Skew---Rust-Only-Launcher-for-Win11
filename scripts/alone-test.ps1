@@ -87,6 +87,7 @@ Set-ItemProperty $oobe PrivacyConsentStatus 1 -ErrorAction SilentlyContinue; Set
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-alone"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
+Set-Content "$env:SKEW_HOME\folders.once" ""
 $os = Get-CimInstance Win32_OperatingSystem; Say "$($os.Caption) $($os.Version) $env:PROCESSOR_ARCHITECTURE"
 Say ("shell: " + (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon").Shell)
 foreach ($i in 1..4) {

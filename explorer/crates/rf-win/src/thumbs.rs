@@ -1343,6 +1343,8 @@ pub struct Response {
     pub took: std::time::Duration,
     /// Made by the lane of urgent requests.
     pub urgent: bool,
+    /// The picture is a folder's.
+    pub folder: bool,
 }
 
 /// How many urgent requests may stand waiting. The preview pane asks for one picture and Quick Look (over it) for
@@ -1689,7 +1691,7 @@ impl Lane {
                             let Some(req) = req else { break };
                             let started = std::time::Instant::now();
                             let image = urgent_image(&req.path, req.size, req.kind).map(Arc::new);
-                            on_done(Response { key: req.key, image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: true });
+                            on_done(Response { key: req.key, folder: image.is_some() && req.path.is_dir(), image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: true });
                         }
                     }
                 })
@@ -1873,7 +1875,7 @@ impl ThumbPool {
                             if on_device(&req.path) {
                                 device_busy.fetch_sub(1, Ordering::SeqCst);
                             }
-                            on_done(Response { key: req.key, image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: false });
+                            on_done(Response { key: req.key, folder: image.is_some() && req.path.is_dir(), image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: false });
                         }
                         // (not the quick worker: refreshing a kept icon can hold it as a slow handler would)
                         if !quick_only {
@@ -1899,7 +1901,7 @@ impl ThumbPool {
         drop(s);
         // Tell the cache so those slots don't stay "pending" forever (they will be re-requested).
         for d in dropped {
-            (self.on_done)(Response { key: d.key, image: None, dropped: true, waited: d.queued.elapsed(), took: std::time::Duration::ZERO, urgent: d.urgent });
+            (self.on_done)(Response { key: d.key, image: None, dropped: true, waited: d.queued.elapsed(), took: std::time::Duration::ZERO, urgent: d.urgent, folder: false });
         }
         let _ = self.wake.send(());
         if quick {
@@ -1916,7 +1918,7 @@ impl ThumbPool {
         q.push(req);
         drop(q);
         for d in dropped {
-            (self.on_done)(Response { key: d.key, image: None, dropped: true, waited: d.queued.elapsed(), took: std::time::Duration::ZERO, urgent: true });
+            (self.on_done)(Response { key: d.key, image: None, dropped: true, waited: d.queued.elapsed(), took: std::time::Duration::ZERO, urgent: true, folder: false });
         }
         let _ = lane.wake.send(());
     }

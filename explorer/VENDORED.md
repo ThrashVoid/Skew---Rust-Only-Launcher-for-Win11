@@ -11,10 +11,14 @@ What Skew changes is in this folder's git history: the first commit is the untou
 
 ## What Skew changed
 
-- Gone: sending files to devices nearby, its dock, taskbar, desktop and window switcher, the screen snip, the emoji and clipboard panels, the cursor effects,
+- Gone: its dock, taskbar, desktop and window switcher, the screen snip, the emoji and clipboard panels, the cursor effects,
   its installer and updater, the donation strips, tips and the shop for add-ons. `crates/rf-app/src/left_out.rs` holds the empty
   stand-ins that the rest still asks for. Settings pages about them stay in the tables of `settings_nav.rs` but are not shown
   (`on_this_system`).
+- Sending files to devices nearby is called Skew Send on screen and Ferry in the code. It is off until the user turns it on. On the
+  network it keeps RustyFiles' names (`crates/rf-nearby`), so the two can send to each other.
+- Settings leaves out the rows few people need (`settings_shown.rs`); they keep their defaults and can be set in `settings.toml`.
+- Ready-made looks, roundness of corners, the folders' colour and a blurred background picture are Skew's (`own_look.rs`).
 - Its name is Skew Files on screen and `skewfiles` for files, settings, pipes and the registry. The icons are Skew's own
   (`scripts/explorer-marks.py`).
 - Colour, theme and language are Skew's (`crates/rf-app/src/skew.rs`), corners are rounder (`crates/rf-ui/src/tokens.rs`).

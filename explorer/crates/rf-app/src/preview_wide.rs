@@ -61,7 +61,7 @@ impl Preview {
                 .w(px(vw))
                 .h(px(vh))
                 .flex_shrink_0()
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(gpui::black())
                 .child(
                     canvas(
@@ -82,7 +82,7 @@ impl Preview {
                 .w(px(vw))
                 .h(px(vh))
                 .flex_shrink_0()
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(p.hover)
                 .child(
                     canvas(
@@ -109,7 +109,7 @@ impl Preview {
                 .items_center()
                 .justify_center()
                 .overflow_hidden()
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(p.hover)
                 .child(inside)
                 .into_any_element()
@@ -172,7 +172,7 @@ impl Preview {
                     .h_full()
                     .overflow_y_scroll()
                     .p_2()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(p.tile_bg)
                     .border_1()
                     .border_color(p.border)
@@ -220,7 +220,7 @@ impl Preview {
                 .id("hash-btn")
                 .px_3()
                 .py_1p5()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .bg(p.hover)
                 .hover(|s| s.bg(p.pressed))
                 .cursor_pointer()

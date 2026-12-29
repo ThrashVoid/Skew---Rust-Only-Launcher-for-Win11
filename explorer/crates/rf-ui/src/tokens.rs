@@ -3,11 +3,33 @@
 use gpui::{Pixels, Styled, px};
 
 pub mod radius {
+    use std::sync::atomic::{AtomicU8, Ordering};
+
     use gpui::{Pixels, px};
 
-    pub const SMALL: Pixels = px(10.);
-    pub const MEDIUM: Pixels = px(14.);
-    pub const LARGE: Pixels = px(18.);
+    /// How round the corners are, in percent (Settings > Theme and colours).
+    static SHARE: AtomicU8 = AtomicU8::new(100);
+
+    pub fn set_share(percent: u8) {
+        SHARE.store(percent, Ordering::Relaxed);
+    }
+
+    fn of(full: f32) -> Pixels {
+        px(full * f32::from(SHARE.load(Ordering::Relaxed)) / 100.)
+    }
+
+    pub fn small() -> Pixels {
+        of(10.)
+    }
+
+    pub fn medium() -> Pixels {
+        of(14.)
+    }
+
+    pub fn large() -> Pixels {
+        of(18.)
+    }
+
     pub const PILL: Pixels = px(9999.);
 }
 
@@ -142,7 +164,7 @@ pub mod tooltip {
     pub const INSET: Rems = space::MD;
 
     pub fn card<T: Styled>(element: T) -> T {
-        element.rounded(radius::SMALL).border(BORDER).shadow_md().px(space::SM).py(space::XXS)
+        element.rounded(radius::small()).border(BORDER).shadow_md().px(space::SM).py(space::XXS)
     }
 }
 
@@ -254,7 +276,7 @@ pub mod input {
 /// A raised panel inside the window. Native popup windows get their shadow from the system.
 #[inline]
 pub fn raised<T: Styled>(panel: T) -> T {
-    panel.rounded(radius::MEDIUM).border(BORDER).shadow_lg()
+    panel.rounded(radius::medium()).border(BORDER).shadow_lg()
 }
 
 pub mod typography {

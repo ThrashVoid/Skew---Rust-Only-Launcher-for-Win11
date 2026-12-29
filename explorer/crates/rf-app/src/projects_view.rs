@@ -61,7 +61,7 @@ impl Workspace {
                 .mr_auto()
                 .px_1()
                 .py_0p5()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .hover(move |d| d.bg(hover))
                 .when(color.is_some(), |d| d.text_color(p.text))
                 .when(!crate::fluent_menu::is_open(cx), |d| d.tooltip(|_, cx| rf_ui::tooltip::label(t!("Projeler"), cx)))

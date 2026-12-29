@@ -118,7 +118,7 @@ impl<F: Form> Dialog<F> {
         let [rest, hover, pressed] = fills;
         typography::BODY.apply(h_flex()).id(id).role(Role::Button).aria_label(label)
             .track_focus(if primary { &self.ok_focus } else { &self.cancel_focus })
-            .justify_center().h(input::FIELD_HEIGHT).px(space::LG).rounded(radius::SMALL)
+            .justify_center().h(input::FIELD_HEIGHT).px(space::LG).rounded(radius::small())
             .border(BORDER).border_color(if primary { rest } else { colors.border })
             .bg(rest).text_color(ink).cursor_pointer()
             .hover(|s| s.bg(hover)).active(|s| s.bg(pressed))

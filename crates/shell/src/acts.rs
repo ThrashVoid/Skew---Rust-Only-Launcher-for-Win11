@@ -491,6 +491,7 @@ impl App {
                     self.say(tr("That did not work"), &e);
                 }
                 self.st.folders = skew_files::takeover::on();
+                crate::update::explorer_ready(Duration::ZERO);
                 self.dirty |= topic::VIEW;
             }
             Act::Tasks => {

@@ -137,7 +137,7 @@ pub fn panel(rows: Vec<Row>, reached: usize, scroll: &ScrollHandle, viewport: Si
                 .px(px(ROW_PAD))
                 .gap(px(GAP))
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .text_sm()
                 .cursor_pointer()
                 .when(sel, |d| d.bg(p.selection))
@@ -181,7 +181,7 @@ pub fn panel(rows: Vec<Row>, reached: usize, scroll: &ScrollHandle, viewport: Si
         .justify_center()
         .child(
             // (the pointer over the list is not over the folder behind it)
-            v_flex().w(px(w)).p(px(PANEL_PAD)).rounded(theme::RADIUS).bg(p.card_bg).border_1().border_color(p.border).shadow_lg().occlude().child(list),
+            v_flex().w(px(w)).p(px(PANEL_PAD)).rounded(theme::radius()).bg(p.card_bg).border_1().border_color(p.border).shadow_lg().occlude().child(list),
         )
         .into_any_element()
 }

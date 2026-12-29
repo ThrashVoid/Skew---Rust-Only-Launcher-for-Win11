@@ -701,7 +701,7 @@ impl Preview {
                 .size_full()
                 .overflow_y_scroll()
                 .p_4()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .bg(p.content_bg)
                 .text_sm()
                 .map(|d| match text {
@@ -1361,7 +1361,7 @@ impl Preview {
             OwnPdf::Shown(pages) => Some(pages.clone()),
         };
         self.hide_host();
-        Some(div().size_full().overflow_hidden().rounded(theme::RADIUS).bg(bg).children(pages).into_any_element())
+        Some(div().size_full().overflow_hidden().rounded(theme::radius()).bg(bg).children(pages).into_any_element())
     }
 
     /// Whether `path` should go to a Windows preview handler (Office, PDF, video, fonts…):
@@ -1938,7 +1938,7 @@ fn render_extra_sized(p: &Palette, x: &Extra, tall: bool) -> AnyElement {
                 .overflow_y_scroll()
                 .p_2()
                 .gap_1()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .bg(p.tile_bg)
                 .border_1()
                 .border_color(p.border)
@@ -2031,7 +2031,7 @@ impl Preview {
                     .flex_shrink_0()
                     .px_3()
                     .py_1()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(p.hover)
                     .hover(|s| s.bg(p.pressed))
                     .cursor_pointer()
@@ -2114,7 +2114,7 @@ impl Preview {
                 .w_full()
                 .h(px(if fill { 232. } else { picture_h }))
                 .flex_shrink_0()
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(gpui::black())
                 .child(
                     canvas(
@@ -2135,7 +2135,7 @@ impl Preview {
             div()
                 .w_full()
                 .map(|d| if fill { d.flex_1().min_h(px(232.)) } else { d.h(px(picture_h)) })
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(p.hover)
                 .child(
                     canvas(
@@ -2184,7 +2184,7 @@ impl Preview {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(theme::RADIUS)
+                .rounded(theme::radius())
                 .bg(p.hover)
                 .child(visual)
                 .into_any_element()
@@ -2230,7 +2230,7 @@ impl Preview {
                         .max_h(px(if text_only { 640. } else { 360. }))
                         .overflow_y_scroll()
                         .p_2()
-                        .rounded(theme::RADIUS_SM)
+                        .rounded(theme::radius_sm())
                         .bg(p.tile_bg)
                         .border_1()
                         .border_color(p.border)
@@ -2263,7 +2263,7 @@ impl Preview {
                     .id("folder-size-btn")
                     .px_3()
                     .py_1p5()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(p.hover)
                     .hover(|s| s.bg(p.pressed))
                     .cursor_pointer()
@@ -2282,7 +2282,7 @@ impl Preview {
                     .id("hash-btn")
                     .px_3()
                     .py_1p5()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(p.hover)
                     .hover(|s| s.bg(p.pressed))
                     .cursor_pointer()

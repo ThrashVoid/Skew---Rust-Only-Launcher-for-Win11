@@ -118,7 +118,7 @@ pub const CATS: [(Cat, L, &str); 13] = [
     (Cat::Shell, L::PanelBottom, "Dock ve masaüstü"),
     // (design 2.2, M19: people think "preview" or "Space", not "Skew Look", FAQ #14; the Files category's preview pane moved in)
     (Cat::Look, L::Eye, "Önizlemeler"),
-    (Cat::Addons, L::Package, "Eklentiler"),
+    (Cat::Addons, L::Send, "Skew Send"),
     // (design 2.2, M21: "General" and "Advanced" were junk drawers, and people looked in both for updates and backup; System holds
     // what is about the program on this PC, About and help the program itself and the help)
     (Cat::Advanced, L::Wrench, "Sistem"),
@@ -181,7 +181,7 @@ pub static SUBS: [SubInfo; 60] = [
     // transfer progress, faq-discord §1.22)
     s(Sub::FilesCopy, Cat::Files, L::Copy, "Kopyalama ve taşıma", "Sürükle-bırak, kopyalama motoru, ilerleme ve bildirimler", true),
     s(Sub::FilesArchives, Cat::Files, L::FileArchive, "Arşivler", "Arşivleri açma, sıkıştırma ve çıkarma", true),
-    s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu, üzerine gelince, önizlemede, Everything", true),
+    s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu", true),
     s(Sub::Tags, Cat::Files, L::Tag, "Etiketler", "Etiketlerin adları ve renkleri", true),
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
     s(Sub::FileTypes, Cat::Files, L::FileType, "Dosya türleri", "Hangi dosyanın hangi programla açılacağı", true),
@@ -217,7 +217,7 @@ pub static SUBS: [SubInfo; 60] = [
     s(Sub::AddonInalterm, Cat::Addons, L::SquareTerminal, "inalterm", "Skew Files'ın terminali olarak inalterm", true),
     s(Sub::AddonHypersnip, Cat::Addons, L::Scissors, "hypersnip", "Ekran alıntıları, çizim araçları, kendi ayarları", true),
     s(Sub::AddonHyperdrive, Cat::Addons, L::Cloud, "hyperdrive", "Bulut hesapları sürücü olarak", true),
-    s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
+    s(Sub::Ferry, Cat::Addons, L::Send, "Skew Send", "Yakındaki cihazlara dosya gönderme", true),
     s(Sub::Organizer, Cat::Files, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
     // System (design 1.11, M21): General's language and backup, the updates from About, Advanced's pages; the speed test is a part
     // of Diagnostics, the thumbnail cache of Performance, and "Developer" was named for what it held, the terminal and the editor
@@ -254,7 +254,8 @@ pub fn on_this_system(sub: Sub) -> bool {
         Sub::DockGeneral | Sub::DockLook | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::DockAltTab | Sub::Desktop | Sub::HyperSearch
             | Sub::WindowsExplorer | Sub::WindowsStartup | Sub::WindowsDialogs | Sub::ShortcutsGlobal | Sub::Updates
             // and does without these
-            | Sub::Overview | Sub::GeneralStartup | Sub::GeneralSeasonal | Sub::HyperMouse | Sub::Admin | Sub::Privacy | Sub::Ferry
+            | Sub::Diagnostics | Sub::Aliases
+            | Sub::Overview | Sub::GeneralStartup | Sub::GeneralSeasonal | Sub::HyperMouse | Sub::Admin | Sub::Privacy
             | Sub::Addons | Sub::AddonHyperDownload | Sub::AddonHyperTask | Sub::AddonInalterm | Sub::AddonHypersnip | Sub::AddonHyperdrive
     )
 }
