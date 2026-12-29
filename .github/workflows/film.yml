@@ -1,0 +1,93 @@
+# Skew's own drawings, sharp enough for a film: every panel without its glass, icons on their own, windows at four times the size.
+# They come back as one zip in the log, as whoever reads logs may not be able to download files.
+name: film
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [.github/workflows/film.yml]
+permissions:
+  contents: read
+concurrency:
+  group: film-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustup target add aarch64-pc-windows-msvc
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: film-${{ hashFiles('Cargo.lock') }}
+      - name: Finer pictures than the ones in the docs
+        shell: bash
+        run: |
+          sed -i 's/, 2\.0, !has("light"), 0\.0)/, 4.0, !has("light"), 0.0)/' crates/{tasks,debloat,video,view}/src/view.rs
+          sed -i 's/app("Notes", "Notes", "")/app("Microsoft.Windows.Photos_8wekyb3d8bbwe!App", "Photos", "")/' crates/shell/src/render.rs
+          sed -i 's/((CELL.0 as usize \* cols) as u32, (CELL.1 as usize \* rows) as u32)/((CELL.0 as usize * cols * 3) as u32, (CELL.1 as usize * rows * 3) as u32)/; s/offscreen(size.0, size.1, 1.0,/offscreen(size.0, size.1, 3.0,/; s/p.fill(p.area(), 0.0, if dark { color::rgb(0x3a3350) } else { color::rgb(0xcfd6e4) });//' crates/desktop/src/shots.rs
+          sed -i 's/(1920, 1080), 1\.25/(3840, 2160), 2.5/' crates/desktop/examples/desktop.rs
+          git diff --stat
+      - run: cargo build --release --locked -p skew-shell --target aarch64-pc-windows-msvc
+      - run: cargo build --release --locked -p skew-desktop --example desktop --target aarch64-pc-windows-msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: |
+            target/aarch64-pc-windows-msvc/release/skew.exe
+            target/aarch64-pc-windows-msvc/release/examples/desktop.exe
+          if-no-files-found: error
+  draw:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [layers, windows, desktop]
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: film
+          path: bin
+      - name: Draw
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $skew = (Get-ChildItem bin -Recurse -Filter skew.exe).FullName
+          $desk = (Get-ChildItem bin -Recurse -Filter desktop.exe).FullName
+          New-Item -ItemType Directory out | Out-Null
+          $i = [Drawing.Image]::FromFile("$pwd\docs\images\desktop-folds.jpg")
+          $b = New-Object Drawing.Bitmap 640, 640
+          $g = [Drawing.Graphics]::FromImage($b)
+          $g.DrawImage($i, (New-Object Drawing.Rectangle 0, 0, 640, 640), 700, 100, 800, 800, [Drawing.GraphicsUnit]::Pixel)
+          $b.Save("$pwd\cover.png"); $g.Dispose(); $b.Dispose(); $i.Dispose()
+          $valley = "crates\video\tests\valley.mp4"
+          function Run($exe) { $p = Start-Process $exe -ArgumentList $args[0] -PassThru -Wait -NoNewWindow; Write-Host "$($p.ExitCode) $($args[0] -join ' ')" }
+          switch ("${{ matrix.part }}") {
+            "layers" {
+              Run $skew (@("--render", "layers", "out", "bar", "bar-full", "start", "home", "quick", "search", "search:timer 10", "switcher", "market", "home-lyrics", "lyrics", "settings-look", "pill-timer", "pill-volume", "pill-next", "pill-agent", "pill-toast", "pill-code", "widget-memory", "widget-cpu", "scale=4", "cover=$pwd\cover.png"))
+            }
+            "windows" {
+              Run $skew @("--tasks", "--picture", "out\tasks.png", "dark", "main")
+              Run $skew @("--debloat", "--picture", "out\debloat.png", "dark", "main")
+              Run $skew @("--video", "--picture", "out\video.png", $valley, "dark")
+              Run $skew @("--view", "--picture", "out\view.png", $valley, "film", "dark")
+              foreach ($v in "scene", "start", "home", "market", "settings-look") { Run $skew @("--render", $v, "out\$v.png", "dark", "scale=3", "wall=docs\images\desktop-folds.jpg") }
+            }
+            "desktop" {
+              foreach ($v in "folds", "ridges", "snow", "ink", "sheet") { Run $desk @("--picture", "out\$v.png", $v) }
+            }
+          }
+          Get-ChildItem out | ForEach-Object { Write-Host "$($_.Length) $($_.Name)" }
+      - name: Hand over
+        shell: pwsh
+        run: |
+          Compress-Archive out\* all.zip
+          Write-Host "PICTURE all"
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\all.zip")) -split "(.{8000})" | Where-Object { $_ } | Write-Host
+          Write-Host "END"
