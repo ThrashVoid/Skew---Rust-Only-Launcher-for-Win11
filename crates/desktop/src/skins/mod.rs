@@ -15,7 +15,7 @@ use skew_skins::{Press, Running, Skin, Wish};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -37,6 +37,37 @@ pub fn near(file: &str) -> bool {
     !file.replace('/', "\\").starts_with("\\\\")
 }
 
+/// The skins in a folder, from there on. Not those that lie deeper than people put them.
+pub fn all(folder: &Path) -> Vec<String> {
+    fn walk(at: &Path, name: &str, deep: usize, out: &mut Vec<String>) {
+        let Ok(dir) = std::fs::read_dir(at) else { return };
+        for f in dir.flatten() {
+            let (Ok(kind), n) = (f.file_type(), f.file_name().to_string_lossy().into_owned()) else { continue };
+            let own = if name.is_empty() { n.clone() } else { format!("{name}\\{n}") };
+            if out.len() >= 500 || n.starts_with(['.', '@']) {
+                continue;
+            } else if kind.is_dir() && deep < 6 {
+                walk(&f.path(), &own, deep + 1, out);
+            } else if kind.is_file() && deep > 0 && n.to_lowercase().ends_with(".ini") && !n.eq_ignore_ascii_case("desktop.ini") {
+                out.push(own);
+            }
+        }
+    }
+    let mut out = vec![];
+    walk(folder, "", 0, &mut out);
+    out.sort_by_key(|f| f.to_lowercase());
+    out
+}
+/// `Clock\\Big\\Big.ini` is `Big`, and `Clock\\Big\\Dark.ini` is `Big · Dark`.
+pub fn name(file: &str) -> String {
+    let mut p = file.rsplit('\\');
+    let last = p.next().unwrap_or(file);
+    let last = last.rsplit_once('.').map_or(last, |l| l.0);
+    match p.next() {
+        Some(f) if !f.eq_ignore_ascii_case(last) => format!("{f} · {last}"),
+        _ => last.into(),
+    }
+}
 /// Read a skin and all that belongs to it. `file` is its path from the folder of skins on.
 pub fn read(folder: &Path, file: &str) -> Option<(Skin, Option<PathBuf>)> {
     let text = |p: &Path| {
@@ -98,6 +129,7 @@ struct One {
     worn: Worn,
     /// Its place in the settings.
     n: usize,
+    age: Option<SystemTime>,
     run: Running,
     brush: Brush,
     window: isize,
@@ -130,6 +162,8 @@ pub struct Skins {
     drag: Option<Drag>,
     /// What the list follows from.
     of: (Vec<Worn>, Vec<Monitor>),
+    /// When their files were written.
+    ages: Vec<Option<SystemTime>>,
     /// What skins wanted to start and were not allowed to.
     refused: Vec<String>,
     trouble: Vec<String>,
@@ -148,15 +182,18 @@ impl Skins {
     }
     /// Show these. Those that are there already stay as they are.
     pub fn wear(&mut self, want: &[Worn], screens: &[Monitor], class: PCWSTR) {
-        if self.of.0 == want && self.of.1 == screens {
+        let folder = pc::folder();
+        let ages: Vec<_> = want.iter().map(|w| std::fs::metadata(folder.join(&w.file)).and_then(|m| m.modified()).ok()).collect();
+        if self.of.0 == want && self.of.1 == screens && self.ages == ages {
             return;
         }
         let moved = self.of.1 != screens;
+        self.ages = ages;
         self.of = (want.to_vec(), screens.to_vec());
         let mut old = std::mem::take(&mut self.list);
         self.trouble.clear();
         for (n, w) in want.iter().enumerate() {
-            if let Some(i) = old.iter().position(|o| !moved && o.worn == *w) {
+            if let Some(i) = old.iter().position(|o| !moved && o.worn == *w && o.age == self.ages[n]) {
                 let mut o = old.remove(i);
                 o.n = n;
                 self.list.push(o);
@@ -164,14 +201,14 @@ impl Skins {
             }
             let screen = screens.iter().find(|m| if w.screen.is_empty() { m.primary } else { m.name == w.screen });
             let Some(m) = screen else { continue };
-            match One::new(w, n, m, class) {
+            match One::new(w, n, self.ages[n], m, class) {
                 Ok(o) => self.list.push(o),
                 Err(e) => self.trouble.push(format!("{}: {}", w.file, e.message())),
             }
         }
         if self.list.is_empty() {
             // Nothing stays behind for nobody.
-            *self = Skins { of: std::mem::take(&mut self.of), trouble: std::mem::take(&mut self.trouble), ..Skins::default() };
+            *self = Skins { of: std::mem::take(&mut self.of), ages: std::mem::take(&mut self.ages), trouble: std::mem::take(&mut self.trouble), ..Skins::default() };
         }
     }
     /// Whoever's turn it is. How many milliseconds until the next one's.
@@ -257,7 +294,7 @@ impl Skins {
             }
             WM_RBUTTONUP if o.run.takes(at, Press::Right) => Press::Right,
             WM_RBUTTONUP => {
-                crate::open_studio(&["widgets"]);
+                crate::open_studio(&["skins"]);
                 return Some(None);
             }
             WM_MBUTTONUP => Press::Middle,
@@ -287,7 +324,7 @@ impl Skins {
     }
 }
 impl One {
-    fn new(w: &Worn, n: usize, m: &Monitor, class: PCWSTR) -> Result<One> {
+    fn new(w: &Worn, n: usize, age: Option<SystemTime>, m: &Monitor, class: PCWSTR) -> Result<One> {
         let (skin, fonts) = read(&pc::folder(), &w.file).ok_or(Error::new(E_FAIL, "cannot be read"))?;
         let brush = Brush::new(fonts.as_deref())?;
         let window = unsafe {
@@ -301,6 +338,7 @@ impl One {
         Ok(One {
             worn: w.clone(),
             n,
+            age,
             run: Running::new(skin),
             brush,
             window,
@@ -393,14 +431,23 @@ impl One {
     }
 }
 
-/// How a skin looks after a few rounds, for people to look at. Behind it is `ground`.
-pub fn picture(folder: &Path, file: &str, k: f32) -> Result<Pixels> {
+/// The same, small enough for a card.
+pub fn small(folder: &Path, file: &str, rounds: usize) -> Option<Pixels> {
+    let p = picture(folder, file, 1.0, rounds).ok()?;
+    let k = (384.0 / p.w.max(1) as f32).min(216.0 / p.h.max(1) as f32);
+    let to = |v: u32| ((v as f32 * k).round() as u32).max(1);
+    Some(if k < 1.0 { p.shrink(to(p.w), to(p.h)) } else { p })
+}
+/// How a skin looks after so many rounds, for people to look at.
+pub fn picture(folder: &Path, file: &str, k: f32, rounds: usize) -> Result<Pixels> {
     let (skin, fonts) = read(folder, file).ok_or(Error::new(E_FAIL, "cannot be read"))?;
     let (mut run, pc) = (Running::new(skin), Pc::default());
     let mut brush = Brush::new(fonts.as_deref())?;
-    for _ in 0..3 {
+    for n in 0..rounds {
+        if n > 0 {
+            std::thread::sleep(Duration::from_millis(500));
+        }
         run.round(&pc, &brush);
-        std::thread::sleep(Duration::from_millis(500));
     }
     brush.draw(run.scene(), k)?;
     brush.pixels().ok_or(E_FAIL.into())

@@ -355,6 +355,16 @@ if ($there) {
   $null = (Ask).text -match "drawn (\d+) missing"; Check "nobody sees it, so it rests" ([int]$Matches[1] -eq $n)
   $cover.Kill(); Start-Sleep 2; Clear-Desk
 }
+$pack = "$env:TEMP\skew-pack"; $null = New-Item "$pack\Skins\Packed" -ItemType Directory -Force
+Set-Content "$pack\RMSKIN.ini" "[rmskin]`nName=Packed`nAuthor=Test`nLoadType=Skin`nLoad=Packed\Packed.ini"
+Set-Content "$pack\Skins\Packed\Packed.ini" "[Rainmeter]`nUpdate=1000`n[A]`nMeter=Image`nSolidColor=200,80,120`nW=80`nH=80"
+Set-Content "$pack\Skins\Packed\tool.exe" "no program"
+Compress-Archive "$pack\*" "$pack.zip" -Force; Move-Item "$pack.zip" "$pack.rmskin" -Force
+$window = Start-Process $Exe "--wallpaper","skins","$pack.rmskin" -PassThru
+Check "a package is unpacked and its skin shown" (Until { (Ask).text -match "skin Packed\\Packed.ini at .* size 80x80|skin Packed\\Packed.ini at .* drawn" } 15)
+Check "without the program in it" ((Test-Path "$env:SKEW_HOME\skins\Packed\Packed.ini") -and -not (Test-Path "$env:SKEW_HOME\skins\Packed\tool.exe"))
+Start-Sleep 3; Shot "9-wallpaper-skins-window"
+$null = $window.CloseMainWindow(); if (-not $window.WaitForExit(5000)) { $window.Kill() }
 Settings "scene:folds"; Change; Start-Sleep 2
 Check "without skins there are none" ((Ask).text -notmatch "(?m)^skin ")
 

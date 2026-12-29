@@ -1,15 +1,17 @@
 //! The window where wallpapers and widgets are chosen. Every change is on the desktop at once.
+use crate::skins::{self, pc};
 use crate::{host, shots};
 use skew_compose::Bitmap;
 use skew_core::color::Color;
 use skew_core::config::Config;
 use skew_core::date::Date;
-use skew_core::desktop::{day, Desktop, Fit, Kind, OnBattery, Play, Rest, Source, Turns, PICTURES, SCENES, VIDEOS};
+use skew_core::desktop::{day, Desktop, Fit, Kind, OnBattery, Play, Rest, Source, Turns, Worn, PICTURES, SCENES, VIDEOS};
 use skew_core::i18n::tr;
 use skew_core::{profile, rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, Monitor};
 use skew_platform::wins;
+use skew_skins::pack::{Pack, Package, Trouble};
 use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui, TOP};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -41,6 +43,12 @@ pub enum Rail {
     Size,
     Volume,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Walls,
+    Widgets,
+    Skins,
+}
 /// What the panel at the right is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -51,7 +59,7 @@ pub enum Tab {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
-    Page(bool),
+    Page(Page),
     On,
     Choose(String),
     ChooseOn(String, String),
@@ -79,6 +87,10 @@ pub enum Act {
     Rest(Rest),
     Program,
     Unrest(usize),
+    /// Lay a skin on the desktop, or take it off.
+    Wear(String),
+    Show(String),
+    Pack,
 }
 pub enum Msg {
     Thumb(String, Option<Pixels>),
@@ -93,10 +105,16 @@ pub enum Msg {
     /// What is open, and where somebody asked.
     Open((f32, f32), Vec<Rest>),
     Program(Rest),
+    /// The skins that are there.
+    Found(Vec<String>),
+    Skin(String, Option<Pixels>),
+    /// A package that could be read.
+    Package(Box<Package>),
+    Installed(std::result::Result<Pack, Trouble>),
 }
 pub struct Studio {
     cfg: Desktop,
-    widgets: bool,
+    page: Page,
     tab: Tab,
     typed: u32,
     picked: usize,
@@ -109,6 +127,11 @@ pub struct Studio {
     cards_in: Option<Color>,
     /// Where the sliders were drawn.
     rails: RefCell<HashMap<Rail, Rect>>,
+    skins: Vec<String>,
+    /// Taken off for as long as a new version of them is installed.
+    away: Vec<Worn>,
+    /// How that went.
+    news: String,
     sliding: Option<Rail>,
     sent: Instant,
     /// Only for a picture: nothing is written and nothing started.
@@ -116,10 +139,10 @@ pub struct Studio {
 }
 
 impl Studio {
-    fn new(cfg: Desktop, widgets: bool, dry: bool) -> Studio {
+    fn new(cfg: Desktop, page: Page, dry: bool) -> Studio {
         Studio {
             cfg,
-            widgets,
+            page,
             tab: Tab::Look,
             typed: 0,
             picked: 0,
@@ -129,6 +152,9 @@ impl Studio {
             cards: HashMap::new(),
             cards_in: None,
             rails: RefCell::default(),
+            skins: vec![],
+            away: vec![],
+            news: String::new(),
             sliding: None,
             sent: Instant::now(),
             dry,
@@ -142,7 +168,7 @@ impl Studio {
     /// Draw the widgets that can be chosen, in the colour of now.
     fn dress(&mut self, l: Link<Msg>) {
         let accent = crate::accent(&Config::load(&profile::settings(&util::data_dir())).look, None);
-        if self.widgets && self.cards_in != Some(accent) {
+        if self.page == Page::Widgets && self.cards_in != Some(accent) {
             self.cards_in = Some(accent);
             l.work(move |l| {
                 if let Ok(v) = shots::cards(0.75, accent) {
@@ -168,6 +194,37 @@ impl Studio {
             util::give_back();
         });
     }
+    /// Look which skins there are, and draw those that were not drawn yet.
+    fn find(&mut self, l: Link<Msg>) {
+        if self.page != Page::Skins || self.dry {
+            return;
+        }
+        let known: Vec<_> = self.asked.iter().filter_map(|a| a.strip_prefix(SKIN)).map(String::from).collect();
+        l.work(move |l| {
+            let folder = pc::folder();
+            let all = skins::all(&folder);
+            if !l.send(Msg::Found(all.clone())) {
+                return;
+            }
+            for f in all.into_iter().filter(|f| !known.contains(f)) {
+                let p = skins::small(&folder, &f, 1);
+                if !l.send(Msg::Skin(f, p)) {
+                    return;
+                }
+            }
+            util::give_back();
+        });
+    }
+    fn worn(&self) -> Option<&Worn> {
+        self.cfg.skins.get(self.picked)
+    }
+    /// How large the chosen one is.
+    fn scale(&mut self) -> Option<&mut f32> {
+        match self.page {
+            Page::Skins => self.cfg.skins.get_mut(self.picked).map(|w| &mut w.scale),
+            _ => self.cfg.widgets.get_mut(self.picked).map(|w| &mut w.scale),
+        }
+    }
     fn save(&mut self) {
         if self.dry {
             return;
@@ -180,6 +237,11 @@ impl Studio {
                 if m.kind == n.kind {
                     (m.x, m.y, m.screen) = (n.x, n.y, n.screen);
                 }
+            }
+        }
+        for s in &mut self.cfg.skins {
+            if let Some(n) = now.skins.iter().find(|n| n.file == s.file) {
+                (s.x, s.y, s.screen) = (n.x, n.y, n.screen.clone());
             }
         }
         let _ = self.cfg.save(&path);
@@ -199,7 +261,10 @@ impl Studio {
             Rail::Hue => p.hue / 2.0 + 0.5,
             Rail::Sharpness => p.sharpness / 2.0 + 0.5,
             Rail::Volume => self.cfg.sound.volume,
-            Rail::Size => self.cfg.widgets.get(self.picked).map_or(0.5, |w| (w.scale - 0.5) / 1.5),
+            Rail::Size => {
+                let of = if self.page == Page::Skins { self.worn().map(|w| w.scale) } else { self.cfg.widgets.get(self.picked).map(|w| w.scale) };
+                of.map_or(0.5, |s| (s - 0.5) / 1.5)
+            }
         }
     }
     fn slide(&mut self, r: Rail, x: f32) {
@@ -218,9 +283,9 @@ impl Studio {
             Rail::Sharpness => p.sharpness = v * 2.0 - 1.0,
             Rail::Volume => self.cfg.sound.volume = (v * 50.0).round() / 50.0,
             Rail::Size => {
-                if let Some(w) = self.cfg.widgets.get_mut(self.picked) {
+                if let Some(s) = self.scale() {
                     // In steps, so that two can be made the same size.
-                    w.scale = ((0.5 + v * 1.5) * 20.0).round() / 20.0;
+                    *s = ((0.5 + v * 1.5) * 20.0).round() / 20.0;
                 }
             }
         }
@@ -286,7 +351,26 @@ impl Studio {
     fn side(&self, ui: &mut Ui<Act>, mut a: Rect) {
         self.switch(ui, a.cut_top(30.0), tr("Living desktop"), self.cfg.on, Act::On);
         a.cut_top(12.0);
-        if self.widgets {
+        if self.page == Page::Skins {
+            self.switch(ui, a.cut_top(30.0), tr("Keep skins in place"), self.cfg.locked, Act::Lock);
+            a.cut_top(14.0);
+            ui.text(tr("On the desktop"), a.cut_top(22.0), 12.5, 500, ui.c.dim);
+            let mut foot = a.cut_bottom(if self.worn().is_some() { 194.0 } else { 100.0 });
+            match self.cfg.skins.len() {
+                0 => ui.text(tr("Nothing here yet"), a.cut_top(30.0), 13.0, 400, ui.c.faint),
+                n => ui.list("worn", rect(a.x - 8.0, a.y, a.w + 16.0, a.h), 34.0, n),
+            }
+            foot.cut_top(10.0);
+            if let Some(w) = self.worn() {
+                self.slider(ui, &mut foot, tr("Size"), &skew_core::i18n::percent((w.scale * 100.0).round()), Rail::Size);
+                foot.cut_top(2.0);
+                ui.button(foot.cut_top(32.0), None, tr("Remove"), skew_window::Kind::Normal, Act::Wear(w.file.clone()));
+                foot.cut_top(12.0);
+            }
+            self.hint(ui, foot, if self.news.is_empty() { tr("Drop .rmskin files here to add them. A click puts a skin on the desktop, another one takes it off.") } else { &self.news });
+            return;
+        }
+        if self.page == Page::Widgets {
             self.switch(ui, a.cut_top(30.0), tr("Keep widgets in place"), self.cfg.locked, Act::Lock);
             a.cut_top(14.0);
             ui.text(tr("On the desktop"), a.cut_top(22.0), 12.5, 500, ui.c.dim);
@@ -454,6 +538,10 @@ impl Studio {
     }
 }
 
+/// In front of the names of skins, among those of wallpapers.
+const SKIN: &str = "skin:";
+/// Where new skins go, one after the other.
+const PLACES: [(f32, f32); 8] = [(0.96, 0.06), (0.96, 0.45), (0.96, 0.84), (0.6, 0.06), (0.6, 0.45), (0.2, 0.06), (0.2, 0.45), (0.2, 0.84)];
 const TEXT: skew_window::Id = "text";
 const UNTIL: skew_window::Id = "until";
 /// How many cards lie next to each other in this width.
@@ -470,8 +558,8 @@ impl App for Studio {
         let mut a = ui.area();
         let mut top = ui.top(a.cut_top(TOP));
         top.cut_left(20.0);
-        for (n, w) in [("Wallpaper", false), ("Widgets", true)] {
-            let (n, on) = (tr(n), self.widgets == w);
+        for (n, w) in [("Wallpaper", Page::Walls), ("Widgets", Page::Widgets), ("Skins", Page::Skins)] {
+            let (n, on) = (tr(n), self.page == w);
             let r = top.cut_left(ui.p.measure(n, 14.0, 600) + 32.0).inset(0.0, 10.0);
             if on {
                 ui.p.fill(r, r.h / 2.0, ui.c.track);
@@ -485,8 +573,12 @@ impl App for Studio {
         self.side(ui, side.inset(22.0, 6.0));
         a.cut_left(12.0);
         a.cut_right(8.0);
-        let n = if self.widgets { Kind::ALL.len() } else { self.choices().len() + 1 };
-        ui.list(if self.widgets { "kinds" } else { "walls" }, a, CARD, n.div_ceil(COLS));
+        let (list, n) = match self.page {
+            Page::Walls => ("walls", self.choices().len() + 1),
+            Page::Widgets => ("kinds", Kind::ALL.len()),
+            Page::Skins => ("skins", self.skins.len() + 1),
+        };
+        ui.list(list, a, CARD, n.div_ceil(COLS));
     }
     fn row(&self, list: skew_window::Id, i: usize, r: Rect, ui: &mut Ui<Act>) {
         if list == "placed" {
@@ -497,6 +589,16 @@ impl App for Studio {
             }
             ui.text(tr(w.kind.name()), q.inset(16.0, 0.0), 13.0, if i == self.picked { 600 } else { 500 }, ui.c.text);
             ui.spot(q, tr(w.kind.name()), Some(11.0), Act::Pick(i));
+            return;
+        }
+        if list == "worn" {
+            let Some(w) = self.cfg.skins.get(i) else { return };
+            let (q, name) = (r.inset(2.0, 1.0), skins::name(&w.file));
+            if i == self.picked {
+                ui.p.fill(q, 11.0, ui.c.track);
+            }
+            ui.text(&name, q.inset(16.0, 0.0), 13.0, if i == self.picked { 600 } else { 500 }, ui.c.text);
+            ui.spot(q, &name, Some(11.0), Act::Pick(i));
             return;
         }
         if list == "rests" {
@@ -519,6 +621,27 @@ impl App for Studio {
                     ui.p.fill_gradient(a, 11.0, &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
                     if let Some(b) = self.cards.get(k) {
                         ui.p.image_fit(b, a.inset(12.0, 9.0), 1.0);
+                    }
+                });
+                continue;
+            }
+            if list == "skins" {
+                let Some(f) = self.skins.get(n) else {
+                    if n == self.skins.len() {
+                        self.card(ui, c, tr("Add a skin"), false, Act::Pack, |ui, a| {
+                            ui.p.fill(a, 11.0, ui.c.track);
+                            ui.p.icon('\u{E710}', a, 20.0, ui.c.text);
+                        });
+                    }
+                    break;
+                };
+                let on = self.cfg.skins.iter().any(|w| w.file == *f);
+                self.card(ui, c, &skins::name(f), on, Act::Wear(f.clone()), |ui, a| {
+                    ui.p.fill_gradient(a, 11.0, &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
+                    match self.thumbs.get(&format!("{SKIN}{f}")) {
+                        Some(Some(b)) => ui.p.image_fit(b, a.inset(12.0, 9.0), 1.0),
+                        Some(None) => ui.p.icon('\u{E783}', a, 20.0, skew_core::color::Color::WHITE),
+                        None => {}
                     }
                 });
                 continue;
@@ -562,8 +685,11 @@ impl App for Studio {
     fn act(&mut self, act: Act, how: How, cx: &mut Cx<Self>) {
         match act {
             Act::Page(w) => {
-                self.widgets = w;
+                self.page = w;
+                self.picked = 0;
+                self.news.clear();
                 self.dress(cx.link());
+                self.find(cx.link());
                 self.fields(cx);
                 return;
             }
@@ -709,6 +835,39 @@ impl App for Studio {
                 });
                 return;
             }
+            Act::Wear(f) if how.button == Button::Right => {
+                cx.menu(how.at, vec![Item::new('\u{E8B7}', tr("Show in folder"), Act::Show(f))]);
+                return;
+            }
+            Act::Wear(f) => {
+                let all = &mut self.cfg.skins;
+                match all.iter().position(|w| w.file == f) {
+                    Some(i) => {
+                        all.remove(i);
+                        self.picked = self.picked.min(all.len().saturating_sub(1));
+                    }
+                    None => {
+                        let at = PLACES.into_iter().find(|p| !all.iter().any(|w| w.screen.is_empty() && (w.x, w.y) == *p)).unwrap_or((0.5, 0.5));
+                        all.push(Worn { file: f, x: at.0, y: at.1, ..Worn::default() });
+                        self.picked = all.len() - 1;
+                        self.cfg.on = true;
+                        cx.see("worn", self.picked);
+                    }
+                }
+            }
+            Act::Show(f) => {
+                util::reveal(&pc::folder().join(f).display().to_string());
+                return;
+            }
+            Act::Pack => {
+                let owner = cx.window();
+                cx.link().work(move |l| {
+                    if let Some(f) = files(owner, Pick::Skin).pop() {
+                        unpack(&l, &f);
+                    }
+                });
+                return;
+            }
             Act::Rest(r) => self.cfg.rests.push(r),
             Act::Unrest(i) => {
                 if i < self.cfg.rests.len() {
@@ -744,7 +903,7 @@ impl App for Studio {
     }
     fn key(&mut self, k: Key, cx: &mut Cx<Self>) -> bool {
         match k.code {
-            0x2E if self.widgets && cx.focused().is_none() => self.act(Act::Remove(self.picked), How::default(), cx),
+            0x2E if self.page == Page::Widgets && cx.focused().is_none() => self.act(Act::Remove(self.picked), How::default(), cx),
             _ => return false,
         }
         true
@@ -801,6 +960,60 @@ impl App for Studio {
                     self.save();
                 }
             }
+            Msg::Found(all) => {
+                self.asked.extend(all.iter().map(|f| format!("{SKIN}{f}")).filter(|f| !self.asked.contains(f)).collect::<Vec<_>>());
+                self.skins = all;
+            }
+            Msg::Skin(f, p) => {
+                self.thumbs.insert(format!("{SKIN}{f}"), p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
+                cx.only_rows("skins");
+            }
+            Msg::Package(p) => {
+                // Windows moves no folder out of which a font is shown.
+                let new = |w: &Worn| p.about.folders.iter().any(|f| w.file.split('\\').next().is_some_and(|o| o.eq_ignore_ascii_case(f)));
+                let (away, stay): (Vec<_>, Vec<_>) = self.cfg.skins.drain(..).partition(new);
+                self.cfg.skins = stay;
+                let wait = !away.is_empty();
+                if wait {
+                    self.away.extend(away);
+                    self.save();
+                }
+                cx.link().work(move |l| {
+                    if wait {
+                        std::thread::sleep(Duration::from_millis(800));
+                    }
+                    l.send(Msg::Installed(p.install(&pc::folder(), &util::data_dir().join("skins-before"))));
+                });
+            }
+            Msg::Installed(done) => {
+                if !self.away.is_empty() {
+                    let away = std::mem::take(&mut self.away);
+                    self.cfg.skins.extend(away);
+                    self.save();
+                }
+                self.news = match done {
+                    Ok(p) => {
+                        // Drawn again, since they may look different.
+                        let old = |f: &str| f.strip_prefix(SKIN).is_some_and(|f| p.skins.iter().any(|s| s.eq_ignore_ascii_case(f)));
+                        self.asked.retain(|a| !old(a));
+                        self.page = Page::Skins;
+                        self.find(cx.link());
+                        // Those it was made for see it at once.
+                        if let Some(f) = p.first.filter(|f| !self.cfg.skins.iter().any(|w| w.file == *f)) {
+                            self.act(Act::Wear(f), How::default(), cx);
+                        }
+                        let made = if p.author.is_empty() { p.name } else { format!("{} · {}", p.name, p.author) };
+                        if p.programs > 0 {
+                            format!("{made}\n{}", tr("Programs in it were left out, so some of it may not work."))
+                        } else {
+                            made
+                        }
+                    }
+                    Err(Trouble::Broken | Trouble::Empty | Trouble::Outside) => tr("This is not a skin that can be used here.").into(),
+                    Err(Trouble::TooLarge) => tr("This file is too large.").into(),
+                    Err(Trouble::Disk(why)) => why,
+                };
+            }
             Msg::Front => {
                 util::foreground(hwnd(cx.window()));
                 cx.still();
@@ -817,10 +1030,17 @@ impl App for Studio {
             self.asked.retain(|c| !c.is_empty());
             self.look(cx.link());
             self.dress(cx.link());
+            self.find(cx.link());
             self.fields(cx);
         }
     }
     fn dropped(&mut self, files: Vec<String>, _: Option<Act>, cx: &mut Cx<Self>) {
+        let (skins, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| packed(f));
+        // One after the other: each may have to take others off the desktop.
+        if !skins.is_empty() {
+            self.page = Page::Skins;
+            cx.link().work(move |l| skins.iter().for_each(|f| unpack(&l, f)));
+        }
         self.add(files, cx);
     }
 }
@@ -845,6 +1065,16 @@ impl Studio {
     }
 }
 
+fn packed(f: &str) -> bool {
+    f.rsplit('.').next().is_some_and(|e| ["rmskin", "zip"].iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+/// Look into a package. Blocks.
+fn unpack(l: &Link<Msg>, file: &str) {
+    l.send(match Package::open(file.as_ref()) {
+        Ok(p) => Msg::Package(Box::new(p)),
+        Err(e) => Msg::Installed(Err(e)),
+    });
+}
 fn rest(path: &str) -> Rest {
     Rest { exe: path.rsplit('\\').next().unwrap_or(path).into(), name: wins::describe(path) }
 }
@@ -884,6 +1114,7 @@ enum Pick {
     Photo,
     Folder,
     Program,
+    Skin,
 }
 /// Let somebody choose files. Blocks.
 fn files(owner: isize, what: Pick) -> Vec<String> {
@@ -896,8 +1127,9 @@ fn files(owner: isize, what: Pick) -> Vec<String> {
                 d.Show(Some(hwnd(owner)))?;
                 return Ok(vec![util::take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?)]);
             }
-            if what == Pick::Program {
-                d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("*.exe"), pszSpec: w!("*.exe") }])?;
+            if let Pick::Program | Pick::Skin = what {
+                let ends = if what == Pick::Skin { w!("*.rmskin;*.zip") } else { w!("*.exe") };
+                d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: ends, pszSpec: ends }])?;
                 d.SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
                 d.Show(Some(hwnd(owner)))?;
                 return Ok(vec![util::take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?)]);
@@ -916,9 +1148,15 @@ fn files(owner: isize, what: Pick) -> Vec<String> {
     ask().unwrap_or_default()
 }
 
-/// `skew --wallpaper`, on the page for widgets with `widgets`.
+/// `skew --wallpaper`, on the page for widgets with `widgets`, and on the one for skins with `skins`, behind
+/// which packages to install can stand.
 pub fn open(args: &[String]) -> Result<()> {
-    let widgets = args.first().is_some_and(|a| a == "widgets");
+    let page = match args.first().map(String::as_str) {
+        Some("widgets") => Page::Widgets,
+        Some("skins") => Page::Skins,
+        _ => Page::Walls,
+    };
+    let packs: Vec<_> = args.iter().skip(1).filter(|a| packed(a)).cloned().collect();
     unsafe {
         let front = CreateEventW(None, false, false, w!("Local\\SkewWallpaper-Show"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -926,9 +1164,13 @@ pub fn open(args: &[String]) -> Result<()> {
         }
         let front = front.0 as isize;
         run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 600.0) }, move |l| {
-            let mut s = Studio::new(Desktop::load(&Desktop::path(&util::data_dir())), widgets, false);
+            let mut s = Studio::new(Desktop::load(&Desktop::path(&util::data_dir())), page, false);
             s.look(l.clone());
             s.dress(l.clone());
+            s.find(l.clone());
+            if !packs.is_empty() {
+                l.work(move |l| packs.iter().for_each(|f| unpack(&l, f)));
+            }
             l.work(|l| wallpapers(|| l.send(Msg::Another)));
             l.work(move |l| while WaitForSingleObject(HANDLE(front as _), INFINITE) == WAIT_OBJECT_0 && l.send(Msg::Front) {});
             s
@@ -936,8 +1178,8 @@ pub fn open(args: &[String]) -> Result<()> {
     }
 }
 /// How that window looks, without one.
-pub fn picture(widgets: bool, tab: Tab, dark: bool) -> Result<Pixels> {
-    let mut s = Studio::new(shots::full("folds"), widgets, true);
+pub fn picture(page: Page, tab: Tab, dark: bool) -> Result<Pixels> {
+    let mut s = Studio::new(shots::full("folds"), page, true);
     s.tab = tab;
     if tab == Tab::Look {
         // With what is there for files.
@@ -948,7 +1190,7 @@ pub fn picture(widgets: bool, tab: Tab, dark: bool) -> Result<Pixels> {
         s.cfg.turns = Turns { every: 60, shuffle: true, items: vec!["scene:folds".into(), "scene:snow".into(), "scene:ink".into()] };
         s.cfg.dark = "scene:ink".into();
     }
-    if widgets {
+    if page == Page::Widgets {
         s.cards = shots::cards(1.0, shots::usual())?.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
     }
     for c in s.choices() {
@@ -956,7 +1198,17 @@ pub fn picture(widgets: bool, tab: Tab, dark: bool) -> Result<Pixels> {
         let p = shots::apart(move || shots::wallpaper(&Source::parse(&of), (512, 288), Fit::Fill, &Play::default())).ok();
         s.thumbs.insert(c, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
     }
-    s.picked = 1;
+    if page == Page::Skins {
+        // Those of the tests, as if somebody had them.
+        let folder = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/skins"));
+        s.skins = skins::all(folder);
+        for f in &s.skins {
+            let p = skins::small(folder, f, 3);
+            s.thumbs.insert(format!("{SKIN}{f}"), p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
+        }
+        s.cfg.skins = s.skins.iter().map(|f| Worn { file: f.clone(), ..Worn::default() }).collect();
+    }
+    s.picked = if page == Page::Skins { 0 } else { 1 };
     s.cfg.play.saturation = 0.2;
     snapshot(&s, SIZE, 2.0, dark, 0.0)
 }

@@ -20,13 +20,14 @@ fn main() -> windows::core::Result<()> {
                 skew_core::i18n::set_language(l);
             }
             let p = match rest[1].as_str() {
-                "choose" => studio::picture(false, studio::Tab::Look, dark)?,
-                "sound" => studio::picture(false, studio::Tab::Sound, dark)?,
-                "turns" => studio::picture(false, studio::Tab::Turns, dark)?,
-                "pauses" => studio::picture(false, studio::Tab::Rests, dark)?,
-                "widgets" => studio::picture(true, studio::Tab::Look, dark)?,
+                "choose" => studio::picture(studio::Page::Walls, studio::Tab::Look, dark)?,
+                "sound" => studio::picture(studio::Page::Walls, studio::Tab::Sound, dark)?,
+                "turns" => studio::picture(studio::Page::Walls, studio::Tab::Turns, dark)?,
+                "pauses" => studio::picture(studio::Page::Walls, studio::Tab::Rests, dark)?,
+                "skins" => studio::picture(studio::Page::Skins, studio::Tab::Look, dark)?,
+                "widgets" => studio::picture(studio::Page::Widgets, studio::Tab::Look, dark)?,
                 "sheet" => shots::sheet(dark)?,
-                "skin" => skins::picture(rest[2].as_ref(), &rest[3], 2.0)?,
+                "skin" => skins::picture(rest[2].as_ref(), &rest[3], 2.0, 3)?,
                 scene => shots::desktop(shots::full(scene), (1920, 1080), 1.25, dark)?,
             };
             return skew_platform::image::save_png(rest[0].as_ref(), &p);

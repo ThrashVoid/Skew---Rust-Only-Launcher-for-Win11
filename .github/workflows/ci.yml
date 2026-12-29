@@ -165,9 +165,9 @@ jobs:
           foreach ($t in "dark","light") { foreach ($v in "main","review","apps","undo") { .\target\fast\examples\debloat.exe --picture "views\debloat-$v-$t.png" $t $v 2>&1 | Write-Host } }
           foreach ($l in "de","ru") { .\target\fast\examples\debloat.exe --picture "views\debloat-main-$l.png" $l small 2>&1 | Write-Host }
           .\target\fast\examples\desktop.exe --picture "views\desktop-skin.png" skin (Resolve-Path crates\desktop\examples\skins).Path "Tryout\Tryout.ini" 2>&1 | Write-Host
-          foreach ($v in "folds","ridges","snow","ink","choose","sound","turns","pauses","widgets","sheet") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v.png" $v 2>&1 | Write-Host }
+          foreach ($v in "folds","ridges","snow","ink","choose","sound","turns","pauses","widgets","skins","sheet") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v.png" $v 2>&1 | Write-Host }
           .\target\fast\examples\desktop.exe --picture "views\desktop-choose-light-de.png" choose light de 2>&1 | Write-Host
-          foreach ($v in "sound","turns","pauses") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v-light-ru.png" $v light ru 2>&1 | Write-Host }
+          foreach ($v in "sound","turns","pauses","skins") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v-light-ru.png" $v light ru 2>&1 | Write-Host }
           .\target\fast\examples\desktop.exe --picture "views\desktop-sheet-light.png" sheet light 2>&1 | Write-Host
           # The blocky look.
           foreach ($v in "scene","home","start","quick","settings-look","settings-bar","market","welcome1") {
@@ -185,7 +185,7 @@ jobs:
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 views view-*.png
         shell: pwsh
-      - run: .\scripts\show-pictures.ps1 views desktop-skin.png
+      - run: .\scripts\show-pictures.ps1 views desktop-skin*.png
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
