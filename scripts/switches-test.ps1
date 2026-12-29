@@ -102,13 +102,13 @@ Check "it works where it was found" ((Flip "Show recent files") -and (Flip "Show
 [Windows.Forms.SendKeys]::SendWait("{ESC}")
 Check "Escape ends the search and not the settings" (Wait 5 { $null -ne (Is "Week starts on Monday") })
 Settings "Appearance"; $null = Point $dock "See-through"
-Check "a ready-made look is taken" (Wait 5 { (Get-Content $config -Raw) -match "(?m)^tint = 0\.34" }); Shot "settings-clear"
-Settings "Bar"; $null = Point $dock "Left"
+Check "a ready-made look is taken" (Wait 5 { (Get-Content $config -Raw) -match "(?m)^tint = 0\.45" }); Shot "settings-clear"
+Settings "Bar"; $null = Point $dock "Left, Alignment"
 Check "the dock goes to the left" (Wait 5 { (Get-Content $config -Raw) -match '(?m)^align = "left"' }); Start-Sleep 1; Shot "dock-left"
-$null = Point $dock "Middle"
+$null = Point $dock "Middle, Alignment"
 Check "and back to the middle" (Wait 5 { (Get-Content $config -Raw) -match '(?m)^align = "middle"' })
 Settings "Appearance"; $null = Point $dock "Glass"
-Check "the usual look is back" (Wait 5 { (Get-Content $config -Raw) -notmatch "(?m)^tint = 0\.34" })
+Check "the usual look is back" (Wait 5 { (Get-Content $config -Raw) -notmatch "(?m)^tint = 0\.45" })
 
 Say "Every switch"
 # These do more than change Skew: Explorer would leave, or the taskbar of Windows come back over the dock.

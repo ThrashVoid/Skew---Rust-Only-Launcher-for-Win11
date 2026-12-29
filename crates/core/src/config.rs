@@ -603,7 +603,7 @@ impl Ready {
         (l.skin, l.glass, l.tint, l.corners, l.shadow, l.colourful) = (usual.skin, usual.glass, usual.tint, usual.corners, usual.shadow, usual.colourful);
         match self {
             Ready::Glass => {}
-            Ready::Clear => (l.tint, l.shadow) = (0.34, false),
+            Ready::Clear => (l.tint, l.shadow) = (0.45, false),
             Ready::Colourful => (l.tint, l.colourful) = (0.74, true),
             Ready::Plain => (l.glass, l.corners, l.shadow) = (Glass::Solid, Corners::Soft, false),
             Ready::Blocks => l.skin = Skin::Pixel,
