@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "skew-compose"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-motion",
  "skew-shapes",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "skew-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -137,11 +137,11 @@ dependencies = [
 
 [[package]]
 name = "skew-cut"
-version = "0.1.4"
+version = "0.1.5"
 
 [[package]]
 name = "skew-debloat"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-compose",
  "skew-core",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "skew-desktop"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde_json",
  "skew-compose",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "skew-files"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "skew-ground"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-core",
  "skew-platform",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "skew-market"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde_json",
  "skew-core",
@@ -194,11 +194,11 @@ dependencies = [
 
 [[package]]
 name = "skew-motion"
-version = "0.1.4"
+version = "0.1.5"
 
 [[package]]
 name = "skew-platform"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-core",
  "voidpad-core",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "skew-play"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-cut",
  "skew-platform",
@@ -219,14 +219,14 @@ dependencies = [
 
 [[package]]
 name = "skew-shapes"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "skew-shell"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde_json",
  "skew-compose",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "skew-tasks"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-compose",
  "skew-core",
@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "skew-video"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-compose",
  "skew-core",
@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "skew-view"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "skew-window"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "skew-compose",
  "skew-core",

@@ -2,7 +2,7 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
-## Not published yet
+## 0.1.5
 
 - Start, search, quick settings and every other panel open faster. They still grow out of the dock, but the way there takes about two thirds of the time.
 - "Open file location", "Show in folder", folders in the search and the Recycle Bin on the desktop open in Skew Files, with the file selected, instead of File Explorer.
@@ -10,6 +10,9 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 - Settings are easier to find your way in: the pages stand in groups, a search field finds every setting on every page, and just typing is enough to search. What Skew takes over from Windows has a page of its own. Appearance, Bar, Home panel, Start and search, and Notifications have "Start over", which keeps what you pinned, hid or muted.
 - Much more to make your own. Five ready-made looks to take with one click; round, soft or sharp corners; glass in the accent colour; the shadow on or off. The dock at the left, in the middle or at the right, its distance from the edge and the space between its islands; how long it stays when it hides; lines, dots or nothing under open apps; how much icons grow. The clock with seconds, and beside it the day, the date or nothing. Start with five to eight apps in a row, and without the row of Skew's own tools.
 - An app that was installed just before Skew started shows up in Start within seconds. Before, it could be missing for ten minutes. A folder opened from Start gets the keyboard more reliably, and moving Skew to another folder with the setup leaves no old copy behind.
+- While Skew runs, everything opens in Skew Files: ZIP and TAR files, "Show in folder" with the file selected, This PC, the Recycle Bin, Win+E, and windows other programs open with explorer.exe. "Open folders with Skew" is switched on once for everybody; whoever turns it off keeps it off. The Control Panel and the Open and Save windows of other programs stay with Windows, and File Explorer is back when Skew ends.
+- One copy of Skew Files waits without a window, so folders open faster. It ends with Skew, or when the switch is turned off.
+- Skew Files has Skew Send, which sends files to devices nearby. It is off, and opens no network port until it is switched on. Its settings are shorter, and it has six ready-made looks, a setting for round corners, the colour of folders and a blurred picture as the background.
 
 ## 0.1.4
 

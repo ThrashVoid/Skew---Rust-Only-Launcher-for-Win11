@@ -540,7 +540,7 @@ function Verbs($is, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while 
 # Where a folder really opens: ours is a process of its own, and one of it may wait without a window.
 function InSkew {
   # One that came late, from the folder before, would count for this one.
-  $late = @(Get-Process skewfiles -ErrorAction SilentlyContinue)
+  $late = @(Get-Process skewfiles -ErrorAction SilentlyContinue | Where-Object { [Desk]::Windows($_.Id) })
   if ($late) { Say "      $($late.Count) explorer still there from before"; $late | Stop-Process -Force -ErrorAction SilentlyContinue }
   # What opens a folder is read by Windows a moment after it is told of the change.
   Start-Sleep 1
