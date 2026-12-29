@@ -185,6 +185,8 @@ jobs:
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 views view-*.png
         shell: pwsh
+      - run: .\scripts\show-pictures.ps1 views desktop-skin.png
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: views
@@ -512,6 +514,9 @@ jobs:
           name: wallpaper
           path: bin
       - run: .\scripts\wallpaper-test.ps1 -Exe bin\desktop.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop 9-wallpaper-skin*.png
+        if: always()
         shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()

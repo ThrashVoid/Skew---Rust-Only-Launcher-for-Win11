@@ -925,7 +925,7 @@ pub fn open(args: &[String]) -> Result<()> {
             return SetEvent(front);
         }
         let front = front.0 as isize;
-        run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 570.0) }, move |l| {
+        run(Options { name: "Skew.Wallpaper", size: SIZE, least: (760.0, 600.0) }, move |l| {
             let mut s = Studio::new(Desktop::load(&Desktop::path(&util::data_dir())), widgets, false);
             s.look(l.clone());
             s.dress(l.clone());
