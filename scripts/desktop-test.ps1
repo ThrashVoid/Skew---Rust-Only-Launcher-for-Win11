@@ -537,6 +537,11 @@ function Verb { (Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContin
 function Verbs($is, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (((Verb) -eq "skewfiles") -eq $is) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
 # Where a folder really opens: ours is a process of its own.
 function InSkew {
+  # One that came late, from the folder before, would count for this one.
+  $late = @(Get-Process skewfiles -ErrorAction SilentlyContinue)
+  if ($late) { Say "      $($late.Count) explorer still there from before"; $late | Stop-Process -Force -ErrorAction SilentlyContinue }
+  # What opens a folder is read by Windows a moment after it is told of the change.
+  Start-Sleep 1
   Start-Process "$env:SystemRoot\Media"; $ours = $false
   foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
