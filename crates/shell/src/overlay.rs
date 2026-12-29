@@ -374,6 +374,7 @@ impl Overlay {
                     let spring = match panel {
                         _ if held || unseen => None,
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
+                        _ if grown.is_some() => motion.open(),
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
@@ -442,7 +443,7 @@ impl Overlay {
                         s.hang(&cx, r, hangs(st, &p.what).then_some(p.from), edge)?;
                     }
                     let quick = same || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
-                    s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.panel()) })?;
+                    s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.open()) })?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);

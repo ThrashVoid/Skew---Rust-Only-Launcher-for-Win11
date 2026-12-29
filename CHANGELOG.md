@@ -2,6 +2,10 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## Not published yet
+
+- Start, search, quick settings and every other panel open faster. They still grow out of the dock, but the way there takes about two thirds of the time.
+
 ## 0.1.4
 
 - Start comes out of its own button and goes back into it, wherever the section with the button stands and at either edge of the screen. Before, it took the place of the pill in the middle.

@@ -997,7 +997,7 @@ impl Surface {
         for v in [&self.page.root, &self.page.above] {
             fade(v, Some(0.0), 1.0, into, out.mul_f32(0.5))?;
         }
-        self.glass.move_to(self.shape(cx, self.rect), cx.motion.panel())
+        self.glass.move_to(self.shape(cx, self.rect), cx.motion.open())
     }
     /// Go back into the button. `false`: it has none, or nothing is to move.
     pub fn go_home(&self, cx: &Cx) -> Result<bool> {
@@ -1047,7 +1047,7 @@ impl Surface {
                     fade(v, Some(0.0), 1.0, into, out.mul_f32(0.5))?;
                     // It opens up together with the glass.
                     v.SetCenterPoint(Vector3 { X: next.size.w * ax, Y: next.size.h * ay, Z: 0.0 })?;
-                    zoom(v, Some(0.95), 1.0, into * 3)?;
+                    zoom(v, Some(0.95), 1.0, into * 2)?;
                 }
             }
             let was = std::mem::replace(&mut self.page, next);
