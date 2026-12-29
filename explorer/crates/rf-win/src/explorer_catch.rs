@@ -40,7 +40,8 @@ static HANDLER: Mutex<Option<Box<dyn Fn(Caught) + Send>>> = Mutex::new(None);
 
 /// How often the windows that wait are looked at. There is no timer while none waits.
 const LOOK_EVERY_MS: u32 = 50;
-/// How long a folder's window may still name the item to select. With one it is taken over at once.
+/// How long a folder's window may still name the item to select, from when its folder can be read (a busy PC takes a while until
+/// then, and the item is named later still). With one it is taken over at once.
 const SETTLE: Duration = Duration::from_millis(600);
 /// How long a window that is not ready yet is tried again.
 const GIVE_UP: Duration = Duration::from_secs(4);
@@ -104,9 +105,10 @@ pub fn opens_folders() -> bool {
 }
 
 thread_local! {
-    /// Windows seen (shown at least once), and those waiting to be read: (window, first seen, consecutive Home looks).
+    /// Windows seen (shown at least once), and those waiting to be read: (window, first seen or, once it can be read, since then, consecutive Home looks, whether
+    /// it can be read).
     static SEEN: std::cell::RefCell<HashSet<isize>> = std::cell::RefCell::new(HashSet::new());
-    static WAITING: std::cell::RefCell<Vec<(isize, Instant, u8)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static WAITING: std::cell::RefCell<Vec<(isize, Instant, u8, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
     static TIMER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How each waiting window was put out of sight: its extended style before it was made see-through, or `None` when it had to
     /// be hidden.
@@ -134,7 +136,7 @@ unsafe extern "system" fn on_show(_: HWINEVENTHOOK, _: u32, hwnd: HWND, id_objec
     // behind the window in front, after a flash (issues 4556 and 2864). Hidden only when it cannot be made see-through.
     let veil = veil(hwnd);
     VEILED.with(|v| v.borrow_mut().push((key, veil)));
-    WAITING.with(|w| w.borrow_mut().push((key, Instant::now(), 0)));
+    WAITING.with(|w| w.borrow_mut().push((key, Instant::now(), 0, false)));
     if TIMER.get() == 0 {
         TIMER.set(unsafe { SetTimer(None, 0, LOOK_EVERY_MS, None) });
     }
@@ -224,17 +226,25 @@ fn take(key: isize, c: Caught) {
 }
 
 fn look_at_waiting() {
-    let due: Vec<(isize, Instant, u8)> = WAITING.with(|w| w.borrow().clone());
-    for (key, first, home_hits) in due {
+    let due: Vec<(isize, Instant, u8, bool)> = WAITING.with(|w| w.borrow().clone());
+    for (key, mut first, home_hits, readable) in due {
         if !ON.load(Ordering::Relaxed) {
             // switched off meanwhile: every window still waiting is shown again
-            for (k, _, _) in WAITING.with(|w| std::mem::take(&mut *w.borrow_mut())) {
+            for (k, ..) in WAITING.with(|w| std::mem::take(&mut *w.borrow_mut())) {
                 give_back(k);
             }
             return;
         }
         use crate::look::target::ExplorerPlace;
         let place = crate::look::target::explorer_place_now(key);
+        if !readable && !matches!(place, ExplorerPlace::NotReady) {
+            first = Instant::now();
+            WAITING.with(|w| {
+                if let Some(entry) = w.borrow_mut().iter_mut().find(|(k, ..)| *k == key) {
+                    (entry.1, entry.3) = (first, true);
+                }
+            });
+        }
         // (what is there at first can still change, but not once an item is selected)
         if first.elapsed() < SETTLE && !matches!(&place, ExplorerPlace::Folder(c) if c.selected.is_some()) {
             continue;
@@ -252,7 +262,7 @@ fn look_at_waiting() {
                     true
                 } else {
                     WAITING.with(|w| {
-                        if let Some(entry) = w.borrow_mut().iter_mut().find(|(k, _, _)| *k == key) {
+                        if let Some(entry) = w.borrow_mut().iter_mut().find(|(k, ..)| *k == key) {
                             entry.2 = next;
                         }
                     });
@@ -272,7 +282,7 @@ fn look_at_waiting() {
             ExplorerPlace::NotReady => {
                 if home_hits != 0 {
                     WAITING.with(|w| {
-                        if let Some(entry) = w.borrow_mut().iter_mut().find(|(k, _, _)| *k == key) {
+                        if let Some(entry) = w.borrow_mut().iter_mut().find(|(k, ..)| *k == key) {
                             entry.2 = 0;
                         }
                     });
@@ -285,7 +295,7 @@ fn look_at_waiting() {
             }
         };
         if done {
-            WAITING.with(|w| w.borrow_mut().retain(|(k, _, _)| *k != key));
+            WAITING.with(|w| w.borrow_mut().retain(|(k, ..)| *k != key));
         }
     }
 }

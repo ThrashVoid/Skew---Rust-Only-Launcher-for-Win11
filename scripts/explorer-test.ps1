@@ -185,7 +185,7 @@ if (Test-Path $skew) {
   }
   function Away {
     Ours | ForEach-Object { [Desk]::Close($_.Id) }; $null = Wait 10 { (OurTitles).Count -eq 0 }
-    (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { try { $_.Quit() } catch { Say "      a window was closing already" } }
+    (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { try { $_.Quit() } catch {  } }
   }
   $main = Start-Process $skew -PassThru
   Check "Skew runs and folders are its own" (Verbs $true 25)
@@ -196,8 +196,9 @@ if (Test-Path $skew) {
   Check "it waits" ($null -ne (Wait 20 { (Ours).Count -eq 1 -and (OurTitles).Count -eq 0 })); Start-Sleep 5
   $wait = (Ours)[0].Id
   foreach ($i in 1..5) { $null = Opens "$dir\work"; Away; Start-Sleep 1 }
-  $o = @(Ours)
-  Check "the same one still waits" ($o.Count -eq 1 -and $o[0].Id -eq $wait)
+  # (what handed a folder over stays 4 s, in case the program that asked names a file to select)
+  $null = Wait 8 { (Ours).Count -le 1 }; $o = @(Ours)
+  Check "the same one still waits, and nothing else ($(($o.Id) -join ', '), it was $wait)" ($o.Count -eq 1 -and $o[0].Id -eq $wait)
   $a = $o[0].TotalProcessorTime.TotalMilliseconds; Start-Sleep 25; $o[0].Refresh(); $idle = ($o[0].TotalProcessorTime.TotalMilliseconds - $a) / 250
   Say ("      waiting: {0} MB of its own, {1} MB in memory, idle {2:n2} %" -f [int]($o[0].PrivateMemorySize64 / 1MB), [int]($o[0].WorkingSet64 / 1MB), $idle)
   Check "it does next to nothing meanwhile" ($idle -lt 0.5)
@@ -233,12 +234,13 @@ if (Test-Path $skew) {
     Start-Sleep 2; Shot "7-$($what -replace '\W+', '-')"
     Check "$what opens in Skew Files only" (((OurTitles) -join "|") -match $title -and [Desk]::Titles(0).Count -eq 0); Away
   }
+  # (This PC is Home, which shows the drives)
   $app = New-Object -ComObject Shell.Application
   Taken "explorer.exe with a folder" "work" { Start-Process explorer.exe "`"$dir\work`"" }
   Taken "explorer.exe alone" "." { Start-Process explorer.exe }
   Taken "File Explorer in Start" "." { Start-Process "shell:AppsFolder\Microsoft.Windows.Explorer" }
-  Taken "explorer.exe with This PC" "This PC" { Start-Process explorer.exe "shell:MyComputerFolder" }
-  Taken "the icon This PC" "This PC" { $app.NameSpace(17).Self.InvokeVerb() }
+  Taken "explorer.exe with This PC" "^Home - " { Start-Process explorer.exe "shell:MyComputerFolder" }
+  Taken "the icon This PC" "^Home - " { $app.NameSpace(17).Self.InvokeVerb() }
   Taken "the icon Recycle Bin" "Recycle Bin" { $app.NameSpace(10).Self.InvokeVerb() }
   Taken "explorer.exe with the Recycle Bin" "Recycle Bin" { Start-Process explorer.exe "shell:RecycleBinFolder" }
   Taken "Downloads by name" "Downloads" { Start-Process "shell:Downloads" }
