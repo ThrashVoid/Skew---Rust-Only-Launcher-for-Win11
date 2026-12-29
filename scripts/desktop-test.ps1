@@ -209,6 +209,8 @@ if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing ca
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-desktop-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
+# Folders open in Skew from the first start on. Here that waits for the part that tries it.
+Set-Content "$env:SKEW_HOME\folders.once" ""
 Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
 
 function Measured {

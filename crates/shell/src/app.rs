@@ -301,6 +301,9 @@ impl App {
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
         st.alone_possible = os::alone::possible();
+        if !run.trial && !run.hands_off {
+            skew_files::takeover::first();
+        }
         st.folders = skew_files::takeover::on();
         if !run.trial && !run.hands_off {
             // They open in Explorer whenever Skew does not run.

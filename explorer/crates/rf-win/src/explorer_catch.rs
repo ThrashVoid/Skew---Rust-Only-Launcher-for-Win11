@@ -7,7 +7,7 @@
 //!
 //! HOW. A WinEvent hook (out of context, no code in Explorer) reports every window shown; a top-level `CabinetWClass` window not
 //! seen before is looked at a moment later (its view has to be there), through the shell's list of its windows. A window whose
-//! folder is no file-system folder (This PC, Control Panel) is left alone, and so is every window shown while skewfiles itself
+//! place cannot be listed here (Control Panel) is left alone, and so is every window shown while skewfiles itself
 //! is opening Explorer ([`quiet_for`]).
 
 use std::collections::HashSet;
@@ -46,7 +46,7 @@ const SETTLE: Duration = Duration::from_millis(600);
 const GIVE_UP: Duration = Duration::from_secs(4);
 /// How many consecutive `look_at_waiting` checks ([`LOOK_EVERY_MS`] apart, after [`SETTLE`]) a window must stay on Home before it is taken over,
 /// so an Explorer window that briefly passes through Home on its way to a target folder is not closed before reaching that folder.
-const HOME_CONFIRM_LOOKS: u8 = 16;
+const HOME_CONFIRM_LOOKS: u8 = 8;
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
@@ -211,6 +211,18 @@ fn confirm_home(hits: u8) -> (u8, bool) {
     (next, next >= HOME_CONFIRM_LOOKS)
 }
 
+/// Closes a window and opens its place here.
+fn take(key: isize, c: Caught) {
+    VEILED.with(|v| v.borrow_mut().retain(|(k, _)| *k != key));
+    let _ = unsafe { PostMessageW(Some(HWND(key as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    log::info!("explorer catch: took over {:?}", c.folder);
+    if let Ok(h) = HANDLER.lock()
+        && let Some(f) = h.as_ref()
+    {
+        f(c);
+    }
+}
+
 fn look_at_waiting() {
     let due: Vec<(isize, Instant, u8)> = WAITING.with(|w| w.borrow().clone());
     for (key, first, home_hits) in due {
@@ -221,7 +233,6 @@ fn look_at_waiting() {
             }
             return;
         }
-        let hwnd = HWND(key as *mut _);
         use crate::look::target::ExplorerPlace;
         let place = crate::look::target::explorer_place_now(key);
         // (what is there at first can still change, but not once an item is selected)
@@ -230,28 +241,14 @@ fn look_at_waiting() {
         }
         let done = match place {
             ExplorerPlace::Folder(c) => {
-                VEILED.with(|v| v.borrow_mut().retain(|(k, _)| *k != key));
-                let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-                log::info!("explorer catch: took over {:?}", c.folder);
-                if let Ok(h) = HANDLER.lock()
-                    && let Some(f) = h.as_ref()
-                {
-                    f(c);
-                }
+                take(key, c);
                 true
             }
             // wait until the window stays on Home for several consecutive looks so windows passing through Home to a folder are not stolen
             ExplorerPlace::Home => {
                 let (next, confirmed) = confirm_home(home_hits);
                 if confirmed {
-                    VEILED.with(|v| v.borrow_mut().retain(|(k, _)| *k != key));
-                    let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-                    log::info!("explorer catch: took over Home");
-                    if let Ok(h) = HANDLER.lock()
-                        && let Some(f) = h.as_ref()
-                    {
-                        f(Caught { folder: PathBuf::from("::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"), selected: None });
-                    }
+                    take(key, Caught { folder: PathBuf::from("::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"), selected: None });
                     true
                 } else {
                     WAITING.with(|w| {
@@ -262,9 +259,13 @@ fn look_at_waiting() {
                     false
                 }
             }
-            // no file-system folder (This PC, Control Panel): left alone, and seen again at once
-            ExplorerPlace::Elsewhere => {
-                give_back(key);
+            // no file-system folder: This PC, the Recycle Bin and whatever else can be listed here is taken over. The Control Panel
+            // and the like are left alone, and seen again at once
+            ExplorerPlace::Elsewhere(name) => {
+                match crate::shellfolder::browsable(&name) {
+                    Some(place) => take(key, Caught { folder: PathBuf::from(place.parsing), selected: None }),
+                    None => give_back(key),
+                }
                 true
             }
             // not ready yet: tried again for a while, then left alone (and shown)

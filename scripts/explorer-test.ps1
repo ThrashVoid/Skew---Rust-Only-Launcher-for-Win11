@@ -147,7 +147,6 @@ if (Test-Path $skew) {
   $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-home"
   New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
   Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
-  Set-Content "$env:SKEW_HOME\folders.on" ""
   $classes = "HKCU:\Software\Classes"
   function Verbs($is, $seconds) { $null -ne (Wait $seconds { ((Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") -eq "skewfiles") -eq $is }) }
   function Opens($folder) {
@@ -199,6 +198,23 @@ if (Test-Path $skew) {
   Selected "Show in folder" { [Desk]::Reveal("$dir\work\two.txt") }
   Selected "Show in folder again" { [Desk]::Reveal("$dir\work\two.txt") }
   Selected "explorer /select" { Start-Process explorer.exe "/select,`"$dir\work\two.txt`"" }
+  # Places without a path, asked for by name or through their icons.
+  function Taken($what, $title, [scriptblock]$do) {
+    $t = [Diagnostics.Stopwatch]::StartNew(); & $do | Out-Null
+    $null = Wait 12 { (OurTitles).Count -gt 0 }; Say "      $what after $($t.ElapsedMilliseconds) ms: $((OurTitles) -join ' | ')"
+    Start-Sleep 2; Shot "7-$($what -replace '\W+', '-')"
+    Check "$what opens in Skew Files only" (((OurTitles) -join "|") -match $title -and [Desk]::Titles(0).Count -eq 0); Away
+  }
+  $app = New-Object -ComObject Shell.Application
+  Taken "explorer.exe with a folder" "work" { Start-Process explorer.exe "`"$dir\work`"" }
+  Taken "explorer.exe alone" "." { Start-Process explorer.exe }
+  Taken "File Explorer in Start" "." { Start-Process "shell:AppsFolder\Microsoft.Windows.Explorer" }
+  Taken "explorer.exe with This PC" "This PC" { Start-Process explorer.exe "shell:MyComputerFolder" }
+  Taken "the icon This PC" "This PC" { $app.NameSpace(17).Self.InvokeVerb() }
+  Taken "the icon Recycle Bin" "Recycle Bin" { $app.NameSpace(10).Self.InvokeVerb() }
+  Taken "explorer.exe with the Recycle Bin" "Recycle Bin" { Start-Process explorer.exe "shell:RecycleBinFolder" }
+  Taken "Downloads by name" "Downloads" { Start-Process "shell:Downloads" }
+  Taken "Win+E" "." { [Desk]::WinE() }
   Start-Process control.exe; $null = Wait 12 { [Desk]::Titles(0).Count -gt 0 }; Start-Sleep 3; Shot "6-control-panel"
   Check "the Control Panel stays Explorer's" ([Desk]::Titles(0).Count -eq 1 -and (OurTitles).Count -eq 0); Away
   Say "      explorers: $((Ours).Count)"
@@ -214,7 +230,7 @@ if (Test-Path $skew) {
   & $skew --quit | Out-Null
   Check "Skew ends, and folders are Explorer's again" ((Verbs $false 15) -and -not (Opens "$dir\work")); Away
   Check "      a ZIP too" (-not (Opens "$dir\work\got.zip")); Away
-  Check "      no key of ours is left" (-not ("Directory", "Drive", "CompressedFolder", "ArchiveFolder" | Where-Object { Test-Path "$classes\$_\shell\skewfiles" }))
+  Check "      no key of ours is left" (-not ("Directory", "Drive", "CompressedFolder", "ArchiveFolder", "CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}" | Where-Object { Test-Path "$classes\$_\shell\skewfiles" }))
   Check "      and none waits any longer" ((Ours).Count -eq 0)
   if (-not $main.HasExited) { Stop-Process $main -Force }
 }
