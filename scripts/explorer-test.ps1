@@ -226,6 +226,8 @@ if (Test-Path $skew) {
   }
   Selected "Show in folder" { [Desk]::Reveal("$dir\work\two.txt") }
   Selected "Show in folder again" { [Desk]::Reveal("$dir\work\two.txt") }
+  # (the first window that File Explorer makes on a new machine can lose the file by itself, also without Skew: seen on windows-2025)
+  Start-Process explorer.exe "/select,`"$dir\work\two.txt`""; $null = Wait 12 { (OurTitles).Count -gt 0 }; Start-Sleep 2; Away
   Selected "explorer /select" { Start-Process explorer.exe "/select,`"$dir\work\two.txt`"" }
   # Places without a path, asked for by name or through their icons.
   function Taken($what, $title, [scriptblock]$do) {
