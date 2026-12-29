@@ -14,7 +14,13 @@ Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nlanguage = `"
 
 $home0 = "$env:LOCALAPPDATA\Probes"; $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Probone"
-$some = "$env:SystemRoot\System32\charmap.exe"
+# A program that shows a window with its own name and waits. One of Windows' own would miss its texts in another folder and
+# end without a word. Only the older PowerShell makes programs.
+$some = Join-Path ([IO.Path]::GetTempPath()) "skew-probe.exe"; Remove-Item $some -ErrorAction SilentlyContinue
+$code = 'static class P { [System.STAThread] static void Main() { System.Windows.Forms.MessageBox.Show("Remove it?", System.IO.Path.GetFileName(System.Windows.Forms.Application.ExecutablePath)); } }'
+$make = "Add-Type -TypeDefinition '$code' -ReferencedAssemblies System.Windows.Forms -OutputType WindowsApplication -OutputAssembly '$some'"
+powershell.exe -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($make)))
+if (-not (Test-Path $some)) { throw "no program to try it with" }
 $shell = New-Object -ComObject WScript.Shell
 foreach ($n in "Probone", "Probtwo", "Probthree") {
   New-Item -ItemType Directory -Force "$home0\$n" | Out-Null
