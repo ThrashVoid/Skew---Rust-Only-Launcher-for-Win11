@@ -1,0 +1,11 @@
+[package]
+name = "skew-skins"
+description = "Reads desktop skins written for Rainmeter, free of OS code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-shapes.workspace = true

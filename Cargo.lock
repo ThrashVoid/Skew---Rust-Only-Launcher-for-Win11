@@ -248,6 +248,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "skew-skins"
+version = "0.1.4"
+dependencies = [
+ "skew-shapes",
+]
+
+[[package]]
 name = "skew-tasks"
 version = "0.1.4"
 dependencies = [
