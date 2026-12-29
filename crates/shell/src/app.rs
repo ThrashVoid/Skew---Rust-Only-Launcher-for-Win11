@@ -41,6 +41,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// The clock on the bar tells the seconds.
+    Clock,
     /// Nobody has pressed the new keys of a shortcut.
     Catch,
     /// The next line of the song begins.
@@ -229,6 +231,8 @@ pub struct App {
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
+    /// Since when the pointer is no longer at that bar.
+    left: Option<Instant>,
     pub game: bool,
     visible: bool,
     /// The player whose sound moves the bars.
@@ -362,6 +366,7 @@ impl App {
             covered: vec![],
             reached: vec![],
             revealed: None,
+            left: None,
             game: false,
             visible: true,
             listening: None,
@@ -611,6 +616,13 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
+        if bar && self.st.seconds() {
+            if !self.waiting(Tick::Clock) {
+                self.after(Tick::Clock, util::to_next_second());
+            }
+        } else {
+            self.cancel(Tick::Clock);
+        }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -681,6 +693,10 @@ impl App {
                     self.timer_done();
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Lyrics)) { topic::MEDIA } else { 0 };
+            }
+            Tick::Clock => {
+                self.st.now = util::local_now();
+                self.dirty |= topic::SECOND;
             }
             Tick::Catch => self.catch(None),
             Tick::Line => self.dirty |= topic::MEDIA,
@@ -1417,6 +1433,7 @@ impl App {
         };
         self.st.pal = cfg.look.palette(dark, accent, 0.0);
         self.gfx.shared.set_skin(&self.st.pal);
+        self.gfx.shared.set_corners(cfg.look.corners.factor());
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1762,8 +1779,12 @@ impl App {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
-            if !near && !busy {
-                self.revealed = None;
+            let linger = Duration::from_millis(self.st.cfg.bar.linger.millis());
+            if near || busy {
+                self.left = None;
+            }
+            if !near && !busy && self.left.get_or_insert_with(Instant::now).elapsed() >= linger {
+                (self.revealed, self.left) = (None, None);
             } else {
                 self.after(Tick::Look, 400);
             }
@@ -2023,6 +2044,10 @@ impl App {
             }
         }
         let fresh = self.panel() != Some(&what);
+        // A page of the settings was asked for, not what was looked for before.
+        if matches!(what, What::Settings(_)) {
+            self.st.drafts.remove(&Field::Settings);
+        }
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
@@ -2103,7 +2128,6 @@ impl App {
                     jobs::recent(&self.link);
                 }
             }
-            What::Settings(Page::Search) => jobs::recent(&self.link),
             What::Clips => self.open_clips(),
             What::Market => self.open_market(),
             What::Lyrics => self.look_again(),
@@ -2145,6 +2169,9 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.st.folders = skew_files::takeover::on();
                 self.st.claude_ready = crate::install::claude_ready();
+                if matches!(w, What::Settings(Page::Search)) {
+                    jobs::recent(&self.link);
+                }
             }
             _ => {}
         }
@@ -2535,12 +2562,14 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.look.skin != now.look.skin || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
-            let open = self.shown.panel.clone();
+        if was.look.skin != now.look.skin || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.distance != now.bar.distance || was.bar.all_screens != now.bar.all_screens
+        {
+            let (open, wanted) = (self.shown.panel.clone(), self.st.drafts.get(&Field::Settings).cloned());
             self.start_over();
-            // Stay in the settings while trying things out.
+            // Stay in the settings while trying things out, and with what was looked for there.
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
+                self.st.drafts.extend(wanted.map(|t| (Field::Settings, t)));
             }
         }
         let g = |c: &Config| {
@@ -2602,7 +2631,7 @@ impl App {
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
+        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.growth != now.bar.growth || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;

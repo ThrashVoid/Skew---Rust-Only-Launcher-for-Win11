@@ -232,7 +232,12 @@ if ($Part -eq "leave") {
   Alone
   # A second start opens the settings of the first.
   Start-Process $Exe; $e = $null; $t.Restart()
-  while (-not $e -and $t.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 300; $e = Shown "Run without Explorer" }
+  while (-not $e -and $t.Elapsed.TotalSeconds -lt 15) {
+    Start-Sleep -Milliseconds 300; $e = Shown "Run without Explorer"
+    # It is on the page about Windows.
+    $page = Shown "Windows"
+    if (-not $e -and $page) { try { $page.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() } catch { try { $page.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { } } }
+  }
   Shot "switch"; Check "the switch is in the settings" ($null -ne $e)
   if ($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
   Check "      turning it off brings Explorer" (Until { (Explorers).Count -eq 1 -and -not (Test-Path $note) } 20)

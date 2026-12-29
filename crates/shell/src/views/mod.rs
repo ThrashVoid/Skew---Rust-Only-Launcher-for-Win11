@@ -51,6 +51,8 @@ pub mod topic {
     /// These two on the bar, where they stay the same for minutes.
     pub const MEMORY: u32 = 1 << 27;
     pub const DISK: u32 = 1 << 28;
+    /// The second hand of the clock on the bar.
+    pub const SECOND: u32 = 1 << 29;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -86,7 +88,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
+        What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY,
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
@@ -176,7 +178,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Market => (format!("market{:?}", st.market.open), format!("{:?}", st.market.group)),
-        What::Settings(p) => ("settings".into(), format!("{p:?}")),
+        What::Settings(p) => ("settings".into(), if st.draft(Field::Settings).trim().is_empty() { format!("{p:?}") } else { "found".into() }),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -187,7 +189,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
-        What::Lyrics => lyrics::size(ctx),
+        What::Lyrics => lyrics::size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
@@ -216,14 +218,25 @@ fn swatch(t: &str) -> Option<skew_core::color::Color> {
 }
 
 /// Corner radius of the glass.
-pub fn radius(w: &What, h: f32) -> f32 {
-    match w {
+pub fn radius(st: &State, w: &What, h: f32) -> f32 {
+    let round = match w {
         What::Island(_) => (h / 2.0).min(24.0),
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 12.0,
         What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
         _ => 28.0,
+    };
+    round * st.cfg.look.corners.factor()
+}
+/// What glows or frames a place has the corners of the place.
+fn trim(ui: &mut Ui) {
+    let sh = ui.p.shared();
+    for s in &mut ui.out.spots {
+        s.glow = s.glow.map(|q| sh.corner(s.r.w, s.r.h, q));
+    }
+    if let Some((r, q)) = &mut ui.out.ring {
+        *q = sh.corner(r.w, r.h, *q);
     }
 }
 
@@ -254,6 +267,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Welcome(n) => welcome::draw(ui, *n),
         What::Crop => crop::draw(ui),
     }
+    trim(ui);
 }
 
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
@@ -269,6 +283,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}
     }
+    trim(ui);
 }
 
 #[cfg(test)]

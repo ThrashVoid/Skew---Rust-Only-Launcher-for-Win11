@@ -702,6 +702,8 @@ impl App {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             What::Market if self.st.market.open.is_none() => Some(Field::Market),
+            // Whoever just types is looking for something.
+            What::Settings(_) => Some(Field::Settings),
             _ => None,
         }
     }
@@ -860,7 +862,7 @@ impl App {
             VK_ESCAPE if self.panel() == Some(&What::Crop) => return self.end_crop(false),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Market) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Market | Field::Settings) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);

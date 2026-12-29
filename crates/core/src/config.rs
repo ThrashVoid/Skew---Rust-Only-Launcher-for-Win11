@@ -77,6 +77,30 @@ choice!(
     /// What tapping it does.
     Tap { PlayPause, Mute, Next, Previous, Nothing }
 );
+choice!(
+    /// How round what Skew draws is.
+    Corners { Round, Soft, Sharp }
+);
+choice!(
+    /// Which end of the screen the row of islands is at.
+    Align { Middle, Left, Right }
+);
+choice!(
+    /// How much room something leaves.
+    Room { Normal, Small, Large }
+);
+choice!(
+    /// What stands under an app that is open.
+    Marks { Lines, Dots, Hidden }
+);
+choice!(
+    /// How long a bar that hides stays once the pointer has left it.
+    Linger { Short, Second, Long }
+);
+choice!(
+    /// What stands beside the time on the bar.
+    Beside { Day, Date, Nothing }
+);
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -87,6 +111,52 @@ impl Size {
             Size::Normal => 1.0,
             Size::Large => 1.14,
             Size::Larger => 1.3,
+        }
+    }
+}
+
+impl Corners {
+    /// What the radius of a corner is multiplied by.
+    pub fn factor(self) -> f32 {
+        match self {
+            Corners::Round => 1.0,
+            Corners::Soft => 0.55,
+            Corners::Sharp => 0.2,
+        }
+    }
+}
+impl Room {
+    /// Between two islands.
+    pub fn gap(self) -> f32 {
+        match self {
+            Room::Small => 3.0,
+            Room::Normal => 8.0,
+            Room::Large => 18.0,
+        }
+    }
+    /// Between the bar and the edge of the screen.
+    pub fn margin(self) -> f32 {
+        match self {
+            Room::Small => 2.0,
+            Room::Normal => 8.0,
+            Room::Large => 18.0,
+        }
+    }
+    /// How large an icon becomes right under the pointer.
+    pub fn growth(self) -> f32 {
+        match self {
+            Room::Small => 1.2,
+            Room::Normal => 1.4,
+            Room::Large => 1.7,
+        }
+    }
+}
+impl Linger {
+    pub fn millis(self) -> u64 {
+        match self {
+            Linger::Short => 0,
+            Linger::Second => 1000,
+            Linger::Long => 3000,
         }
     }
 }
@@ -218,6 +288,10 @@ pub struct Look {
     pub album_colour: bool,
     /// The icons of apps in black and white on dark.
     pub dark_icons: bool,
+    pub corners: Corners,
+    pub shadow: bool,
+    /// The glass itself takes the colour, not only what lies on it.
+    pub colourful: bool,
     /// Which of our own beginnings these settings come from: 0 for 0.1.0, 1 for 0.1.1, whose dock was not yet the one of Smooth.
     #[serde(default)]
     pub movement: u8,
@@ -239,6 +313,19 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
+    /// By how much.
+    pub growth: Room,
+    /// Where the row of islands is.
+    pub align: Align,
+    /// Between the islands.
+    pub gap: Room,
+    /// From the edge of the screen.
+    pub distance: Room,
+    pub marks: Marks,
+    /// Only while the bar hides.
+    pub linger: Linger,
+    pub beside: Beside,
+    pub seconds: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
@@ -316,6 +403,10 @@ pub struct SearchCfg {
     pub everything: bool,
     /// Start as a narrow list, with the pins as icons only.
     pub compact: bool,
+    /// How many apps stand side by side, unless it is a list.
+    pub columns: usize,
+    /// The row of what Skew itself brings along.
+    pub tools: bool,
     /// Apps the user does not want to see in Start.
     pub hidden: Vec<String>,
 }
@@ -480,11 +571,49 @@ impl Look {
     pub const GRASS: &'static str = "#7cc653";
     /// The colours for all of this. `more`: how much denser than chosen the glass has to be.
     pub fn palette(&self, dark: bool, accent: Color, more: f32) -> Palette {
+        let glass = |strength| {
+            let p = Palette::new(dark, accent, strength);
+            if self.colourful {
+                p.colourful()
+            } else {
+                p
+            }
+        };
         match self.skin {
-            Skin::Glass if more == 0.0 => Palette::new(dark, accent, self.tint),
-            Skin::Glass => Palette::new(dark, accent, (self.tint + more).min(0.9)),
+            Skin::Glass if more == 0.0 => glass(self.tint),
+            Skin::Glass => glass((self.tint + more).min(0.9)),
             Skin::Pixel => Palette::pixel(dark, if self.accent == Look::OWN || self.accent.is_empty() { Color::parse(Look::GRASS).unwrap_or(accent) } else { accent }),
         }
+    }
+}
+/// Looks that are ready to be taken with one click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ready {
+    Glass,
+    Clear,
+    Colourful,
+    Plain,
+    Blocks,
+}
+impl Ready {
+    pub const ALL: [Ready; 5] = [Ready::Glass, Ready::Clear, Ready::Colourful, Ready::Plain, Ready::Blocks];
+    /// Only what things are made of. Theme, accent, typeface and motion stay as they were chosen.
+    pub fn dress(self, l: &mut Look) {
+        let usual = Look::default();
+        (l.skin, l.glass, l.tint, l.corners, l.shadow, l.colourful) = (usual.skin, usual.glass, usual.tint, usual.corners, usual.shadow, usual.colourful);
+        match self {
+            Ready::Glass => {}
+            Ready::Clear => (l.tint, l.shadow) = (0.34, false),
+            Ready::Colourful => (l.tint, l.colourful) = (0.74, true),
+            Ready::Plain => (l.glass, l.corners, l.shadow) = (Glass::Solid, Corners::Soft, false),
+            Ready::Blocks => l.skin = Skin::Pixel,
+        }
+    }
+    pub fn worn(self, l: &Look) -> bool {
+        let mut other = l.clone();
+        self.dress(&mut other);
+        // Among blocks the rest cannot be seen.
+        other == *l || self == Ready::Blocks && l.skin == Skin::Pixel
     }
 }
 impl Default for Look {
@@ -501,6 +630,9 @@ impl Default for Look {
             marquee: true,
             album_colour: true,
             dark_icons: false,
+            corners: Corners::Round,
+            shadow: true,
+            colourful: false,
             movement: Look::MOVEMENT,
         }
     }
@@ -517,6 +649,14 @@ impl Default for Bar {
             reserve_space: true,
             icon_size: 26.0,
             magnify: true,
+            growth: Room::Normal,
+            align: Align::Middle,
+            gap: Room::Normal,
+            distance: Room::Normal,
+            marks: Marks::Lines,
+            linger: Linger::Short,
+            beside: Beside::Day,
+            seconds: false,
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
@@ -538,9 +678,12 @@ impl Default for WeatherCfg {
         Self { town: None, units: Units::Celsius }
     }
 }
+impl SearchCfg {
+    const COLUMNS: usize = 6;
+}
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, everything: false, compact: false, hidden: vec![] }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, everything: false, compact: false, columns: SearchCfg::COLUMNS, tools: true, hidden: vec![] }
     }
 }
 impl Default for Alerts {
@@ -571,6 +714,29 @@ impl Ai {
             Count::Left => 1.0 - used,
             Count::Used => used,
         }
+    }
+}
+/// Parts of the settings that can go back to how they were in the beginning. What somebody collected there stays.
+impl Config {
+    pub fn fresh_look(&mut self) {
+        self.look = Look::default();
+    }
+    pub fn fresh_bar(&mut self) {
+        let was = std::mem::take(&mut self.bar);
+        (self.bar.pins, self.bar.hidden_apps, self.bar.icons, self.bar.start_pins, self.bar.tray_pins) = (was.pins, was.hidden_apps, was.icons, was.start_pins, was.tray_pins);
+        self.bar.arrange(false);
+    }
+    pub fn fresh_search(&mut self) {
+        self.search = SearchCfg { hidden: std::mem::take(&mut self.search.hidden), ..Default::default() };
+    }
+    pub fn fresh_alerts(&mut self) {
+        self.alerts = Alerts { muted: std::mem::take(&mut self.alerts.muted), ..Default::default() };
+    }
+    /// The same settings after such a step. Without a difference there is nothing to go back to.
+    pub fn after(&self, f: fn(&mut Config)) -> Config {
+        let mut c = self.clone();
+        f(&mut c);
+        c
     }
 }
 impl Config {
@@ -649,6 +815,7 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.search.columns = self.search.columns.clamp(4, 9);
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
         self.shortcuts.repair();
@@ -815,6 +982,29 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn a_ready_look_is_worn_after_it_was_taken_and_leaves_the_rest_alone() {
+        let mut l = Look { accent: "#ff0000".into(), dark_icons: true, corners: Corners::Sharp, ..Default::default() };
+        assert!(Ready::ALL.iter().all(|r| !r.worn(&l)));
+        for r in Ready::ALL {
+            r.dress(&mut l);
+            assert_eq!(Ready::ALL.into_iter().filter(|x| x.worn(&l)).collect::<Vec<_>>(), [r]);
+            assert!(l.dark_icons && l.accent == "#ff0000");
+        }
+        assert!(Ready::Glass.worn(&Look::default()));
+    }
+    #[test]
+    fn going_back_keeps_what_was_collected() {
+        let mut c = Config::parse("[bar]\nalign = \"left\"\ndistance = \"huge\"\ngap = \"small\"\npins = [\"a\"]\nhidden_apps = [\"b\"]\ntray_pins = [\"t\"]\n[search]\ncolumns = 99\nhidden = [\"c\"]\n[alerts]\nseconds = 20\nmuted = [\"d\"]");
+        assert_eq!((c.bar.align, c.bar.distance, c.bar.gap, c.search.columns), (Align::Left, Room::Normal, Room::Small, 9));
+        for f in [Config::fresh_bar, Config::fresh_search, Config::fresh_alerts, Config::fresh_look] {
+            c = c.after(f);
+            assert_eq!(c.after(f), c, "twice is no more than once");
+        }
+        assert_eq!((c.bar.align, c.bar.pins.clone(), c.bar.hidden_apps.clone()), (Align::Middle, Some(vec!["a".to_string()]), vec!["b".to_string()]));
+        assert!(c.bar.order.contains(&Island::Tray));
+        assert_eq!((c.search.columns, c.search.hidden, c.alerts.seconds, c.alerts.muted), (6, vec!["c".to_string()], 6, vec!["d".to_string()]));
     }
     #[test]
     fn a_look_has_its_own_colours_unless_one_was_chosen() {

@@ -255,8 +255,37 @@ impl Palette {
     }
 }
 
+impl Palette {
+    /// The same with glass in the colour of the accent. A grey accent has none to give.
+    pub fn colourful(mut self) -> Self {
+        let (h, s, _) = self.accent.hsl();
+        if s < 0.08 {
+            return self;
+        }
+        let s = s.min(0.6);
+        let (top, bottom, solid) = if self.dark { ((s, 0.15), (s, 0.1), (s * 0.8, 0.14)) } else { ((s, 0.9), (s, 0.85), (s * 0.8, 0.9)) };
+        let of = |(s, l): (f32, f32)| Color::from_hsl(h, s, l);
+        self.tint = (of(top).alpha(self.tint.0.a), of(bottom).alpha(self.tint.1.a));
+        self.solid = of(solid);
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn colourful_glass_stays_readable() {
+        for dark in [true, false] {
+            for hue in (0..360).step_by(15) {
+                let p = Palette::new(dark, readable(Color::from_hsl(hue as f32, 0.9, 0.5)), 0.74).colourful();
+                for ground in [p.tint.0.alpha(1.0), p.tint.1.alpha(1.0), p.solid] {
+                    assert!(ground.contrast(p.text) >= 7.0, "{hue} {dark}");
+                }
+            }
+        }
+        let grey = Palette::new(true, rgb(0x808080), 0.6);
+        assert_eq!(grey.colourful(), grey);
+    }
     use super::*;
     #[test]
     fn hsl_round_trip() {
