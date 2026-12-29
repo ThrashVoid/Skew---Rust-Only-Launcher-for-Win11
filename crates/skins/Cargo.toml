@@ -11,3 +11,4 @@ license.workspace = true
 skew-shapes.workspace = true
 # Skins are written with look-around, which the plain regex crate does not have.
 fancy-regex = "0.16"
+zip = { version = "9.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }

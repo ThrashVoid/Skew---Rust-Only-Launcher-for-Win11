@@ -6,6 +6,7 @@
 pub mod ini;
 pub mod live;
 pub mod math;
+pub mod pack;
 pub mod run;
 pub mod scene;
 pub mod shape;
