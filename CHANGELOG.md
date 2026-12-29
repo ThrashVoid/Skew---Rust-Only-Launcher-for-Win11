@@ -9,6 +9,7 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 - Uninstall in Start opens the uninstaller of the app at once, also one that Windows was never told about, and no longer the settings of Windows. Skew asks first only where the uninstaller would not, and where more than that app would go. If it is not clear which uninstaller belongs to an app, you choose from the likely ones.
 - Settings are easier to find your way in: the pages stand in groups, a search field finds every setting on every page, and just typing is enough to search. What Skew takes over from Windows has a page of its own. Appearance, Bar, Home panel, Start and search, and Notifications have "Start over", which keeps what you pinned, hid or muted.
 - Much more to make your own. Five ready-made looks to take with one click; round, soft or sharp corners; glass in the accent colour; the shadow on or off. The dock at the left, in the middle or at the right, its distance from the edge and the space between its islands; how long it stays when it hides; lines, dots or nothing under open apps; how much icons grow. The clock with seconds, and beside it the day, the date or nothing. Start with five to eight apps in a row, and without the row of Skew's own tools.
+- An app that was installed just before Skew started shows up in Start within seconds. Before, it could be missing for ten minutes. A folder opened from Start gets the keyboard more reliably, and moving Skew to another folder with the setup leaves no old copy behind.
 
 ## 0.1.4
 
