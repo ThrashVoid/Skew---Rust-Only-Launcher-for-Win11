@@ -213,7 +213,7 @@ unsafe extern "system" fn ground(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                 SetTimer(Some(h), RUNTIME, EVERY, None);
             }
             alone::LEAVE => {
-                alone::release_minimized(h);
+                alone::release_minimized();
                 with(|g| g.leaving = Some(Instant::now()));
             }
             // Ctrl+Esc, which Windows hands to whoever shows the windows.

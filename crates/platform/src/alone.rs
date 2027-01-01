@@ -18,6 +18,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Security::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -284,17 +285,23 @@ pub fn runtime_used() -> bool {
     used
 }
 
-#[link(name = "user32.dll", kind = "raw-dylib")]
-unsafe extern "system" {
-    fn GetTaskmanWindow() -> HWND;
-    fn SetTaskmanWindow(h: HWND) -> BOOL;
+/// Say which window shows them all, or that none does. Not in the documentation, so it is looked for: a version of Windows without it
+/// has to start Skew all the same.
+fn set_taskman(h: HWND) -> bool {
+    unsafe {
+        let Ok(user) = GetModuleHandleW(w!("user32.dll")) else { return false };
+        let Some(f) = GetProcAddress(user, s!("SetTaskmanWindow")) else { return false };
+        let f: unsafe extern "system" fn(HWND) -> BOOL = std::mem::transmute(f);
+        f(h).as_bool()
+    }
 }
 /// Without a desktop of Windows, a window that is put away leaves a small bar above the edge of the screen. Explorer switches that off
 /// for itself, which counts only as long as there is a window that says it shows them all: its taskbar, and here the one that paints
 /// the desktop. To be called again and again by that, since apps of Windows bring a desktop of their own along, and take it with them.
 pub fn hold_minimized(h: HWND) {
     unsafe {
-        if GetTaskmanWindow() == h || !SetTaskmanWindow(h).as_bool() {
+        // It says no as long as there is one, this one included.
+        if !set_taskman(h) {
             return;
         }
         hide_minimized();
@@ -312,18 +319,14 @@ pub fn hold_minimized(h: HWND) {
     }
 }
 /// Explorer wants the place for its taskbar.
-pub fn release_minimized(h: HWND) {
-    unsafe {
-        if GetTaskmanWindow() == h {
-            let _ = SetTaskmanWindow(HWND::default());
-        }
-    }
+pub fn release_minimized() {
+    set_taskman(HWND::default());
 }
 fn hide_minimized() {
     let mut m = MINIMIZEDMETRICS { cbSize: size_of::<MINIMIZEDMETRICS>() as u32, ..Default::default() };
     unsafe {
         let p = Some(&mut m as *mut _ as *mut _);
-        if SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, m.cbSize, p, Default::default()).is_ok() {
+        if SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, m.cbSize, p, Default::default()).is_ok() && m.iArrange.0 & ARW_HIDE == 0 {
             m.iArrange = MINIMIZEDMETRICS_ARRANGE(m.iArrange.0 | ARW_HIDE);
             let _ = SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, m.cbSize, Some(&mut m as *mut _ as *mut _), Default::default());
         }
