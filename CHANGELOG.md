@@ -2,6 +2,12 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## 0.1.6
+
+- With "Run without Explorer", windows that are put away no longer leave a small empty bar at the bottom left. Bars that are there already go too.
+- With "Run without Explorer", three and four fingers on the touchpad work again, which Explorer answers otherwise. Sideways goes through the open windows, up shows them all, down shows the desktop and up again brings the windows back. A tap with three fingers opens the search, one with four the notifications. Gestures that are off in the settings of Windows stay off.
+- Win+Tab without Explorer shows all windows to choose from, with the mouse, the arrows or by typing.
+
 ## 0.1.5
 
 - Start, search, quick settings and every other panel open faster. They still grow out of the dock, but the way there takes about two thirds of the time.
