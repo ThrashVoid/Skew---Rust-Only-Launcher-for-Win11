@@ -51,6 +51,8 @@ pub struct Shared {
     widths: RefCell<Widths>,
     /// The colours of the blocky look, while it is the one chosen. Everything here asks for it.
     blocky: Cell<Option<Palette>>,
+    /// What the radius of every corner is multiplied by.
+    corners: Cell<f32>,
     /// Its typeface, loaded when it is first needed.
     letters: RefCell<Option<IDWriteFontCollection>>,
     /// The typeface was chosen by the person, who gets it in every look.
@@ -101,6 +103,7 @@ impl Shared {
                 widths: Default::default(),
                 cut: Default::default(),
                 blocky: Default::default(),
+                corners: Cell::new(1.0),
                 letters: Default::default(),
                 chosen: Default::default(),
                 signs: Default::default(),
@@ -129,6 +132,19 @@ impl Shared {
             self.formats.borrow_mut().clear();
             self.widths.borrow_mut().clear();
             self.signs.borrow_mut().clear();
+        }
+    }
+    /// Draw corners rounder or less so from now on.
+    pub fn set_corners(&self, k: f32) {
+        self.corners.set(k);
+    }
+    /// The radius to draw a box of this size with. What is a circle or a pill stays one.
+    pub fn corner(&self, w: f32, h: f32, radius: f32) -> f32 {
+        let most = w.min(h) / 2.0;
+        if radius >= most - 0.5 {
+            most
+        } else {
+            radius * self.corners.get()
         }
     }
     pub fn blocky(&self) -> Option<Palette> {
@@ -412,7 +428,7 @@ impl<'a> Painter<'a> {
         if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
             return;
         }
-        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let q = self.shared().corner(a.w, a.h, radius);
         if let Some(b) = self.brush(col) {
             self.boxed(a, q, &b);
         }
@@ -421,7 +437,7 @@ impl<'a> Painter<'a> {
         }
     }
     pub fn fill_gradient(&self, a: Rect, radius: f32, stops: &[(f32, Color)], horizontal: bool) {
-        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let q = self.shared().corner(a.w, a.h, radius);
         let end = if horizontal { (a.right(), a.y) } else { (a.x, a.bottom()) };
         if let Some(b) = self.gradient(stops, (a.x, a.y), end) {
             self.boxed(a, q, &b);
@@ -441,7 +457,7 @@ impl<'a> Painter<'a> {
         }
         let width = (width * self.scale).round().max(1.0) / self.scale;
         let a = self.crisp(a).inset(width / 2.0, width / 2.0);
-        let q = (radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
+        let q = self.shared().corner(a.w, a.h, (radius - width / 2.0).max(0.0));
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }

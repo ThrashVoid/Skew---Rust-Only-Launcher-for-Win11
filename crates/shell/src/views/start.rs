@@ -7,8 +7,9 @@ use skew_platform::apps::App;
 use std::collections::HashSet;
 
 const PAD: f32 = 18.0;
-const COLS: usize = 6;
 const TILE: f32 = 92.0;
+/// How wide an app is, with six of them in 640.
+const WIDTH: f32 = (640.0 - 2.0 * PAD) / 6.0;
 /// The search field and the row below it. Both stay where they are when typing turns Start into the results.
 const FIELD: f32 = 48.0;
 const FOOT: f32 = 40.0;
@@ -29,14 +30,14 @@ fn grid(st: &State) -> (usize, f32) {
     if st.cfg.search.compact {
         (1, SLIM)
     } else {
-        (COLS, TILE)
+        (st.cfg.search.columns, TILE)
     }
 }
 fn pin_grid(st: &State) -> (usize, f32) {
     if st.cfg.search.compact {
         (PINS, PIN)
     } else {
-        (COLS, TILE)
+        (st.cfg.search.columns, TILE)
     }
 }
 
@@ -71,8 +72,11 @@ fn listed(st: &State) -> Vec<(&'static str, Vec<&App>)> {
 }
 /// What Skew itself brings along, in rows of its own: nobody should have to know what to search for.
 /// Settings and the store have their places at the bottom already.
-fn own() -> [(char, &'static str, Act); 5] {
-    [
+fn own(st: &State) -> Vec<(char, &'static str, Act)> {
+    if !st.cfg.search.tools {
+        return vec![];
+    }
+    vec![
         (g::FOLDER, tr("Files"), Act::Files),
         (g::CUT, tr("Video editor"), Act::Video),
         (g::SPEED, tr("Task Manager"), Act::Tasks),
@@ -83,7 +87,9 @@ fn own() -> [(char, &'static str, Act); 5] {
 fn listed_height(st: &State) -> f32 {
     let (cols, high) = grid(st);
     let part = |n: usize| 34.0 + n.div_ceil(cols) as f32 * high;
-    part(own().len()) + listed(st).iter().map(|s| part(s.1.len())).sum::<f32>()
+    let own = own(st).len();
+    let mine = if own > 0 { part(own) } else { 0.0 };
+    mine + listed(st).iter().map(|s| part(s.1.len())).sum::<f32>()
 }
 /// The recent files with their heading, or nothing.
 fn recent_height(st: &State) -> f32 {
@@ -103,6 +109,10 @@ fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
+/// Room for as many apps next to each other as were asked for.
+fn wide(st: &State, ctx: Ctx) -> f32 {
+    (2.0 * PAD + st.cfg.search.columns as f32 * WIDTH).max(NARROW).min(ctx.w - 24.0)
+}
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let compact = st.cfg.search.compact;
     if searching(st) && compact {
@@ -120,7 +130,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
     let apps = listed_height(st).min(34.0 + if compact { 6.5 * SLIM } else { 2.4 * TILE });
     let list = pins * high + recent_height(st) + apps;
-    (if compact { NARROW } else { 640.0 }, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
+    (if compact { NARROW } else { wide(st, ctx) }, (PAD + list + BELOW + PAD).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -231,9 +241,12 @@ pub fn body(ui: &mut Ui) {
             }
         }
     }
-    ui.text(skew_core::APP, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    let mine = own(st);
+    if !mine.is_empty() {
+        ui.text(skew_core::APP, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    }
     let (cols, high) = grid(st);
-    for row in own().chunks(cols) {
+    for row in mine.chunks(cols) {
         for ((glyph, name, act), r) in row.iter().zip(a.cut_top(high).columns(cols, 0.0)) {
             if compact {
                 let q = r.inset(0.0, 1.0);

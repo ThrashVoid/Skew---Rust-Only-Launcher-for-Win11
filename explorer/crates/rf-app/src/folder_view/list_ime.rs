@@ -74,7 +74,7 @@ impl FolderView {
                 .px_3()
                 .flex()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .bg(p.card_bg)
                 .border_1()
                 .border_color(p.border)

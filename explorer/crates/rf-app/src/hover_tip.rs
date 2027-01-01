@@ -891,7 +891,7 @@ impl Render for HoverTipView {
             .flex()
             .flex_col()
             .items_start()
-            .rounded(theme::RADIUS)
+            .rounded(theme::radius())
             .bg(p.popup_fill(surface, self.glass.as_ref()))
             .border_1()
             .border_color(p.border)

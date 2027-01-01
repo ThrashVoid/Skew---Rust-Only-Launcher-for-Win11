@@ -16,6 +16,7 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::ProcessStatus::*;
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::*;
+use windows::Win32::System::WindowsProgramming::{QueryProcessCycleTime, QueryThreadCycleTime};
 
 /// How often every panel opens.
 const ROUNDS: usize = 8;
@@ -64,7 +65,10 @@ pub struct Measure {
     first: f64,
     start: f64,
     before: usize,
-    rest: Option<(Instant, f64)>,
+    rest: Option<(Instant, f64, u64)>,
+    /// Windows said during the rest that its apps changed, and how often the rest began anew for that.
+    apps: bool,
+    anew: u8,
     /// The time from one picture of the desktop to the next, while something moves.
     pace: Arc<Mutex<Vec<f64>>>,
     moving: Arc<AtomicBool>,
@@ -88,6 +92,29 @@ fn times() -> (f64, f64) {
         let _ = GetProcessTimes(GetCurrentProcess(), &mut born, &mut end, &mut kernel, &mut user);
         ((ticks(GetSystemTimePreciseAsFileTime()).saturating_sub(ticks(born))) as f64 / 1e4, (ticks(kernel) + ticks(user)) as f64 / 1e4)
     }
+}
+/// The same in cycles of the processor. The times above only count whole clock ticks of 15.6 ms, which whoever happens to run at
+/// one is charged with: far too coarse for a program that hardly does anything.
+fn cycles() -> u64 {
+    let mut n = 0;
+    let _ = unsafe { QueryProcessCycleTime(GetCurrentProcess(), &mut n) };
+    n
+}
+/// How many of those there are in a millisecond of work.
+fn per_ms() -> f64 {
+    let own = || {
+        let mut n = 0;
+        let _ = unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut n) };
+        n
+    };
+    // Whatever interrupts this only makes a try slower, so the fastest one tells the truth.
+    (0..8).fold(0.0, |best: f64, _| {
+        let (at, from) = (Instant::now(), own());
+        while at.elapsed().as_millis() < 5 {
+            std::hint::spin_loop();
+        }
+        best.max((own() - from) as f64 / at.elapsed().as_secs_f64() / 1000.0)
+    })
 }
 /// How far the start had come, and when. If it takes long, this says where.
 static STEPS: Mutex<Vec<(&str, f64)>> = Mutex::new(vec![]);
@@ -128,6 +155,8 @@ impl Measure {
             start: 0.0,
             before: 0,
             rest: None,
+            apps: false,
+            anew: 0,
             pace: Default::default(),
             moving: Default::default(),
             called: Default::default(),
@@ -172,8 +201,10 @@ impl Measure {
             let late = of.iter().filter(|t| **t > usual * 1.5).count() as f64 / of.len().max(1) as f64 * 100.0;
             let _ = writeln!(s, "frame.{name} {:.2}\nframe.late.{name} {late:.1}", share(of, 0.95));
         }
-        let (at, used) = self.rest.unwrap_or((Instant::now(), 0.0));
-        let _ = writeln!(s, "idle {:.3}", (times().1 - used) / at.elapsed().as_secs_f64().max(0.001) / 10.0);
+        let (at, used, from) = self.rest.unwrap_or((Instant::now(), 0.0, 0));
+        // Both first: finding the pace is work too.
+        let (ran, spent, all) = (cycles() - from, times().1 - used, at.elapsed().as_secs_f64().max(0.001) * 10.0);
+        let _ = writeln!(s, "idle {:.3}\n# idle {:.3} in clock ticks", ran as f64 / per_ms().max(1.0) / all, spent / all);
         let _ = writeln!(s, "memory.start {:.1}\nmemory {:.1}", mb(self.before), mb(private()));
         for (name, at) in STEPS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             let _ = writeln!(s, "# start {at:.0} {name}");
@@ -189,6 +220,12 @@ impl Measure {
 }
 
 impl App {
+    /// Windows says that its apps changed.
+    pub fn apps_moved(&mut self) {
+        if let Some(m) = &mut self.measure {
+            m.apps = true;
+        }
+    }
     /// This was done, in the time since then.
     pub fn took(&mut self, since: Instant, what: Option<String>) {
         let (Some(m), Some(what)) = (&mut self.measure, what) else { return };
@@ -301,8 +338,16 @@ impl App {
                 (Step::Tuck(n + 1), 600)
             }
             Step::Rest if m.moving.swap(false, Relaxed) => (Step::Rest, 6000),
+            // Another program was installed or updated: Skew has read the list of apps, or is about to. That is no rest.
+            Step::Rest | Step::End if m.apps && m.anew < 2 => {
+                m.apps = false;
+                m.anew += 1;
+                m.rest = None;
+                m.notes.push(format!("# rest begins anew, number {}: the apps of this computer changed", m.anew));
+                (Step::Rest, 20_000)
+            }
             Step::Rest => {
-                m.rest = Some((Instant::now(), times().1));
+                m.rest = Some((Instant::now(), times().1, cycles()));
                 (Step::End, REST)
             }
             Step::End => {

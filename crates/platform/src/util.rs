@@ -48,6 +48,10 @@ pub fn data_dir() -> PathBuf {
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
+/// Milliseconds until the clock tells another second, and a moment more.
+pub fn to_next_second() -> u64 {
+    1005 - SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64)
+}
 const EPOCH: i64 = 11_644_473_600;
 /// Seconds of local time for a moment in UTC, daylight saving included.
 pub fn to_local(utc: i64) -> i64 {
@@ -329,6 +333,19 @@ pub fn hold_com() {
     ONCE.call_once(|| {
         let _ = unsafe { CoIncrementMTAUsage() };
     });
+}
+/// Ask the dock for something, from another process of ours. `false` when there is none.
+pub fn tell_dock(what: isize) -> bool {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW};
+    unsafe {
+        let Ok(h) = FindWindowW(w!("SkewShell"), None) else { return false };
+        // The click or the swipe was ours, so only we can let the dock come to the front.
+        let mut dock = 0;
+        GetWindowThreadProcessId(h, Some(&mut dock));
+        let _ = AllowSetForegroundWindow(dock);
+        PostMessageW(Some(h), RegisterWindowMessageW(w!("SkewShellCall")), WPARAM(what as usize), LPARAM(0)).is_ok()
+    }
 }
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     hold_com();

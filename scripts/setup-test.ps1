@@ -134,6 +134,11 @@ Check "it is there, and gone where it was" ((Test-Path "$other\skew.exe") -and (
 Check "what is not ours stays" (Test-Path "$home0\mine.txt")
 Check "the shortcuts follow" ((New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Skew.lnk").TargetPath -eq "$other\skew.exe")
 Check "an update goes there too" ((Ends $Setup "/S") -eq 0 -and (Said InstallLocation) -eq $other -and -not (Test-Path "$home0\skew.exe"))
+Check "      with its uninstaller" (Test-Path "$other\Uninstall Skew.exe")
+# As a virus scanner does it: the file is held while setup wants to write it.
+$held = [IO.File]::Open("$other\Uninstall Skew.exe", "Open", "Read", "Read, Delete")
+$p = Start-Process $Setup "/S" -PassThru; Start-Sleep 5; $held.Close()
+Check "also when that is held for a while" ($p.WaitForExit(90000) -and $p.ExitCode -eq 0 -and (Test-Path "$other\Uninstall Skew.exe"))
 Remove-Item $home0 -Recurse
 
 Say "Removing it by clicking"

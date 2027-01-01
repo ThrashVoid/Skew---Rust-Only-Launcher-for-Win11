@@ -85,6 +85,11 @@ fn system_accent() -> Option<rf_win::accent::AccentPalette> {
     }
 }
 
+/// The accent colour itself (0xRRGGBB).
+pub(crate) fn accent_base() -> u32 {
+    system_accent().map_or(0x0078D4, |a| a.base())
+}
+
 /// Reads Windows' accent palette again; true when it is not the one the app wore.
 fn reread_system_accent() -> bool {
     let now = rf_win::accent::system_palette();
@@ -725,7 +730,7 @@ pub fn pill_insets(above: bool, below: bool) -> (f32, f32) {
     (if above { 1. } else { 8. }, if below { 1. } else { 8. })
 }
 
-pub use rf_ui::tokens::radius::{MEDIUM as RADIUS, SMALL as RADIUS_SM};
+pub use rf_ui::tokens::radius::{medium as radius, small as radius_sm};
 pub const ROW_H: Pixels = px(30.);
 pub use rf_ui::tokens::caption::HEIGHT as TITLEBAR_H;
 

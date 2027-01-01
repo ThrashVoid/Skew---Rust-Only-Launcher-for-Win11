@@ -25,6 +25,7 @@ pub mod slow;
 pub mod sqlite;
 pub mod stats;
 pub mod taskbar;
+pub mod touchpad;
 pub mod tray;
 pub mod trust;
 pub mod util;

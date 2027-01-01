@@ -12,9 +12,10 @@ mod place;
 use icon::Look;
 use place::{Item, Kind};
 use skew_core::i18n::tr;
+use skew_core::swipes::Wish;
 use skew_platform::alone::{self, ICON};
 use skew_platform::util::{self, hwnd, id, Monitor};
-use skew_platform::{disk, taskbar, wallpaper};
+use skew_platform::{disk, taskbar, touchpad, wallpaper};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -72,6 +73,8 @@ struct Ground {
     helped: Option<Instant>,
     monitors: Vec<Monitor>,
     explorer: u32,
+    /// Explorer was about to come then.
+    leaving: Option<Instant>,
     _watch: Vec<disk::Watch>,
 }
 thread_local!(static GROUND: RefCell<Option<Ground>> = const { RefCell::new(None) });
@@ -154,10 +157,13 @@ fn show(dock: u32) -> Result<()> {
             helped: None,
             monitors: util::monitors(),
             explorer: RegisterWindowMessageW(w!("TaskbarCreated")),
+            leaving: None,
             _watch: watch,
         }));
         let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         look_after(dock, window);
+        touchpad::listen();
+        alone::hold_minimized(h);
         SetTimer(Some(h), STRANDED, GLANCE, None);
         with(|g| g.read());
         let mut m = MSG::default();
@@ -206,6 +212,12 @@ unsafe extern "system" fn ground(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                 with(|g| g.unused = 0);
                 SetTimer(Some(h), RUNTIME, EVERY, None);
             }
+            alone::LEAVE => {
+                alone::release_minimized();
+                with(|g| g.leaving = Some(Instant::now()));
+            }
+            // Ctrl+Esc, which Windows hands to whoever shows the windows.
+            WM_SYSCOMMAND if w.0 & 0xfff0 == SC_TASKLIST as usize => _ = util::tell_dock(Wish::Search as isize),
             CHANGED => {
                 // Copying a folder reports every file.
                 SetTimer(Some(h), READ, 300, None);
@@ -232,7 +244,15 @@ unsafe extern "system" fn ground(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                     });
                 }
                 RUNTIME => with(|g| g.runtime()),
-                STRANDED => with(|g| g.stranded()),
+                STRANDED => {
+                    let mut stay = false;
+                    // It should have come by then.
+                    with(|g| stay = g.leaving.is_none_or(|t| t.elapsed() > Duration::from_secs(90)));
+                    if stay && alone::on() {
+                        alone::hold_minimized(h);
+                    }
+                    with(|g| g.stranded())
+                }
                 _ => {}
             },
             NEWS => with(|g| g.news()),

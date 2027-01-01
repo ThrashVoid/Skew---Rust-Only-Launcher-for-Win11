@@ -98,11 +98,38 @@ Section "-Room" Room
   ${EndIf}
 SectionEnd
 
+; A file that has just been used can still be held for a moment, by what watches over the taskbar or by a virus scanner. Whatever is
+; still held after five seconds goes with the next start of Windows.
+!macro Away file
+  StrCpy $0 0
+  ${Do}
+    ClearErrors
+    Delete "${file}"
+    ${IfNot} ${Errors}
+      ${Break}
+    ${EndIf}
+    Sleep 250
+    IntOp $0 $0 + 1
+  ${LoopUntil} $0 >= 20
+  Delete /REBOOTOK "${file}"
+!macroend
+
 Section "Install" Main
   SetOutPath "$INSTDIR"
   File "/oname=skew.exe" "${EXE}"
   File "/oname=skewfiles.exe" "${FILES}"
-  WriteUninstaller "$INSTDIR\${REMOVER}"
+  ; Over the one before, which a virus scanner may be reading. A try that fails deletes the file, so there is always another.
+  StrCpy $0 0
+  ${Do}
+    ClearErrors
+    WriteUninstaller "$INSTDIR\${REMOVER}"
+    ${IfNot} ${Errors}
+    ${AndIf} ${FileExists} "$INSTDIR\${REMOVER}"
+      ${Break}
+    ${EndIf}
+    Sleep 250
+    IntOp $0 $0 + 1
+  ${LoopUntil} $0 >= 40
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\skew.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\skew.exe"
   CreateDirectory "$SMPROGRAMS\${APP} extras"
@@ -124,9 +151,9 @@ Section "Install" Main
   ; Moved to another folder: the copy before is not needed any more. Other files there stay.
   ${If} $Before != ""
   ${AndIf} $Before != $INSTDIR
-    Delete "$Before\skew.exe"
-    Delete "$Before\skewfiles.exe"
-    Delete "$Before\skewfiles.old.exe"
+    !insertmacro Away "$Before\skew.exe"
+    !insertmacro Away "$Before\skewfiles.exe"
+    !insertmacro Away "$Before\skewfiles.old.exe"
     Delete "$Before\${REMOVER}"
     RMDir /r "$Before\skew.update"
     RMDir "$Before"

@@ -92,6 +92,7 @@ pub enum Menu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
+    Windows,
     Look,
     Bar,
     Home,
@@ -107,8 +108,8 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 13] =
-        [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::VoidPad, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 14] =
+        [Page::General, Page::Windows, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::VoidPad, Page::Feeds, Page::Ai, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -138,6 +139,8 @@ pub enum Field {
     Clips,
     /// The search in the store.
     Market,
+    /// The search in the settings.
+    Settings,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -672,6 +675,10 @@ impl State {
     }
     pub fn clock(&self, minutes: i64) -> String {
         skew_core::date::clock(minutes, self.h24())
+    }
+    /// Whether the clock on the bar tells them. They cost a repaint every second, so not while energy is saved.
+    pub fn seconds(&self) -> bool {
+        self.cfg.bar.seconds && !self.laptop.light
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())

@@ -21,8 +21,8 @@ pub fn shown(text: &str) -> &str {
     }
 }
 
-pub fn size(ctx: Ctx) -> (f32, f32) {
-    (480.0, 600.0f32.min(ctx.h - super::super::layout::STRIP - 24.0))
+pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    (480.0, 600.0f32.min(ctx.h - super::super::layout::strip(st) - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {

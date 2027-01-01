@@ -213,7 +213,7 @@ pub fn uninstall(how: &[String]) -> Done {
     // Files that are being copied come first.
     let since = std::time::Instant::now();
     while !explorer::quit(&files) && since.elapsed() < Duration::from_secs(60) {}
-    skew_files::takeover::give_back();
+    skew_files::takeover::forget();
     skew_view::kinds::withdraw();
     std::thread::sleep(Duration::from_millis(1500));
     skew_platform::saving::restore();

@@ -54,7 +54,7 @@ impl Input {
 
     /// A single hit target includes the padding around the text and icons.
     pub fn filled(self, height: Pixels, background: Hsla) -> Self {
-        self.appearance(false).h(height).py(input::PAD_Y).rounded(radius::SMALL).bg(background)
+        self.appearance(false).h(height).py(input::PAD_Y).rounded(radius::small()).bg(background)
     }
 
     /// Dialog validation owns the outline, even while the mouse is over it.
@@ -92,7 +92,7 @@ impl RenderOnce for Input {
         let theme = cx.global::<Theme>();
         let mut frame = frame(&state, self.menu, cx)
             .gap(space::BADGE_X).px(input::FIELD_X).py(input::FIELD_Y).h(input::FIELD_HEIGHT)
-            .when(self.frame, |d| d.rounded(radius::SMALL).bg(theme.card).border(BORDER)
+            .when(self.frame, |d| d.rounded(radius::small()).bg(theme.card).border(BORDER)
                 .border_color(if focused { theme.accent } else { theme.border })
                 .when(!focused, |d| d.hover(|d| d.border_color(theme.text_secondary))))
             .children(self.prefix)
@@ -106,7 +106,7 @@ impl RenderOnce for Input {
             let hover = theme.text.opacity(input::HOVER);
             let pressed = theme.text.opacity(input::PRESS);
             frame = frame.child(h_flex().id("field-button").role(gpui::Role::Button).aria_label(label)
-                .size(input::BUTTON).flex_shrink_0().justify_center().rounded(radius::SMALL).cursor_pointer()
+                .size(input::BUTTON).flex_shrink_0().justify_center().rounded(radius::small()).cursor_pointer()
                 .hover(move |d| d.bg(hover)).active(move |d| d.bg(pressed))
                 .on_mouse_down(MouseButton::Left, |_, window, cx| {
                     window.prevent_default();

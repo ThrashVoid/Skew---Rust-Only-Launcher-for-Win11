@@ -478,7 +478,7 @@ fn chip(id: impl Into<ElementId>, label: SharedString, on: bool, p: &Palette) ->
         .min_h(px(28.))
         .flex()
         .items_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .text_sm()
         .cursor_pointer()
         .tab_index(0)
@@ -520,7 +520,7 @@ fn button(id: &'static str, label: &'static str, primary: bool, p: &Palette) -> 
         .flex()
         .items_center()
         .justify_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .text_sm()
         .cursor_pointer()
         .tab_index(0)
@@ -560,7 +560,7 @@ impl Render for EditorView {
                     .px_3()
                     .flex()
                     .items_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(p.content_bg)
                     .border_1()
                     .border_color(if refusal.is_some() { p.danger } else { p.border })
@@ -715,7 +715,7 @@ impl Render for EditorView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(theme::RADIUS_SM)
+                            .rounded(theme::radius_sm())
                             .cursor_pointer()
                             .tab_index(0)
                             .hover(|s| s.bg(p.hover))
@@ -730,7 +730,7 @@ impl Render for EditorView {
                     ),
             );
         }
-        let join_seg = h_flex().p_0p5().gap_0p5().rounded(theme::RADIUS).bg(p.hover).child(
+        let join_seg = h_flex().p_0p5().gap_0p5().rounded(theme::radius()).bg(p.hover).child(
             chip("ed-join-all", t!("Koşulların hepsi uysun").into(), self.join == Join::All, &p).on_click(cx.listener(|this, _, _, cx| {
                 this.join = Join::All;
                 cx.notify();
@@ -845,7 +845,7 @@ impl Render for EditorView {
                         .gap_1()
                         .px_3()
                         .py_2()
-                        .rounded(theme::RADIUS_SM)
+                        .rounded(theme::radius_sm())
                         .bg(p.hover)
                         .text_sm()
                         .child(
@@ -927,7 +927,7 @@ impl Render for EditorView {
                     .w(px(780.))
                     .max_w(relative(0.95))
                     .max_h(relative(0.92))
-                    .rounded(theme::RADIUS)
+                    .rounded(theme::radius())
                     .bg(p.card_bg)
                     .border_1()
                     .border_color(p.border)

@@ -6289,6 +6289,8 @@ pub mod thumbs {
         pub waited: Duration,
         pub took: Duration,
         pub urgent: bool,
+        /// The picture is a folder's.
+        pub folder: bool,
     }
 
     type Queue = Arc<(parking_lot::Mutex<Vec<(Request, std::time::Instant)>>, parking_lot::Condvar)>;
@@ -6330,7 +6332,7 @@ pub mod thumbs {
                         };
                         let started = std::time::Instant::now();
                         let image = get_image(&req.path, req.fit.unwrap_or(req.size), req.kind).ok().map(Arc::new);
-                        on_done(Response { key: req.key, image, dropped: false, waited: started - queued, took: started.elapsed(), urgent: req.urgent });
+                        on_done(Response { key: req.key, folder: image.is_some() && req.path.is_dir(), image, dropped: false, waited: started - queued, took: started.elapsed(), urgent: req.urgent });
                     }
                 });
             }
@@ -6343,7 +6345,7 @@ pub mod thumbs {
             drop(q);
             self.queue.1.notify_one();
             for (d, at) in dropped {
-                (self.on_done)(Response { key: d.key, image: None, dropped: true, waited: at.elapsed(), took: Duration::ZERO, urgent: d.urgent });
+                (self.on_done)(Response { key: d.key, image: None, dropped: true, waited: at.elapsed(), took: Duration::ZERO, urgent: d.urgent, folder: false });
             }
         }
         pub fn clear(&self) { self.queue.0.lock().clear(); }

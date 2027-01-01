@@ -491,6 +491,7 @@ impl App {
                     self.say(tr("That did not work"), &e);
                 }
                 self.st.folders = skew_files::takeover::on();
+                crate::update::explorer_ready(Duration::ZERO);
                 self.dirty |= topic::VIEW;
             }
             Act::Tasks => {
@@ -638,7 +639,7 @@ impl App {
                     self.look_closer(first);
                 }
             }
-            Field::Search | Field::Filter | Field::Clips => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Settings => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

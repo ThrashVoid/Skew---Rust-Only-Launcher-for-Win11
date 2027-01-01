@@ -209,12 +209,15 @@ if ((Taskbar) -ne "seen") { Say "There is no Windows taskbar here, so nothing ca
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-desktop-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
+# Folders open in Skew from the first start on. Here that waits for the part that tries it.
+Set-Content "$env:SKEW_HOME\folders.once" ""
 Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
 
 function Measured {
   Say "How fast it is and what it costs"
   $p = Start-Process $Exe "--measure", "`"$Out\numbers.txt`"" -PassThru
-  Check "the measuring ends" ($p.WaitForExit(120000))
+  # Up to 100 s more when Windows changes its apps during the rest, which then begins anew.
+  Check "the measuring ends" ($p.WaitForExit(220000))
   $n = @{}
   if (Test-Path "$Out\numbers.txt") {
     Get-Content "$Out\numbers.txt" | ForEach-Object { Say "      $_"; if ($_ -notmatch "^#") { $k, $v = $_ -split " "; $n[$k] = [double]$v } }
@@ -535,14 +538,20 @@ Say "Folders open in Skew only while it runs"
 $classes = "HKCU:\Software\Classes"
 function Verb { (Get-Item "$classes\Directory\shell" -ErrorAction SilentlyContinue)?.GetValue("") }
 function Verbs($is, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (((Verb) -eq "skewfiles") -eq $is) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
-# Where a folder really opens: ours is a process of its own.
+# Where a folder really opens: ours is a process of its own, and one of it may wait without a window.
 function InSkew {
+  # One that came late, from the folder before, would count for this one.
+  $late = @(Get-Process skewfiles -ErrorAction SilentlyContinue | Where-Object { [Desk]::Windows($_.Id) })
+  if ($late) { Say "      $($late.Count) explorer still there from before"; $late | Stop-Process -Force -ErrorAction SilentlyContinue }
+  # What opens a folder is read by Windows a moment after it is told of the change.
+  Start-Sleep 1
   Start-Process "$env:SystemRoot\Media"; $ours = $false
-  foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
+  foreach ($i in 1..40) { if (Get-Process skewfiles -ErrorAction SilentlyContinue | Where-Object { [Desk]::Windows($_.Id) }) { $ours = $true; break }; Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
   Get-Process skewfiles -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   # A window that is just closing is still in the list, as nothing, or goes before it is asked.
-  (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { try { $_.Quit() } catch { Say "      a window was gone already" } }
+  try { (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_ } | ForEach-Object { try { $_.Quit() } catch { Say "      a window was gone already" } } }
+  catch { Say "      the list of windows was gone: $_" }
   $ours
 }
 Set-Content "$env:SKEW_HOME\folders.on" ""

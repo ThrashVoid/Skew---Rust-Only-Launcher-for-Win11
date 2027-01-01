@@ -130,8 +130,8 @@ pub fn explorer_place(hwnd: isize) -> Option<crate::explorer_catch::Caught> {
 pub enum ExplorerPlace {
     /// Its view is not there yet (or the shell could not be asked): ask again a little later.
     NotReady,
-    /// A place that is no file-system folder (This PC, Control Panel, a library's root): not for skewfiles.
-    Elsewhere,
+    /// A place that is no file-system folder (This PC, the Recycle Bin, Control Panel), by its name.
+    Elsewhere(String),
     /// Windows Explorer's Home / Quick Access page.
     Home,
     /// A file-system folder, and the item selected in it.
@@ -170,7 +170,7 @@ pub fn explorer_place_now(hwnd: isize) -> ExplorerPlace {
     if parsing.as_deref().is_some_and(is_explorer_home_parsing) {
         ExplorerPlace::Home
     } else {
-        ExplorerPlace::Elsewhere
+        ExplorerPlace::Elsewhere(parsing.unwrap_or_default())
     }
 }
 

@@ -63,7 +63,7 @@ const PAGES: [(Page, L, &str); 17] = [
     (Page::Tags, L::Tag, "Etiketler"),
     (Page::Look, L::Eye, "Skew Look"),
     (Page::Search, L::Search, "HyperSearch"),
-    (Page::Ferry, L::Send, "Ferry"),
+    (Page::Ferry, L::Send, "Skew Send"),
     (Page::Addons, L::Package, "Eklenti mağazası"),
     (Page::Advanced, L::Wrench, "Gelişmiş"),
     (Page::Speed, L::Gauge, "Hız testi"),
@@ -74,8 +74,9 @@ const PAGES: [(Page, L, &str); 17] = [
 /// The pages that are experimental: marked with a small "Deneysel" pill in the page list and "(deneysel)" in their title. The mark is
 /// NOT part of the page name in [`PAGES`], so the search and the translations still know the pages as "Dock" and "Masaüstü".
 fn experimental(page: Page) -> bool {
-    // (the Dock and the desktop are no longer experimental since 1.0.7)
-    matches!(page, Page::Ferry)
+    // (none now)
+    const PAGES: [Page; 0] = [];
+    PAGES.contains(&page)
 }
 
 /// The heading of a page: its name, and "(deneysel)" after it for an experimental page.
@@ -401,7 +402,7 @@ pub(crate) fn found_mark<E: Styled + ParentElement>(title: &str, p: &Palette, ro
     };
     // the wash over the row (not its own background: the rows under it keep theirs): steady with animations off, else pulsing; one
     // animation per pick, so a pick made while another runs starts the pulse over
-    let wash = div().absolute().inset_0().rounded(theme::RADIUS);
+    let wash = div().absolute().inset_0().rounded(theme::radius());
     let wash = if crate::settings::animations() {
         let accent = p.accent;
         wash.with_animation(
@@ -416,7 +417,7 @@ pub(crate) fn found_mark<E: Styled + ParentElement>(title: &str, p: &Palette, ro
     } else {
         wash.bg(p.accent.opacity(FIND_PEAK)).into_any_element()
     };
-    row.relative().rounded(theme::RADIUS).child(wash).child(
+    row.relative().rounded(theme::radius()).child(wash).child(
         canvas(
             |_, _, _| (),
             |bounds, _, window, _| {
@@ -445,6 +446,9 @@ fn note_setting(title: &str, desc: Option<&str>) {
 
 /// [`note_setting`] for a row that says it is experimental, or not.
 fn note_setting_marked(title: &str, desc: Option<&str>, experimental: bool, keys: String) {
+    if crate::settings_shown::left_out(title) {
+        return;
+    }
     COLLECT.with(|c| {
         if let Some(list) = c.borrow_mut().as_mut() {
             let (sub, expander) = COLLECT_AT.with(|a| a.get());
@@ -818,7 +822,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
         Page::Actions => actions(p, s, cx),
         Page::Tags => tags(p, cx),
         Page::Look => look(p, s, cx),
-        Page::Ferry => Vec::new(),
+        Page::Ferry => crate::ferry::page(p, s, cx),
         Page::Search => quick_search_cards(p, s, cx),
         Page::Addons => crate::addons_page::page(p, cx),
         // the developer tools are a part of Gelişmiş (they had a page of their own)
@@ -1337,7 +1341,7 @@ pub(crate) fn button(id: impl Into<ElementId>, p: &Palette, label: impl Into<Sha
         .px_4()
         .flex()
         .items_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .bg(p.hover)
         .border_1()
         .border_color(p.border)
@@ -1369,7 +1373,7 @@ pub(crate) fn icon_button(id: impl Into<ElementId>, p: &Palette, icon: L, tip: i
             .bg(crate::liquid::dropdown_fill(dark, false))
             .hover(move |s| s.bg(crate::liquid::dropdown_fill(dark, true)))
     } else {
-        base.rounded(theme::RADIUS_SM)
+        base.rounded(theme::radius_sm())
             .bg(p.hover)
             .border_1()
             .border_color(p.border)
@@ -1474,11 +1478,14 @@ fn card_body_linked(p: &Palette, icon: L, title: SharedString, shown: SharedStri
 }
 
 pub(crate) fn shell(p: &Palette) -> Div {
-    v_flex().w_full().rounded(theme::RADIUS).bg(p.hover).border(tokens::BORDER).border_color(p.border)
+    v_flex().w_full().rounded(theme::radius()).bg(p.hover).border(tokens::BORDER).border_color(p.border)
 }
 
 /// One setting row.
 pub(crate) fn card(p: &Palette, icon: L, title: &str, desc: Option<&str>, control: AnyElement) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     shell(p)
         .child(card_body(p, icon, title.to_string().into(), desc.map(|d| d.to_string().into()), Some(control)))
         .into_any_element()
@@ -1487,6 +1494,9 @@ pub(crate) fn card(p: &Palette, icon: L, title: &str, desc: Option<&str>, contro
 /// A [`card`] whose text is steps to follow: all of it stands under the row, none of it behind "More" (Discord 2026-12-28: someone
 /// pressed the browser's button and never saw what to do next). A line break begins a new line.
 pub(crate) fn steps_card(p: &Palette, icon: L, title: &str, steps: &str, control: AnyElement) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     note_setting(title, Some(steps));
     let title = SharedString::from(title.to_string());
     let lines = steps.lines().map(|l| div().whitespace_normal().child(l.to_string()));
@@ -1499,6 +1509,9 @@ pub(crate) fn steps_card(p: &Palette, icon: L, title: &str, steps: &str, control
 /// The row of a setting whose text names the key of a command (`settings_keys`, issue 6326): the key the command has now stands
 /// after the title and leads to the command's row on the Shortcuts page.
 fn key_card(p: &Palette, s: &Settings, icon: L, title: &str, desc: Option<&str>, control: AnyElement) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     use crate::settings_keys::{desc_now, links_of, title_now, without_bracket};
     let links = links_of(title, s);
     // (the search has the texts as they are written, since their English is looked up by them, and the keys of now beside them)
@@ -1652,6 +1665,9 @@ fn disk_kinds(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
 
 /// A card that opens to show `children` (state kept per `key`).
 fn expander(key: &'static str, p: &Palette, icon: L, title: &str, desc: Option<&str>, control: Option<AnyElement>, children: impl FnOnce() -> Vec<AnyElement>, cx: &mut App) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     let open = ui(cx).open.contains(key);
     let body = expander_head(key, p, icon, title, desc, control, open);
     // (a search looks inside closed expanders too)
@@ -1667,7 +1683,7 @@ fn expander_head(key: &'static str, p: &Palette, icon: L, title: &str, desc: Opt
         .flex()
         .items_center()
         .justify_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .child(Icon::new(if open { L::ChevronUp } else { L::ChevronDown }).size(icon::SM));
     // The whole header opens and closes the card, as Windows 11's own Settings do (issue 392: only the small arrow did). A control
     // in the header (a switch, a list) keeps its press to itself, or using it would also open or close the card.
@@ -1675,7 +1691,7 @@ fn expander_head(key: &'static str, p: &Palette, icon: L, title: &str, desc: Opt
     let header_control = h_flex().gap_2().items_center().children(control).child(chevron).into_any_element();
     div()
         .id(SharedString::from(format!("exp-head-{key}")))
-        .rounded(theme::RADIUS)
+        .rounded(theme::radius())
         .cursor_pointer()
         .hover(|s| s.bg(p.pressed))
         .on_click(move |_, window, cx| {
@@ -1831,6 +1847,9 @@ pub(crate) fn need_expander(
     children: impl FnOnce() -> Vec<Kid>,
     cx: &mut App,
 ) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     let open = ui(cx).open.contains(key);
     let body = expander_head(key, p, icon, title, desc, Some(control), open);
     let kids = expander_kids(key, children);
@@ -1847,6 +1866,9 @@ pub(crate) fn need_expander(
 
 /// A child row inside an expander (no icon, indented like Files).
 pub(crate) fn sub(p: &Palette, title: &str, desc: Option<&str>, control: AnyElement) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     note_setting(title, desc);
     let row = h_flex()
         .min_h(px(48.))
@@ -1871,6 +1893,9 @@ pub(crate) fn sub(p: &Palette, title: &str, desc: Option<&str>, control: AnyElem
 /// [`sub`] with the picture of what it is about in front of its words (the toolbar's buttons, discussion 676: "show each command's
 /// actual toolbar icon to the left of its name").
 fn sub_icon(p: &Palette, icon: L, title: &str, desc: Option<&str>, control: AnyElement) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     note_setting(title, desc);
     let row = h_flex()
         .min_h(px(48.))
@@ -1942,6 +1967,9 @@ fn toolbar_icon_of(key: &str) -> L {
 }
 
 pub(crate) fn section(p: &Palette, title: &str) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     // (the sub-page's own title says it already)
     if CURRENT_PART.with(|c| c.get()).is_some_and(|sub| heading_repeats(title, crate::i18n::t(nav::info(sub).shown_name()))) {
         return div().into_any_element();
@@ -1955,6 +1983,9 @@ fn group_heading(p: &Palette, title: &str) -> AnyElement {
 }
 
 fn link_row(p: &Palette, id: &'static str, icon: L, title: &str, desc: Option<&str>, run: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+    if crate::settings_shown::left_out(title) {
+        return div().hidden().into_any_element();
+    }
     shell(p)
         .id(id)
         .hover(|s| s.bg(p.pressed))
@@ -2115,7 +2146,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
             .gap_3()
             .items_center()
             .relative()
-            .rounded(if lens { crate::glass::row_radius(h) } else { theme::RADIUS_SM })
+            .rounded(if lens { crate::glass::row_radius(h) } else { theme::radius_sm() })
             .text_sm()
             .when(selected && !lens, |d| d.bg(p.selection).child(theme::selection_pill(p)))
             .when(selected && lens_moving, |d| d.child(crate::glass::lens_stand_in(p.dark, h)))
@@ -2182,7 +2213,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(theme::RADIUS_SM)
+                                    .rounded(theme::radius_sm())
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(chevron_hover))
                                     .child(Icon::new(if unfolded { L::ChevronDown } else { L::ChevronRight }).size(icon::XS).text_color(p.text_tertiary))
@@ -2240,6 +2271,10 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 })
                 .child(row),
         );
+    }
+    // (Ferry's page on screen shows this PC to everyone while it is: `ferry::page_seen`)
+    if page_shown && page == Some(Page::Ferry) {
+        crate::ferry::page_seen(window.window_handle(), cx);
     }
     let cat_name = nav::CATS.iter().find(|c| c.0 == at.cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
     let mut path: Option<AnyElement> = None;
@@ -2446,7 +2481,7 @@ pub(crate) fn mark_found(title: String, window: &mut Window, cx: &mut App) {
 /// opens that sub-page with the row marked.
 fn related_rows(p: &Palette, sub: Sub) -> Vec<AnyElement> {
     // (a link to a page this system leaves out would open an empty page: the Dock's on Linux)
-    let links: Vec<_> = crate::settings_related::related(sub).iter().copied().filter(|&(to, _)| nav::on_this_system(to)).collect();
+    let links: Vec<_> = crate::settings_related::related(sub).iter().copied().filter(|&(to, title)| nav::on_this_system(to) && !crate::settings_shown::left_out(crate::i18n::t(title))).collect();
     if links.is_empty() {
         return Vec::new();
     }
@@ -3006,7 +3041,7 @@ fn run_mode_card(p: &Palette, s: &Settings) -> AnyElement {
             .id(id)
             .px_3()
             .py_2p5()
-            .rounded(theme::RADIUS)
+            .rounded(theme::radius())
             .border_1()
             .border_color(if selected { pp.accent } else { pp.border })
             .when(selected, |d| d.bg(pp.accent.opacity(0.14)))
@@ -3992,7 +4027,7 @@ fn hidden_drives_card(p: &Palette, s: &Settings) -> AnyElement {
                 .px_2p5()
                 .gap_1p5()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .border_1()
                 .border_color(if off { p.accent } else { p.border })
                 .bg(p.hover)
@@ -4042,7 +4077,7 @@ fn more_hidden_row(p: &Palette, bar_hidden: &[String]) -> AnyElement {
                 .px_2p5()
                 .gap_1p5()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .border_1()
                 .border_color(if off { p.accent } else { p.border })
                 .bg(p.hover)
@@ -4094,7 +4129,7 @@ fn hidden_commands_card(p: &Palette, s: &Settings) -> AnyElement {
                 .px_2p5()
                 .gap_1p5()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .border_1()
                 .border_color(if off { p.accent } else { p.border })
                 .bg(p.hover)
@@ -4139,7 +4174,7 @@ fn hidden_places_card(p: &Palette, s: &Settings) -> AnyElement {
                 .px_2p5()
                 .gap_1p5()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .border_1()
                 .border_color(p.accent)
                 .bg(p.hover)
@@ -4182,7 +4217,7 @@ fn accent_card(p: &Palette, s: &Settings) -> AnyElement {
             .px_3()
             .flex()
             .items_center()
-            .rounded(theme::RADIUS_SM)
+            .rounded(theme::radius_sm())
             .border_1()
             .border_color(if on { p.accent } else { p.border })
             .bg(p.hover)
@@ -4976,6 +5011,7 @@ fn animation_speed_choices_with(current: u8) -> Vec<(u8, String)> {
 
 fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let mut v: Vec<(AppearanceGroup, AnyElement)> = vec![
+        (ag(AppearanceGroup::Theme), crate::own_look::looks_card(p, s)),
         // (four cards with a window in each look, design 4.7, M27: the list said the names only; Black is a released choice, F2)
         (ag(AppearanceGroup::Theme), shell(p)
             .child(card_body(p, L::SunMoon, t!("Tema").into(), None, None))
@@ -5026,13 +5062,15 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     (settings::MenuMaterial::MicaAlt, "Mica Alt".into()),
                     (settings::MenuMaterial::Acrylic, t!("Akrilik").into()),
                     (settings::MenuMaterial::Solid, t!("Düz").into()),
-                    (settings::MenuMaterial::Glass, "HyperGlass".into()),
+                    (settings::MenuMaterial::Glass, "Skew Glass".into()),
                 ],
                 |s, v| s.menu_material = v,
             ),
         )),
         (ag(AppearanceGroup::Glass), hyperglass_tuning(p, s, cx)),
         (ag(AppearanceGroup::Theme), accent_card(p, s)),
+        (ag(AppearanceGroup::Theme), crate::own_look::folders_card(p, s)),
+        (ag(AppearanceGroup::Theme), crate::own_look::corners_card(p, s)),
         (ag(AppearanceGroup::Theme), accent_parts_card(p, s, cx)),
         (ag(AppearanceGroup::Tabs), card(
             p,
@@ -5427,7 +5465,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     .gap_1()
                     .items_center()
                     .p_1()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .border_1()
                     .border_color(if selected { pp.accent } else { transparent_black() })
                     .hover(|s| s.bg(pp.pressed))
@@ -5435,7 +5473,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                         div()
                             .w_full()
                             .h(px(44.))
-                            .rounded(theme::RADIUS_SM)
+                            .rounded(theme::radius_sm())
                             .border_1()
                             .border_color(pp.border)
                             .when_some(color, |d, c| d.bg(hsla_alpha(c, 0.55)))
@@ -5458,6 +5496,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // background image
     let img = s.background_image.clone();
     let opacity = s.background_opacity;
+    let blur = s.background_blur;
     let pp = *p;
     let img_desc = img.as_ref().map(|i| i.display().to_string());
     v.push((ag(AppearanceGroup::Theme), expander(
@@ -5481,6 +5520,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                         |s, v| s.background_opacity = v as f32 / 100.,
                     ),
                 ),
+                sub(&pp, t!("Resmin bulanıklığı"), None, crate::own_look::blur_choice(&pp, blur)),
                 sub(&pp, t!("Resmi kaldır"), None, button("bg-clear", &pp, t!("Kaldır"), |_, cx| settings::update(cx, |s| s.background_image = None))),
             ]
         },
@@ -5930,7 +5970,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         move || {
             use crate::toolbar_layout::{Look, SEP};
             // (key, id, label, off unless asked for)
-            const BUTTONS: [(&str, &str, &str, bool); 40] = [
+            const BUTTONS: [(&str, &str, &str, bool); 41] = [
                 ("new", "tb-new", "Yeni", false),
                 ("newfolder", "tb-newfolder", "Yeni klasör", true),
                 ("cut", "tb-cut", "Kes", false),
@@ -5938,6 +5978,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 ("paste", "tb-paste", "Yapıştır", false),
                 ("rename", "tb-rename", "Yeniden adlandır", false),
                 ("share", "tb-share", "Paylaş", false),
+                ("ferry", "tb-ferry", "Skew Send ile gönder", true),
                 ("rotateleft", "tb-rotateleft", "Sola döndür", true),
                 ("rotateright", "tb-rotateright", "Sağa döndür", true),
                 ("delete", "tb-delete", "Sil", false),
@@ -7396,7 +7437,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     .py_2()
                     .gap_2()
                     .items_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(hsla_alpha(0xFCE100, 0.12))
                     .child(Icon::new(L::CircleAlert).size(icon::SM).text_color(rgb(0xFCE100)))
                     // (wrapped: a longer language ran out of the box, issue 283)
@@ -7627,7 +7668,7 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
                 .w(px(380.))
                 .h(px(32.))
                 .px_2()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .justify_between()
                 .items_center()
                 .text_sm()
@@ -7672,7 +7713,7 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
                                 div()
                                     .id(("kb-reset", i))
                                     .px_1()
-                                    .rounded(theme::RADIUS_SM)
+                                    .rounded(theme::radius_sm())
                                     .text_xs()
                                     .text_color(p.text_secondary)
                                     .hover(|s| s.bg(p.pressed))
@@ -7694,7 +7735,7 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .rounded(theme::RADIUS_SM)
+                                        .rounded(theme::radius_sm())
                                         .invisible()
                                         .group_hover("kb-row", |s| s.visible())
                                         .hover(|s| s.bg(p.pressed))
@@ -8474,7 +8515,7 @@ fn menu_button(id: &'static str, p: &Palette, label: impl Into<SharedString>, it
         .flex()
         .items_center()
         .gap_2()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .bg(p.hover)
         .border_1()
         .border_color(p.border)
@@ -8642,6 +8683,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     };
     v.push(
         shell(p)
+            .when(crate::settings_shown::left_out(t!("Boşluk şunu açsın")), |d| d.hidden())
             .child(card_body(p, L::ScanEye, t!("Boşluk şunu açsın").into(), Some(space_desc.into()), None))
             .child(crate::settings_cards::pick_cards(
                 "space-opens",
@@ -9607,7 +9649,7 @@ fn privacy(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         (Sub::Addons, None, t!("Eklentilerin yıldız ve indirme sayıları"), t!("Eklenti mağazası açılınca GitHub'dan okunur, en çok 12 saatte bir").to_string()),
         (Sub::DockLeft, None, t!("Hava durumu"), t!("Yalnızca Dock'ta bir şehir ya da konum seçiliyken Open-Meteo'dan alınır").to_string()),
         // (who sees this PC is the Ferry choice, not its switch: with "No one" or trusted devices only, the network at large does not)
-        (Sub::Ferry, Some("Bu bilgisayarı kimler görebilir"), "Ferry", if s.ferry_enabled {
+        (Sub::Ferry, Some("Bu bilgisayarı kimler görebilir"), "Skew Send", if s.ferry_enabled {
             let who = match s.ferry_visibility {
                 crate::settings::FerryVisibility::Off => t!("Hiç kimse"),
                 crate::settings::FerryVisibility::Trusted => t!("Yalnız güvenilir cihazlar"),
@@ -10187,7 +10229,7 @@ fn program_key_name(key: &str) -> &'static str {
         "app_icon" => t!("Skew Files'ın kendi simgesi"),
         "background_image" => t!("Arka plan resmi"),
         "dock_start_icon" => t!("Başlat düğmesi simgesi"),
-        "ferry_enabled" | "ferry_visibility" | "ferry_auto_accept_trusted" => t!("Ferry"),
+        "ferry_enabled" | "ferry_visibility" | "ferry_auto_accept_trusted" => t!("Skew Send"),
         "dock_task_manager_program" => t!("Dock'ta Görev Yöneticisi"),
         "state_api" => t!("Betikler açık klasörleri okuyabilsin"),
         k if crate::settings_transfer::FOLDER_KEYS.contains(&k) => t!("Başka bir bilgisayardaki klasörler"),
@@ -10446,7 +10488,7 @@ fn folder_list(
                     div()
                         .id((rm_id, i))
                         .p_1()
-                        .rounded(theme::RADIUS_SM)
+                        .rounded(theme::radius_sm())
                         .hover(|st| st.bg(p.pressed))
                         .child(Icon::new(L::X).size(icon::SM).text_color(p.text_secondary))
                         .on_click(move |_, _, cx| {
@@ -10749,7 +10791,7 @@ mod desktop_page_tests {
     fn the_experimental_pages_are_marked_and_the_mark_is_not_part_of_their_names() {
         crate::dock_page::while_turkish(|| {
             let exp: Vec<Page> = PAGES.iter().map(|x| x.0).filter(|p| experimental(*p)).collect();
-            assert_eq!(exp, [Page::Ferry], "exactly these (the Dock and the desktop are no longer experimental)");
+            assert!(exp.is_empty(), "none now");
             for (page, _, name) in PAGES {
                 let title = page_title(page, name);
                 if experimental(page) {

@@ -14,6 +14,7 @@ use skew_core::edit::{Move, TextBox};
 use skew_core::i18n::tr;
 use skew_core::layout::{drop_index, move_item};
 use skew_core::shortcut::Place as Goal;
+use skew_core::swipes::Wish;
 use skew_core::{rect, Rect};
 use skew_platform::{audio, clipboard, keys, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -702,6 +703,8 @@ impl App {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             What::Market if self.st.market.open.is_none() => Some(Field::Market),
+            // Whoever just types is looking for something.
+            What::Settings(_) => Some(Field::Settings),
             _ => None,
         }
     }
@@ -851,6 +854,10 @@ impl App {
         if self.shown.panel.is_none() && self.shown.menu.is_none() {
             return;
         }
+        if self.overview && self.shown.menu.is_none() {
+            self.key_used = true;
+            return self.switch_key(k);
+        }
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
@@ -860,7 +867,7 @@ impl App {
             VK_ESCAPE if self.panel() == Some(&What::Crop) => return self.end_crop(false),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Market) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Market | Field::Settings) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);
@@ -1186,11 +1193,7 @@ impl App {
             }
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {
-                    self.windows();
-                    self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
-                    self.st.switch = self.switch_all.clone();
-                    self.st.selected = 0;
-                    self.st.drafts.remove(&Field::Filter);
+                    self.list_switch();
                     // A quick press switches at once, without showing anything.
                     self.after(Tick::Switcher, 90);
                 }
@@ -1207,10 +1210,61 @@ impl App {
             }
         }
     }
+    fn list_switch(&mut self) {
+        self.windows();
+        self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+        self.st.switch = self.switch_all.clone();
+        self.st.selected = 0;
+        self.st.drafts.remove(&Field::Filter);
+    }
+    /// Show the windows to choose from without Alt being held. `false` if there are none.
+    fn show_switch(&mut self) -> bool {
+        if self.switch_all.is_empty() {
+            self.list_switch();
+        }
+        if self.switch_all.is_empty() {
+            return false;
+        }
+        keys::stay(true);
+        keys::SWITCHING.store(true, Relaxed);
+        true
+    }
+    /// All windows, until one is chosen.
+    fn overview(&mut self) {
+        if self.panel() != Some(&What::Switcher) && self.show_switch() {
+            self.overview = true;
+            self.open_switcher();
+        }
+    }
+    /// Three or four fingers on the touchpad.
+    pub fn wish(&mut self, w: Wish) {
+        if !self.st.alone || self.run.trial {
+            return;
+        }
+        match w {
+            Wish::Next | Wish::Before => {
+                if self.show_switch() {
+                    self.choose(if w == Wish::Next { 1 } else { -1 });
+                    self.open_switcher();
+                }
+            }
+            Wish::Take if !self.overview && !self.switch_all.is_empty() => self.key(keys::Key::SwitchDone),
+            Wish::Take => {}
+            Wish::Windows if skew_platform::alone::desktop_shown() => self.show_desktop(),
+            Wish::Windows => self.overview(),
+            Wish::Desktop if self.panel() == Some(&What::Switcher) => self.end_switch(true),
+            Wish::Desktop if skew_platform::alone::desktop_shown() => {}
+            Wish::Desktop => self.show_desktop(),
+            Wish::Search => self.key(keys::Key::Go(Goal::Search)),
+            Wish::Notifications => self.key(keys::Key::Go(Goal::Notifications)),
+        }
+    }
     /// What Windows does with Win and a letter. Only asked for when Windows did not get to see the keys.
     fn native(&mut self, k: VIRTUAL_KEY, shift: bool) {
         let program = match k {
             VK_L => return util::session::lock(),
+            VK_TAB if self.overview => return self.end_switch(true),
+            VK_TAB => return self.overview(),
             VK_LEFT | VK_RIGHT => return wins::halve(wins::foreground(), k == VK_LEFT),
             VK_U => "ms-settings:easeofaccess",
             VK_E if self.st.alone || self.st.folders => return self.run_part("--files"),
@@ -1256,6 +1310,8 @@ impl App {
     pub fn clear_switch(&mut self) {
         self.cancel(Tick::Switcher);
         keys::SWITCHING.store(false, Relaxed);
+        keys::stay(false);
+        self.overview = false;
         self.st.switch.clear();
         self.switch_all.clear();
     }
@@ -1263,6 +1319,7 @@ impl App {
         let filter = !self.st.draft(Field::Filter).is_empty();
         match k {
             VK_ESCAPE => return self.end_switch(true),
+            VK_TAB => return self.choose(if win::held(VK_SHIFT) { -1 } else { 1 }),
             VK_LEFT => return self.choose(-1),
             VK_RIGHT => return self.choose(1),
             VK_UP | VK_DOWN => return self.go_switcher(if k == VK_UP { -1.0 } else { 1.0 }),

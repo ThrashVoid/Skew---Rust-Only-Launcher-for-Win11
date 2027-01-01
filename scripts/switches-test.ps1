@@ -51,9 +51,9 @@ function Switches {
 function Is($name) { (Switches | Where-Object Name -eq $name | Select-Object -First 1).On }
 function Flip($name) {
   # Some switches make the bars and the page anew, and for a moment there is nothing to be read.
-  if (-not (Wait 4 { $null -ne (Is $name) })) { Say "      ${name} is not on the page any more"; return $false }
-  $s = Switches | Where-Object Name -eq $name | Select-Object -First 1
-  if (-not $s) { return $false }
+  $s = $null; $t = [Diagnostics.Stopwatch]::StartNew()
+  while (-not $s -and $t.Elapsed.TotalSeconds -lt 4) { $s = Switches | Where-Object Name -eq $name | Select-Object -First 1; if (-not $s) { Start-Sleep -Milliseconds 100 } }
+  if (-not $s) { Say "      ${name} is not on the page any more"; return $false }
   $front = [Hand]::Front(); $under = [Hand]::Under($s.X, $s.Y)
   [Hand]::Click($s.X, $s.Y)
   $after = [Hand]::Front()
@@ -93,10 +93,27 @@ $null = Point $dock "General"; Settings "Start and search"
 Check "it says when Windows keeps no list" (There $dock "*Windows keeps no list*"); Shot "settings-no-list"
 Set-ItemProperty $track Start_TrackDocs 1 -Type DWord
 
+Say "Looking for a setting"
+# Whoever just types in the settings is looking for something, on all pages at once.
+Settings "General"; [Windows.Forms.SendKeys]::SendWait("recent")
+Check "a switch of another page is found" (Wait 5 { $null -ne (Is "Show recent files") }); Shot "settings-found"
+Check "and nothing that has to do with something else" ($null -eq (Is "Week starts on Monday"))
+Check "it works where it was found" ((Flip "Show recent files") -and (Flip "Show recent files"))
+[Windows.Forms.SendKeys]::SendWait("{ESC}")
+Check "Escape ends the search and not the settings" (Wait 5 { $null -ne (Is "Week starts on Monday") })
+Settings "Appearance"; $null = Point $dock "See-through"
+Check "a ready-made look is taken" (Wait 5 { (Get-Content $config -Raw) -match "(?m)^tint = 0\.45" }); Shot "settings-clear"
+Settings "Bar"; $null = Point $dock "Left, Alignment"
+Check "the dock goes to the left" (Wait 5 { (Get-Content $config -Raw) -match '(?m)^align = "left"' }); Start-Sleep 1; Shot "dock-left"
+$null = Point $dock "Middle, Alignment"
+Check "and back to the middle" (Wait 5 { (Get-Content $config -Raw) -match '(?m)^align = "middle"' })
+Settings "Appearance"; $null = Point $dock "Glass"
+Check "the usual look is back" (Wait 5 { (Get-Content $config -Raw) -notmatch "(?m)^tint = 0\.45" })
+
 Say "Every switch"
 # These do more than change Skew: Explorer would leave, or the taskbar of Windows come back over the dock.
 $not = "Run without Explorer", "Replace the taskbar"
-$pages = "General", "Appearance", "Bar", "Home panel", "Start and search", "Notifications", "Shortcuts", "Laptop", "VoidPad", "AI limits", "Weather and accounts", "Privacy", "About"
+$pages = "General", "Windows", "Appearance", "Bar", "Home panel", "Start and search", "Notifications", "Shortcuts", "Laptop", "VoidPad", "AI limits", "Weather and accounts", "Privacy", "About"
 foreach ($page in $pages) {
   Settings $page
   if (-not (There $dock $page 1)) { continue }

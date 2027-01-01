@@ -1818,7 +1818,13 @@ pub struct Settings {
     pub solid_cleartype: bool,
     /// Background tint color (0xRRGGBB), `None` = the backdrop as is.
     pub tint: Option<u32>,
+    /// How round buttons, tabs, rows and cards are.
+    pub corners: Corners,
+    /// The colour of Windows' yellow folders (0xRRGGBB), [`FOLDERS_FOLLOW_ACCENT`], or as Windows draws them.
+    pub folder_color: Option<u32>,
     pub background_image: Option<PathBuf>,
+    /// How blurred the background picture is, 0 (not) to 100.
+    pub background_blur: u8,
     /// 0.05 … 0.6
     pub background_opacity: f32,
     /// HyperGlass look (Settings > Appearance, shown while the backdrop is Glass), each 0..=100; a value outside is cut to that when it is
@@ -2832,7 +2838,7 @@ pub struct Settings {
     /// (`dock/parts.rs` is the rule). As the Windows shell it is ignored: there is no Explorer taskbar to fall back on.
     pub desktop_only: bool,
 
-    // ---- Ferry (sending files to skewfiles on the network's other devices; Settings -> "Ferry"; crates/rf-nearby and ferry.rs)
+    // ---- Ferry (sending files to skewfiles on the network's other devices; Settings -> "Skew Send"; crates/rf-nearby and ferry.rs)
     /// Ferry runs in the main process (off by default: it listens on a network port, and Windows' firewall may ask about that).
     pub ferry_enabled: bool,
     /// Who sees this PC: nobody, its trusted devices (the default), or everyone. "Everyone" lasts ten minutes and a start reads it as
@@ -2895,6 +2901,30 @@ pub enum LastTabClose {
 }
 
 /// Settings -> Files: the grid lines of Details (issue 3063).
+/// `Settings::folder_color` for folders in the accent colour, whatever it is at the time.
+pub const FOLDERS_FOLLOW_ACCENT: u32 = 0x0100_0000;
+
+/// How round corners are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Corners {
+    #[default]
+    Round,
+    Small,
+    Square,
+}
+
+impl Corners {
+    /// Against the full roundness.
+    pub fn scale(self) -> f32 {
+        match self {
+            Self::Round => 1.,
+            Self::Small => 0.4,
+            Self::Square => 0.,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum GridLines {
@@ -3199,7 +3229,10 @@ impl Default for Settings {
             backdrop: BackdropPref::Mica,
             solid_cleartype: false,
             tint: None,
+            corners: Corners::Round,
+            folder_color: None,
             background_image: None,
+            background_blur: 0,
             background_opacity: 0.2,
             hg_frost: HG_DEFAULT[0],
             hg_tint: HG_DEFAULT[1],

@@ -51,6 +51,7 @@ mod brand;
 mod ui_font;
 mod settings_bundle;
 mod settings_transfer;
+mod ferry;
 mod addon_look;
 mod addons;
 mod addons_page;
@@ -147,6 +148,8 @@ mod settings_related;
 mod settings_reset;
 mod settings_risky;
 mod settings_search;
+mod own_look;
+mod settings_shown;
 mod settings_spec;
 mod spring_load;
 mod suggest;
@@ -846,6 +849,7 @@ pub(crate) fn activate_main_services(cx: &mut App) {
     // the folder organizer's watchers (only if a rule runs by itself); not in helper processes
     organizer::init(cx);
     // Ferry (off until the user turns it on): only the main process listens
+    ferry::init(cx);
     cx.background_spawn(async { crate::admin_helper::check_version() }).detach();
     #[cfg(windows)]
     cx.background_spawn(async { ctx_menu::find_bridge() }).detach();
@@ -1170,11 +1174,32 @@ mod own_names_tests {
 
 /// Whether a plain folder launch is handed to the running instance before the rest of the start-up: the settings, logging, the
 /// registry upkeep and the other things this process would do only to end a moment later. Not when a copy is started for a test
-/// (`SKEWFILES_MULTI_INSTANCE`), when skewfiles is the default file manager (the shell then names a file to select a moment after
-/// the folder, and this process waits for that: see `shell_select` in `main`), or when the path is a file (it goes to Explorer or
-/// opens as an archive: the full start-up decides). A path that did not answer in time counts as a folder, as it does there. Pure.
-fn hands_over_early(multi_instance: bool, default_file_manager: bool, is_dir: Option<bool>) -> bool {
-    !multi_instance && !default_file_manager && is_dir != Some(false)
+/// (`SKEWFILES_MULTI_INSTANCE`), or when the path is a file (it goes to Explorer or opens as an archive: the full start-up
+/// decides). A path that did not answer in time counts as a folder, as it does there. Pure.
+fn hands_over_early(multi_instance: bool, is_dir: Option<bool>) -> bool {
+    !multi_instance && is_dir != Some(false)
+}
+
+/// "Show in folder" from other apps (SHOpenFolderAndSelectItems: Telegram, browsers) while folders open here: Windows opens the
+/// folder through our verb and names the file afterwards, to a window it finds in its window list (see rf_win::shell_window). The
+/// folder opens at once; the file, if one comes, is selected in it. Without that window the other app hangs for 20 s.
+const SHELL_SELECT_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+type ShellSelect = std::sync::mpsc::Receiver<Option<PathBuf>>;
+/// Asked for by [`early_handover`], and still waited for when this process becomes the first instance after all.
+static EARLY_SELECT: std::sync::Mutex<Option<ShellSelect>> = std::sync::Mutex::new(None);
+
+fn wait_for_shell_select(dir: PathBuf) -> ShellSelect {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(rf_win::shell_window::wait_for_select(&dir, SHELL_SELECT_WAIT));
+    });
+    rx
+}
+
+/// The message for the window that shows the folder, once the file is known.
+fn shell_selected(rx: ShellSelect) -> Option<String> {
+    let file = rx.recv_timeout(SHELL_SELECT_WAIT + std::time::Duration::from_secs(1)).ok().flatten()?;
+    Some(format!("{}{}", workspace::SELECT_HERE_PREFIX, in_own_names(file.to_string_lossy().into_owned())))
 }
 
 /// The early hand-over of a launch that is one plain folder: true when the running instance has it and this process is done. False
@@ -1182,18 +1207,27 @@ fn hands_over_early(multi_instance: bool, default_file_manager: bool, is_dir: Op
 /// there, with its guard).
 fn early_handover() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(message) = plain_folder_launch(&args).map(in_own_names) else { return false };
+    let Some(given) = plain_folder_launch(&args) else { return false };
+    let message = in_own_names(given.clone());
     let multi = std::env::var_os("SKEWFILES_MULTI_INSTANCE").is_some();
-    let default_file_manager = !multi && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES);
-    let is_dir = if multi || default_file_manager { None } else { is_dir_bounded(PathBuf::from(&message), std::time::Duration::from_secs(2)) };
-    if !hands_over_early(multi, default_file_manager, is_dir) {
+    let is_dir = if multi { None } else { is_dir_bounded(PathBuf::from(&message), std::time::Duration::from_secs(2)) };
+    if !hands_over_early(multi, is_dir) {
         return false;
     }
     // (a running copy that cannot be reached from here is dealt with where it always was)
     if rf_win::single_instance::runs_elevated_elsewhere(&rf_win::single_instance::instance_name()) {
         return false;
     }
-    matches!(rf_win::handover::acquire(&message), rf_win::single_instance::Role::Forwarded)
+    // (before the hand-over: Windows looks for the window as soon as this process runs, and only by the name it gave)
+    let select = skew::opens_folders().then(|| wait_for_shell_select(PathBuf::from(given)));
+    if !matches!(rf_win::handover::acquire(&message), rf_win::single_instance::Role::Forwarded) {
+        *EARLY_SELECT.lock().unwrap() = select;
+        return false;
+    }
+    if let Some(msg) = select.and_then(shell_selected) {
+        rf_win::handover::send_followup(&msg);
+    }
+    true
 }
 
 #[cfg(test)]
@@ -1254,15 +1288,13 @@ mod early_handover_tests {
 
     #[test]
     fn the_early_hand_over_leaves_the_special_launches_alone() {
-        assert!(hands_over_early(false, false, Some(true)));
+        assert!(hands_over_early(false, Some(true)));
         // a share that did not answer in time is a folder, as in the full start-up
-        assert!(hands_over_early(false, false, None));
+        assert!(hands_over_early(false, None));
         // a file: Explorer or the archive view decides
-        assert!(!hands_over_early(false, false, Some(false)));
+        assert!(!hands_over_early(false, Some(false)));
         // a copy started for a test never hands over
-        assert!(!hands_over_early(true, false, Some(true)));
-        // the shell names the file to select a moment after the folder: this process has to stay for it
-        assert!(!hands_over_early(false, true, Some(true)));
+        assert!(!hands_over_early(true, Some(true)));
     }
 }
 
@@ -1762,7 +1794,8 @@ pub fn main() {
     // `--no-window`: the main app with no window, started by the dock so that its search has the file index (see search_pipe)
     let no_window = std::env::args().nth(1).as_deref() == Some(search_pipe::START_ARG);
     // the start at sign-in: no window (see background::START_ARG)
-    let background_start = std::env::args().nth(1).as_deref() == Some(background::START_ARG);
+    let stays_for = skew::stay_arg();
+    let background_start = stays_for.is_some() || std::env::args().nth(1).as_deref() == Some(background::START_ARG);
     if bar_preview || dock {
         quick_search::disable_hotkey();
     }
@@ -1953,25 +1986,13 @@ pub fn main() {
     };
     // (checked side by side while the window opens: a share that does not answer holds back only the tabs from it on, for 2 s)
     let more_folders = FolderChecks::start(more_folders, std::time::Duration::from_secs(2));
-    // "Show in folder" from other apps (SHOpenFolderAndSelectItems: Telegram, browsers) while we
-    // are the default file manager: Windows opens the folder through our verb and names the
-    // file afterwards, to a window it finds in its window list (see rf_win::shell_window). The
-    // folder opens at once; the file, if one comes, is selected in it.
-    const SHELL_SELECT_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
     let shell_select = match &start {
-        Some(Location::Path(dir)) if !rf_core::hyperdrive::is_cloud(dir) && select.is_none() && std::env::var_os("SKEWFILES_MULTI_INSTANCE").is_none() && std::env::var_os("SKEWFILES_INSTANCE").is_none() && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) => {
-            let (tx, rx) = std::sync::mpsc::channel();
+        Some(Location::Path(dir)) if !rf_core::hyperdrive::is_cloud(dir) && select.is_none() && std::env::var_os("SKEWFILES_MULTI_INSTANCE").is_none() && std::env::var_os("SKEWFILES_INSTANCE").is_none() && skew::opens_folders() => {
+            let early = EARLY_SELECT.lock().unwrap().take();
             // (the shell finds the window only by the ID list of the name it gave: a short form stays one here, issue 6224)
-            let dir = short_dir.map_or_else(|| dir.clone(), PathBuf::from);
-            std::thread::spawn(move || {
-                let _ = tx.send(rf_win::shell_window::wait_for_select(&dir, SHELL_SELECT_WAIT));
-            });
-            Some(rx)
+            Some(early.unwrap_or_else(|| wait_for_shell_select(short_dir.map_or_else(|| dir.clone(), PathBuf::from))))
         }
         _ => None,
-    };
-    let shell_selected = move |rx: std::sync::mpsc::Receiver<Option<PathBuf>>| {
-        rx.recv_timeout(SHELL_SELECT_WAIT + std::time::Duration::from_secs(1)).ok().flatten().map(|f| format!("{}{}", workspace::SELECT_HERE_PREFIX, in_own_names(f.to_string_lossy().into_owned())))
     };
 
     // Single instance: a second launch opens its folder as a tab in the running window.
@@ -1983,6 +2004,7 @@ pub fn main() {
         _ if downloads_window => downloads_view::LAUNCH_ARG.to_string(),
         _ if quick_search => quick_search::LAUNCH_ARG.to_string(),
         _ if hd_follow.is_some() => format!("{}{}", hyperdownload::FOLLOW_PREFIX, hd_follow.as_deref().unwrap_or_default()),
+        _ if stays_for.is_some() => format!("{}{}", skew::STAY_MSG, stays_for.unwrap_or_default()),
         _ if no_window || background_start => search_pipe::START_MSG.to_string(),
         _ if select.is_some() => format!("{}{}", workspace::SELECT_PREFIX, select.as_deref().unwrap_or_default()),
         _ if win_e => workspace::WIN_E_ARG.to_string(),
@@ -2265,6 +2287,9 @@ pub fn main() {
             // the start at sign-in: everything but the window
             None if background_start => {
                 start_mark("started in the background");
+                if let Some(process) = stays_for {
+                    cx.defer(move |cx| skew::stay(process, cx));
+                }
                 fast_start::remember(cx);
             }
             None => {

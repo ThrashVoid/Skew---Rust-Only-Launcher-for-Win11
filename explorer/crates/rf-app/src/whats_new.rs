@@ -440,7 +440,7 @@ fn card_view(p: &Palette, index: usize, card: &Card, turkish: bool) -> AnyElemen
         div()
             .w_full()
             .aspect_ratio(PICTURE_W as f32 / PICTURE_H as f32)
-            .child(img(picture).size_full().object_fit(ObjectFit::Cover).rounded_t(theme::RADIUS))
+            .child(img(picture).size_full().object_fit(ObjectFit::Cover).rounded_t(theme::radius()))
     });
     let row = h_flex()
         .w_full()
@@ -462,7 +462,7 @@ fn card_view(p: &Palette, index: usize, card: &Card, turkish: bool) -> AnyElemen
         .child(words);
     v_flex()
         .w_full()
-        .rounded(theme::RADIUS)
+        .rounded(theme::radius())
         .bg(p.tile_bg)
         .border_1()
         .border_color(p.border)
@@ -494,7 +494,7 @@ fn older_release(p: &Palette, index: usize, release: &Release, turkish: bool) ->
         .gap_2()
         .px_5()
         .py_3()
-        .rounded(theme::RADIUS)
+        .rounded(theme::radius())
         .border_1()
         .border_color(p.border)
         .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(format!("{} · {}", release.version, release.title.shown(turkish))))

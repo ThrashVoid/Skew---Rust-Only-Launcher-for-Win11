@@ -59,6 +59,12 @@ pub fn catch(on: bool) {
 }
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
+/// Until when it stays open without Alt, as for a swipe on the touchpad; like `CATCH`. Keys that are typed go to it.
+static STAYS: AtomicU64 = AtomicU64::new(0);
+pub fn stay(on: bool) {
+    let until = unsafe { GetTickCount64() } + 300_000;
+    STAYS.store(if on { until } else { 0 }, Relaxed);
+}
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static HOOK: AtomicIsize = AtomicIsize::new(0);
 /// How often the hook was called.
@@ -133,6 +139,8 @@ struct On {
     tasks: bool,
     alone: bool,
     switching: bool,
+    /// Alt is not what keeps it open.
+    stays: bool,
     catching: bool,
     chords: [Chord; Place::ALL.len()],
     /// Windows refuses the keys we would slip in. Some games see to that, even while they are minimised. Then the only
@@ -300,8 +308,8 @@ impl Machine {
         if on.win && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
         }
-        if on.switching && self.alt {
-            self.alt_kept = true;
+        if on.switching && (self.alt || on.stays && !self.win) {
+            self.alt_kept |= self.alt;
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)) };
         }
         if on.alone && v == VK_SNAPSHOT && !self.win && !self.alt && !self.shift && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
@@ -329,7 +337,7 @@ impl Machine {
                     return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(k) };
                 }
                 // Locking is not the work of Explorer.
-                if on.alone && !ctrl && v != VK_L && (native(v, self.shift) || !self.shift && matches!(v, VK_LEFT | VK_RIGHT | VK_U)) {
+                if on.alone && !ctrl && v != VK_L && (native(v, self.shift) || !self.shift && matches!(v, VK_LEFT | VK_RIGHT | VK_U | VK_TAB)) {
                     self.kept = true;
                     return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(Key::Native(vk, self.shift)) };
                 }
@@ -402,6 +410,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     tasks: TASKS.load(Relaxed),
                     alone: ALONE.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
+                    stays: GetTickCount64() < STAYS.load(Relaxed),
                     catching: GetTickCount64() < CATCH.load(Relaxed),
                     chords: std::array::from_fn(|i| Chord::unpack(CHORDS[i].load(Relaxed))),
                     // Tried out before it matters: once Windows has seen Win it is too late.
@@ -414,7 +423,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         SNIP.store(GetTickCount64(), Relaxed);
                     }
                     m.agree(k.vkCode as u16, Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) }, k.time);
-                    if on.switching && !m.alt && !held(VK_MENU) {
+                    if on.switching && !on.stays && !m.alt && !held(VK_MENU) {
                         // Alt was released where we could not see it.
                         SWITCHING.store(false, Relaxed);
                         if let Some(p) = post.as_ref() {
@@ -548,9 +557,33 @@ mod tests {
     }
     /// The usual ones, in the order of `Place::ALL`.
     const USUAL: [Chord; Place::ALL.len()] = [key('S'), key('A'), Chord { ctrl: true, ..key('V') }, key('B'), Chord::NONE, key('N'), Chord::NONE, key('V'), Chord::NONE, Chord::NONE];
-    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, tasks: true, alone: false, switching: false, catching: false, chords: USUAL, deaf: false };
+    const ALL: On = On {
+        win_only: false,
+        win: true,
+        alt_tab: true,
+        volume: true,
+        clips: true,
+        notes: true,
+        tasks: true,
+        alone: false,
+        switching: false,
+        stays: false,
+        catching: false,
+        chords: USUAL,
+        deaf: false,
+    };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
+    }
+    #[test]
+    fn windows_to_choose_from_get_the_keys_without_alt() {
+        let (mut m, e, tab, win) = (Machine::default(), b'E' as u16, VK_TAB.0, VK_LWIN.0);
+        let on = On { switching: true, stays: true, alone: true, ..ALL };
+        assert_eq!(run(&mut m, &on, &[(e, true), (e, false)])[0], Verdict { swallow: true, mask: false, key: Some(Key::SwitchKey(e)) });
+        assert_eq!(run(&mut m, &on, &[(win, true), (tab, true), (tab, false), (win, false)])[1].key, Some(Key::Native(tab, false)));
+        // Once it is closed, keys are keys.
+        assert_eq!(run(&mut m, &ALL, &[(e, true), (e, false)]), [Verdict::default(), Verdict::default()]);
+        assert_eq!(run(&mut m, &ALL, &[(win, true), (tab, true)])[1], Verdict::default(), "with Explorer it is for Windows");
     }
     /// Needs a desktop of its own, as it presses keys.
     #[test]
@@ -612,8 +645,21 @@ mod tests {
     }
     #[test]
     fn game_mode_keeps_win_combinations_native() {
-        let on =
-            On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, tasks: false, alone: false, switching: false, catching: false, chords: USUAL, deaf: false };
+        let on = On {
+            win_only: true,
+            win: false,
+            alt_tab: false,
+            volume: false,
+            clips: false,
+            notes: false,
+            tasks: false,
+            alone: false,
+            switching: false,
+            stays: false,
+            catching: false,
+            chords: USUAL,
+            deaf: false,
+        };
         for win in [LWIN, VK_RWIN.0] {
             let press = [(win, true), (win, false)];
             assert_eq!(run(&mut Machine::default(), &on, &press)[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
@@ -681,7 +727,21 @@ mod tests {
     #[test]
     fn game_switcher_works_with_or_without_start() {
         for win_only in [false, true] {
-            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, tasks: false, alone: false, switching: false, catching: false, chords: USUAL, deaf: false };
+            let on = On {
+                win_only,
+                win: false,
+                alt_tab: true,
+                volume: false,
+                clips: false,
+                notes: false,
+                tasks: false,
+                alone: false,
+                switching: false,
+                stays: false,
+                catching: false,
+                chords: USUAL,
+                deaf: false,
+            };
             let mut m = Machine::default();
             let start = run(&mut m, &on, &[(ALT, true), (TAB, true)]);
             assert_eq!(start[1], Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });

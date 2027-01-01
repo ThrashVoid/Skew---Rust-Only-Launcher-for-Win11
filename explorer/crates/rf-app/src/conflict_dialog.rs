@@ -399,7 +399,7 @@ impl ConflictView {
                     .py_2p5()
                     .gap_3()
                     .items_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .border_1()
                     .border_color(if on { p.border } else { gpui::transparent_black() })
                     .when(on, |d| d.bg(p.hover))
@@ -444,7 +444,7 @@ impl ConflictView {
                     .py_2()
                     .gap_3()
                     .items_center()
-                    .rounded(theme::RADIUS_SM)
+                    .rounded(theme::radius_sm())
                     .bg(p.content_bg)
                     .child(Icon::new(if c.src_dir { L::Folder } else { L::File }).size(icon::LG).text_color(p.text_secondary))
                     .child(
@@ -489,7 +489,7 @@ fn button(p: &Palette, id: &'static str, text: &'static str, primary: bool) -> S
         .flex()
         .items_center()
         .justify_center()
-        .rounded(theme::RADIUS_SM)
+        .rounded(theme::radius_sm())
         .text_sm()
         .cursor_pointer()
         .bg(if primary { p.accent } else { p.hover })
@@ -527,7 +527,7 @@ impl Render for ConflictView {
                 .py_2()
                 .gap_3()
                 .items_center()
-                .rounded(theme::RADIUS_SM)
+                .rounded(theme::radius_sm())
                 .bg(p.content_bg)
                 .child(Icon::new(if c.src_dir { L::Folder } else { L::File }).size(px(22.)).text_color(p.text_secondary))
                 .child(
@@ -602,7 +602,7 @@ impl Render for ConflictView {
                 v_flex()
                     .bg(p.card_bg)
                     .when(!windowed, |d| {
-                        d.w(px(if self.each { LIST_W } else { BIG_W })).max_h(relative(MOST_H)).rounded(theme::RADIUS).border_1().border_color(p.border).shadow_lg()
+                        d.w(px(if self.each { LIST_W } else { BIG_W })).max_h(relative(MOST_H)).rounded(theme::radius()).border_1().border_color(p.border).shadow_lg()
                     })
                     // a window of its own is as tall as this card
                     .when(windowed, |d| {

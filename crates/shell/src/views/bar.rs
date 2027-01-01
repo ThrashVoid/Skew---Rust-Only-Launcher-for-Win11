@@ -5,7 +5,7 @@ use skew_compose::painter::Shared;
 use skew_compose::Align;
 use skew_core::agents::Phase;
 use skew_core::color::{Color, Palette};
-use skew_core::config::{Ai, Count, Detail, DiskShows, Island};
+use skew_core::config::{Ai, Beside, Count, Detail, DiskShows, Island, Marks};
 use skew_core::date::{countdown, minutes, Date};
 use skew_core::feeds::Sky;
 use skew_core::i18n::{plural, span, tr, weekday_short};
@@ -312,9 +312,21 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             let now = skew_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                let beside = match st.cfg.bar.beside {
+                    Beside::Day => format!("{} {}", weekday_short(day.weekday()), day.d),
+                    Beside::Date => skew_core::i18n::day_and_month(day),
+                    Beside::Nothing => String::new(),
+                };
+                if !beside.is_empty() {
+                    f.text(&beside, 13.0, 400, c.dim);
+                    f.gap(7.0);
+                }
+                if st.seconds() {
+                    let of = |s| skew_core::date::clock_exact(s, st.h24());
+                    f.sized(&of(st.now), &of(20 * 3600), 13.5, 600, c.text);
+                } else {
+                    f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                }
             });
             f.gap(6.0);
             return;
@@ -487,8 +499,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 None => Drawn::Letter(name),
             };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
-            if !t.windows.is_empty() {
-                let w = if on {
+            // Who wants something is marked even where nobody else is.
+            let marks = if alert && st.cfg.bar.marks == Marks::Hidden { Marks::Lines } else { st.cfg.bar.marks };
+            if !t.windows.is_empty() && marks != Marks::Hidden {
+                let w = if marks == Marks::Dots {
+                    4.6
+                } else if on {
                     16.0
                 } else if t.windows.len() > 1 {
                     9.0
@@ -502,7 +518,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite {
+                    key: format!("dot:{}", t.id),
+                    r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, if marks == Marks::Dots { w } else { 3.4 }),
+                    draw: Drawn::Dot(col),
+                    magnify: false,
+                });
             }
         });
     }

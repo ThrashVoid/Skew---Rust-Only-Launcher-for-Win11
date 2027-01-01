@@ -18,6 +18,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Security::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -28,6 +29,8 @@ pub const GROUND: PCWSTR = w!("SkewGround");
 pub const ICON: PCWSTR = w!("SkewIcon");
 /// Asks it for the runtime.
 pub const READY: u32 = WM_APP + 1;
+/// Tells it that Explorer is about to come.
+pub const LEAVE: u32 = WM_APP + 5;
 /// Explorer starts the programs that start with Windows one after the other, and would leave the rest out. Seconds.
 const SETTLED: u64 = 90;
 /// What “Exit Explorer” sends to the taskbar.
@@ -138,6 +141,9 @@ pub fn back() -> bool {
         }
         // While another program is the desktop, Explorer only opens a folder.
         stop_runtime();
+        if let Ok(g) = unsafe { FindWindowW(GROUND, None) } {
+            let _ = unsafe { SendMessageTimeoutW(g, LEAVE, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) };
+        }
         if again {
             // One that only shows folders may have taken the request.
             end_all(&["explorer.exe"]);
@@ -279,13 +285,48 @@ pub fn runtime_used() -> bool {
     used
 }
 
+/// Say which window shows them all, or that none does. Not in the documentation, so it is looked for: a version of Windows without it
+/// has to start Skew all the same.
+fn set_taskman(h: HWND) -> bool {
+    unsafe {
+        let Ok(user) = GetModuleHandleW(w!("user32.dll")) else { return false };
+        let Some(f) = GetProcAddress(user, s!("SetTaskmanWindow")) else { return false };
+        let f: unsafe extern "system" fn(HWND) -> BOOL = std::mem::transmute(f);
+        f(h).as_bool()
+    }
+}
 /// Without a desktop of Windows, a window that is put away leaves a small bar above the edge of the screen. Explorer switches that off
-/// for itself; so do we.
+/// for itself, which counts only as long as there is a window that says it shows them all: its taskbar, and here the one that paints
+/// the desktop. To be called again and again by that, since apps of Windows bring a desktop of their own along, and take it with them.
+pub fn hold_minimized(h: HWND) {
+    unsafe {
+        // It says no as long as there is one, this one included.
+        if !set_taskman(h) {
+            return;
+        }
+        hide_minimized();
+        // Those that were put away in between.
+        unsafe extern "system" fn look(h: HWND, _: LPARAM) -> BOOL {
+            unsafe {
+                let mut r = RECT::default();
+                if IsIconic(h).as_bool() && IsWindowVisible(h).as_bool() && GetWindowRect(h, &mut r).is_ok() && r.left > -30_000 {
+                    let _ = SetWindowPos(h, None, -32_000, -32_000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+            }
+            true.into()
+        }
+        let _ = EnumWindows(Some(look), LPARAM(0));
+    }
+}
+/// Explorer wants the place for its taskbar.
+pub fn release_minimized() {
+    set_taskman(HWND::default());
+}
 fn hide_minimized() {
     let mut m = MINIMIZEDMETRICS { cbSize: size_of::<MINIMIZEDMETRICS>() as u32, ..Default::default() };
     unsafe {
         let p = Some(&mut m as *mut _ as *mut _);
-        if SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, m.cbSize, p, Default::default()).is_ok() {
+        if SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, m.cbSize, p, Default::default()).is_ok() && m.iArrange.0 & ARW_HIDE == 0 {
             m.iArrange = MINIMIZEDMETRICS_ARRANGE(m.iArrange.0 | ARW_HIDE);
             let _ = SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, m.cbSize, Some(&mut m as *mut _ as *mut _), Default::default());
         }
@@ -393,9 +434,13 @@ pub fn work_area(r: RECT) {
     let mut r = r;
     let _ = unsafe { SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), SPIF_SENDCHANGE) };
 }
+static AWAY: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(vec![]);
+/// All windows were put away, and still are.
+pub fn desktop_shown() -> bool {
+    !AWAY.lock().unwrap_or_else(|e| e.into_inner()).is_empty() && crate::wins::Lister::default().list().iter().all(|w| w.minimized)
+}
 /// Put all windows away, or bring back those that were.
 pub fn toggle_desktop() {
-    static AWAY: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(vec![]);
     let mut away = AWAY.lock().unwrap_or_else(|e| e.into_inner());
     let open: Vec<_> = crate::wins::Lister::default().list().into_iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect();
     if open.is_empty() {

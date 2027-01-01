@@ -5,4 +5,6 @@ pub mod takeover;
 #[cfg(windows)]
 mod open;
 #[cfg(windows)]
-pub use open::run;
+mod ready;
+#[cfg(windows)]
+pub use {open::run, ready::ready};

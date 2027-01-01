@@ -2369,7 +2369,7 @@ impl Render for QuickSearch {
                                 div()
                                     .id("qs-forget-all")
                                     .px_1()
-                                    .rounded(theme::RADIUS_SM)
+                                    .rounded(theme::radius_sm())
                                     .cursor_pointer()
                                     .hover(|s| s.bg(p.hover).text_color(p.text))
                                     .child(t!("Temizle"))
@@ -2416,7 +2416,7 @@ impl Render for QuickSearch {
                     .px_2()
                     .gap_3()
                     .items_center()
-                    .rounded(if bar { px(bar_look::ROW_RADIUS) } else { theme::RADIUS_SM })
+                    .rounded(if bar { px(bar_look::ROW_RADIUS) } else { theme::radius_sm() })
                     .when(sel && !bar, |d| d.bg(p.selection).child(theme::selection_pill(&p)))
                     .when(bar, |d| d.border_1().border_color(if sel { p.accent.opacity(0.45) } else { transparent_black() }))
                     .when(sel && bar, |d| d.bg(p.accent.opacity(0.14)))
@@ -2448,7 +2448,7 @@ impl Render for QuickSearch {
                                 .id(("qs-forget", ix))
                                 .flex_shrink_0()
                                 .p_1()
-                                .rounded(theme::RADIUS_SM)
+                                .rounded(theme::radius_sm())
                                 .when(!sel, |d| d.opacity(0.).group_hover("qs-row", |s| s.opacity(1.)))
                                 .hover(|s| s.bg(p.hover))
                                 .child(Icon::new(L::X).size(icon::XS).text_color(p.text_secondary))
@@ -2465,7 +2465,7 @@ impl Render for QuickSearch {
                             .id(("qs-actions", ix))
                             .flex_shrink_0()
                             .p_1()
-                            .rounded(theme::RADIUS_SM)
+                            .rounded(theme::radius_sm())
                             .cursor_pointer()
                             .when(!sel, |d| d.opacity(0.).group_hover("qs-row", |s| s.opacity(1.)))
                             .hover(|s| s.bg(p.hover))
@@ -2670,7 +2670,7 @@ impl Render for QuickSearch {
                                 .when(crate::seasonal::on(cx), |d| {
                                     let corner = if bar {
                                         bar_look::RADIUS
-                                    } else if rf_win::osver::build() >= 22000 { f32::from(theme::RADIUS) } else { 0. };
+                                    } else if rf_win::osver::build() >= 22000 { f32::from(theme::radius()) } else { 0. };
                                     d.child(crate::seasonal::frost_corners(corner, 0., p.dark))
                                 })
                                 .when(!bar, |d| d.child(Icon::new(L::Search).size(icon::XL).text_color(p.text_secondary)))

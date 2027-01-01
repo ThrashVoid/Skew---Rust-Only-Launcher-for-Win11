@@ -6,7 +6,7 @@ use crate::{layout, views};
 use skew_compose::{Bitmap, Gfx, Painter};
 use skew_core::agents::{Agent, Phase};
 use skew_core::color::{rgb, Color};
-use skew_core::config::{Agents, Config, Island, Listen, Skin, Tap, VoidPad};
+use skew_core::config::{Agents, Config, Island, Listen, Ready, Skin, Tap, VoidPad};
 use skew_core::date::Date;
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Sky, Town, Weather};
@@ -44,7 +44,13 @@ pub fn run(args: &[String]) -> Result<()> {
             st.cfg.look.skin = Skin::Pixel;
             st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
         }
+        // One of the looks that are ready to be taken.
+        if let Some(r) = val("look").and_then(|l| Ready::ALL.into_iter().find(|r| format!("{r:?}").to_lowercase() == l)) {
+            r.dress(&mut st.cfg.look);
+            st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
+        }
         gfx.shared.set_skin(&st.pal);
+        gfx.shared.set_corners(st.cfg.look.corners.factor());
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -167,6 +173,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)
+        }
+        "settings-found" => {
+            st.drafts.insert(Field::Settings, TextBox::new("apps"));
+            st.field = Some(Field::Settings);
+            What::Settings(Page::General)
         }
         "voidpad-held" => {
             st.pad.held = true;
@@ -433,7 +444,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&what, r.h), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::radius(&st, &what, r.h), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "ripple": out.ripple.map(|w| serde_json::json!({ "at": four(w.r), "value": w.value, "colours": w.colors.map(hex) })),
@@ -475,12 +486,15 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
         p.fill(r.inset(-4.0, -4.0).offset(0.0, 6.0), 0.0, Color::BLACK.alpha(0.3));
         return p.ground(r, 1.0);
     }
+    // Its radius already is what was chosen.
+    p.shared().set_corners(1.0);
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
     p.stroke(r, radius, 1.0, st.pal.rim);
+    p.shared().set_corners(st.cfg.look.corners.factor());
 }
 
 /// One view the way the compositor would show it.
@@ -556,19 +570,19 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 let off = h - ctx.h;
                 for (i, r) in &all {
                     let what = What::Island(*i);
-                    glass(p, st, r.offset(0.0, off), views::radius(&what, r.h));
+                    glass(p, st, r.offset(0.0, off), views::radius(st, &what, r.h));
                     view(p, st, ctx, &what, r.offset(0.0, off));
                 }
                 for (x, at) in list.iter().zip([0.36, 0.665]) {
                     let r = layout::popover(st, ctx, rect(ctx.w * at, 0.0, 0.0, 0.0), views::size(st, sh, ctx, x));
-                    glass(p, st, r, views::radius(x, r.h));
+                    glass(p, st, r, views::radius(st, x, r.h));
                     view(p, st, ctx, x, r);
                 }
             }
             None => {}
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, r, views::radius(st, x, r.h));
                 view(p, st, ctx, x, r);
             }
         }

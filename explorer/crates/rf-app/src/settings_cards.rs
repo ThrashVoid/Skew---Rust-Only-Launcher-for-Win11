@@ -144,7 +144,7 @@ pub(crate) fn cards(id: &'static str, p: &Palette, cards: Vec<Card>, enabled: bo
                 .p(px(CARD_PAD))
                 .gap_1()
                 .items_center()
-                .rounded(radius::MEDIUM)
+                .rounded(radius::medium())
                 .when(selected, |d| d.border_2().border_color(pp.accent).bg(pp.accent.opacity(0.10)))
                 .when(!selected, |d| d.border_1().border_color(pp.border))
                 .child(div().w_full().h(px(view.h)).flex_shrink_0().child((c.preview)(view)))
@@ -214,7 +214,7 @@ pub(crate) fn pick_cards<T: Copy + PartialEq + 'static>(
 
 /// A rounded box of the preview's size.
 fn frame(bg: impl Into<Hsla>, border: Hsla) -> gpui::Div {
-    div().relative().size_full().rounded(radius::SMALL).overflow_hidden().bg(bg.into()).border_1().border_color(border)
+    div().relative().size_full().rounded(radius::small()).overflow_hidden().bg(bg.into()).border_1().border_color(border)
 }
 
 /// A bar of the given width and height, placed absolutely.
