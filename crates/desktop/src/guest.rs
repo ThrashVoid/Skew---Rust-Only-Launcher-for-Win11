@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
-use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GW_CHILD};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindow, IsWindow, GW_CHILD};
 
 /// The first one that can do this.
 const SINCE: [u32; 3] = [5, 4, 0];
@@ -93,6 +93,11 @@ impl Guest {
             self.stop();
             return None;
         };
+        if !unsafe { IsWindow(Some(hwnd(sheet))) }.as_bool() {
+            // Explorer went and took it along, which is no fault of the guest. There will be another sheet.
+            self.stop();
+            return Some(EACH);
+        }
         if let Some(r) = &mut self.run {
             let ended = r.child.try_wait();
             let over = !matches!(ended, Ok(None));

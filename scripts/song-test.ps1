@@ -35,11 +35,56 @@ $with = Points; Check ("the screen shows it, {0:n0} apart from before" -f (Apart
 Check "it is not just black" (($with | Measure-Object -Maximum).Maximum -gt 60)
 Check "the order of the windows is right" $r.stands
 Check "the wallpaper below stands still" ($r.pace -eq "Still")
+if ((Apart $plain $with) -le 8) {
+  # What keeps it from being seen.
+  Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class Look {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Each f, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder t, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
+  [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint k, out byte a, out uint f);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr d);
+  [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr d, int x, int y);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(uint c);
+  [DllImport("user32.dll")] static extern int FillRect(IntPtr d, ref R r, IntPtr b);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
+  public static IntPtr Theirs = IntPtr.Zero, Sheet = IntPtr.Zero;
+  public static string All(uint pid) {
+    var s = new StringBuilder();
+    EnumChildWindows(FindWindow("Progman", null), (h, l) => {
+      uint p, k = 0, f = 0; byte a = 0; R r; GetWindowThreadProcessId(h, out p); GetWindowRect(h, out r); var c = new StringBuilder(99); GetClassName(h, c, 99);
+      bool lay = GetLayeredWindowAttributes(h, out k, out a, out f); IntPtr d = GetDC(h); uint px = GetPixel(d, 300, 300); ReleaseDC(h, d);
+      if (p == pid && Theirs == IntPtr.Zero) { Theirs = h; Sheet = GetParent(h); }
+      s.AppendFormat("      {0:x} in {1:x} {2} pid {3} style {4:x} ex {5:x} at {6},{7},{8},{9} seen {10} layered {11} {12} pixel {13:x}\n", (long)h, (long)GetParent(h), c, p, GetWindowLong(h, -16), GetWindowLong(h, -20), r.l, r.t, r.r, r.b, IsWindowVisible(h), lay, a, px);
+      return true; }, IntPtr.Zero);
+    return s.ToString();
+  }
+  public static void Red() { var r = new R { r = 4000, b = 4000 }; IntPtr d = GetDC(Sheet); FillRect(d, ref r, CreateSolidBrush(0xff)); ReleaseDC(Sheet, d); }
+  public static void Layer(IntPtr h) { SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80000); SetLayeredWindowAttributes(h, 0, 255, 2); SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x37); }
+}
+"@
+  $id = [uint32](Get-Process SkewPlay | Select-Object -First 1).Id
+  Say ([Look]::All($id))
+  [Look]::Red(); Start-Sleep 1; Say ("      the sheet painted red: {0:n0} apart" -f (Apart $plain (Points))); Shot "1a-red"
+  [Look]::Layer([Look]::Theirs); Start-Sleep 2; Say ("      theirs layered as well: {0:n0} apart" -f (Apart $plain (Points))); Shot "1b-layered"
+  Say ([Look]::All($id))
+}
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 [Sys]::Click([int]($b.Width * 0.5), [int]($b.Height * 0.55)); Check "a click goes to the desktop, not to it: $([Sys]::Under())" ([Sys]::Under() -eq "SysListView32")
 Check "the click did not end it" ((Guest) -match "^pid")
 $q = Get-Process SkewPlay -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $q) { if (Test-Path "$notes\crash.log") { Get-Content "$notes\crash.log" -Tail 30 | Write-Host }; throw "SkewPlay is not there" }
+if (-not $q) { if (Test-Path "$notes\crash.log") { Get-Content "$notes\crash.log" -Tail 30 | Write-Host }; Say "      $(Guest)"; throw "SkewPlay is not there" }
 function Cost($seconds) { $q.Refresh(); $a = $q.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $q.Refresh(); ($q.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10 }
 Say ("      SkewPlay's copy: {0:n0} MB, {1:n0} % of one core, all drawn by the processor here" -f ($q.PrivateMemorySize64 / 1MB), (Cost 5))
 

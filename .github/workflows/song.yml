@@ -3,7 +3,7 @@ name: song
 on:
   push:
     branches: ["claude/**"]
-    paths: [scripts/song-test.ps1, .github/workflows/song.yml, crates/desktop/src/guest.rs, crates/desktop/src/behind.rs]
+    paths: [Cargo.lock, scripts/song-test.ps1, .github/workflows/song.yml, crates/desktop/src/guest.rs, crates/desktop/src/behind.rs]
   workflow_dispatch:
 permissions:
   contents: read
