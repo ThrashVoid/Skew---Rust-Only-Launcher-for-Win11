@@ -39,7 +39,7 @@ public static class Pc {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   public static void Wish(int n) { PostMessage(FindWindow("SkewShell", null), RegisterWindowMessage("SkewShellCall"), (IntPtr)n, IntPtr.Zero); }
   public static IntPtr Front() { return GetForegroundWindow(); }
-  public static string FrontOf() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); try { return System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch { return ""; } }
+  public static uint FrontPid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
   public static bool Small(IntPtr h) { return IsIconic(h); }
   // Every change of the flag, with the time.
   public static List<string> Log = new List<string>(); static bool on; static System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
@@ -47,7 +47,9 @@ public static class Pc {
   public static string[] News() { lock (Log) { var v = Log.ToArray(); Log.Clear(); return v; } }
 }
 "@ -ReferencedAssemblies System.Collections, System.Threading.Thread, System.Threading, System.Runtime.InteropServices, System.Diagnostics.Process, System.Runtime.Extensions
+if (-not ("Pc" -as [type])) { throw "the helpers were not compiled" }
 $clock = [Diagnostics.Stopwatch]::StartNew()
+function FrontOf { (Get-Process -Id ([Pc]::FrontPid()) -ErrorAction SilentlyContinue).ProcessName }
 function Say($t) { Write-Host ("{0,4:n0} s  {1}" -f $clock.Elapsed.TotalSeconds, $t) }
 $failed = @()
 function Check($name, $ok) { Say "$(if ($ok) { 'ok  ' } else { 'FAIL' })  $name"; if (-not $ok) { $script:failed += $name } }
@@ -89,21 +91,21 @@ $other = Start-Process pwsh "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCom
 $null = Until { [Pc]::Named("Other") -ne [IntPtr]::Zero } 30; $two = [Pc]::Named("Other"); Start-Sleep 1
 $null = [Pc]::Put($pad, $true); $null = [Pc]::Put($pad, $false); Start-Sleep 1
 function Front($h) { Until { [Pc]::Front() -eq $h } 5 }
-function Ask($name, $n, $ok) { [Pc]::Wish($n); $r = Until $ok 5; if (-not $r) { Shot "wish-$n-$($script:failed.Count)"; Say "        in front: $([Pc]::Front()) $([Pc]::FrontOf()), first $pad, second $two" }; Check $name $r; Start-Sleep -Milliseconds 600 }
+function Ask($name, $n, $ok) { [Pc]::Wish($n); $r = Until $ok 5; if (-not $r) { Shot "wish-$n-$($script:failed.Count)"; Say "        in front: $([Pc]::Front()) $(FrontOf), first $pad, second $two" }; Check $name $r; Start-Sleep -Milliseconds 600 }
 Ask "down shows the desktop" 105 { [Pc]::Small($pad) -and [Pc]::Small($two) }
 Check "and leaves nothing of the windows" (-not ([Pc]::Seen($pad) -or [Pc]::Seen($two)))
 Ask "down again changes nothing" 105 { [Pc]::Small($pad) -and [Pc]::Small($two) }
 Ask "up brings them back" 104 { -not [Pc]::Small($pad) -and -not [Pc]::Small($two) }
 $a = [Pc]::Front(); $b = if ($a -eq $pad) { $two } else { $pad }
-Ask "up shows all windows" 104 { [Pc]::FrontOf() -eq "skew" }
+Ask "up shows all windows" 104 { (FrontOf) -eq "skew" }
 Start-Sleep 1; Shot "overview"
 Ask "and down closes them" 105 { [Pc]::Front() -eq $a }
 [Pc]::Wish(101); Start-Sleep 1; Shot "sideways"; Ask "sideways and let go is the next window" 103 { [Pc]::Front() -eq $b }
-[Pc]::Press(0x5B, 0x09); Check "Win+Tab shows all windows" (Until { [Pc]::FrontOf() -eq "skew" } 5); Start-Sleep 1
+[Pc]::Press(0x5B, 0x09); Check "Win+Tab shows all windows" (Until { (FrontOf) -eq "skew" } 5); Start-Sleep 1
 [Pc]::Press(0x27); Start-Sleep -Milliseconds 300; [Pc]::Press(0x0D); Check "arrow and Enter choose one" (Front $a)
-[Pc]::Press(0x5B, 0x09); $null = Until { [Pc]::FrontOf() -eq "skew" } 5; Start-Sleep 1; [Pc]::Press(0x1B); Check "Esc closes them" (Front $a)
-Ask "three fingers open the search" 106 { [Pc]::FrontOf() -eq "skew" }; Shot "search"; [Pc]::Press(0x1B); $null = Front $a
-Ask "four open the notifications" 107 { [Pc]::FrontOf() -eq "skew" }; Shot "notifications"; [Pc]::Press(0x1B); $null = Front $a
+[Pc]::Press(0x5B, 0x09); $null = Until { (FrontOf) -eq "skew" } 5; Start-Sleep 1; [Pc]::Press(0x1B); Check "Esc closes them" (Front $a)
+Ask "three fingers open the search" 106 { (FrontOf) -eq "skew" }; Shot "search"; [Pc]::Press(0x1B); $null = Front $a
+Ask "four open the notifications" 107 { (FrontOf) -eq "skew" }; Shot "notifications"; [Pc]::Press(0x1B); $null = Front $a
 Stop-Process $other.Id -ErrorAction SilentlyContinue
 Start-Process $Exe "--quit" -Wait; $null = Until { Get-Process explorer -ErrorAction SilentlyContinue } 30; Start-Sleep 5; Away "after Skew"
 Say "$($failed.Count) failed"; $failed | ForEach-Object { Say "FAIL  $_" }
