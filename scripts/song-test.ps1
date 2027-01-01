@@ -30,6 +30,7 @@ Say "A song plays"
 Song $true
 $ms = Up (40 * $slow); Say "      after $ms ms: $(Guest)"
 Check "its picture comes" ($null -ne $ms)
+$ms = Until { (Apart $plain (Points)) -gt 8 } (20 * $slow); Say "      on the screen after $ms ms more"
 Start-Sleep 2; $r = Ask; Say ($r.text -split "`n" -match "^order|^guest|^stands|^wall" -join "`n"); Shot "1-song"
 $with = Points; Check ("the screen shows it, {0:n0} apart from before" -f (Apart $plain $with)) ((Apart $plain $with) -gt 8)
 Check "it is not just black" (($with | Measure-Object -Maximum).Maximum -gt 60)

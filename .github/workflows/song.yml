@@ -41,9 +41,11 @@ jobs:
     env:
       # 5.4.0, before it was published.
       SETUP: https://raw.githubusercontent.com/ThrashVoid/NIGTUBE-Downloads/87e069fe3590bffb27b158b3ee34d1f657ef5084/site/download/SkewPlay-Setup.exe
-      # Mesa draws with the processor; its Direct3D driver ends programs that draw inside another window. On ARM, where x64 is translated, the
-      # fast one of its two ways uses instructions that are missing there.
-      GALLIUM_DRIVER: ${{ matrix.os == 'windows-11-arm' && 'softpipe' || 'llvmpipe' }}
+      # Mesa draws with the processor; its Direct3D driver ends programs that draw inside another window. On ARM, where x64
+      # is translated, it must not use instructions that are missing there.
+      GALLIUM_DRIVER: llvmpipe
+      GALLIUM_OVERRIDE_CPU_CAPS: ${{ matrix.os == 'windows-11-arm' && 'sse4.1' || '' }}
+      LP_NATIVE_VECTOR_WIDTH: 128
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
