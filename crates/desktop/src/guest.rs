@@ -9,8 +9,9 @@ use skew_platform::util::{self, hwnd};
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
-use windows::Win32::UI::WindowsAndMessaging::{GetWindow, IsWindow, GW_CHILD};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GetWindowRect, IsWindow, SetWindowPos, GW_CHILD, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
 
 /// The first one that can do this.
 const SINCE: [u32; 3] = [5, 4, 0];
@@ -48,6 +49,17 @@ fn written() -> Option<SystemTime> {
 fn plays() -> bool {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64());
     note().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|t| lyrics::plays(&t, now))
+}
+
+/// Its window starts far outside of the screen, and may still be there when it comes into ours.
+fn settle(h: HWND, sheet: HWND) {
+    let (mut a, mut b) = (RECT::default(), RECT::default());
+    unsafe {
+        if GetWindowRect(h, &mut a).is_ok() && GetWindowRect(sheet, &mut b).is_ok() && (a.left, a.top) != (b.left, b.top) {
+            // It may be busy, and nobody waits for it.
+            let _ = SetWindowPos(h, None, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        }
+    }
 }
 
 struct Run {
@@ -144,8 +156,9 @@ impl Guest {
             r.begun += t.elapsed();
             show(r.sheet, true);
         }
-        if r.up.is_none() && unsafe { GetWindow(hwnd(r.sheet), GW_CHILD) }.is_ok() {
-            r.up = Some(Instant::now());
+        if let Ok(h) = unsafe { GetWindow(hwnd(r.sheet), GW_CHILD) } {
+            r.up.get_or_insert_with(Instant::now);
+            settle(h, hwnd(r.sheet));
         }
         if r.alpha == 255 {
             return Some(EACH);
