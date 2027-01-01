@@ -1098,3 +1098,4 @@ Apps in a row = Appok egy sorban
 Tools of Skew = A Skew eszközei
 Files, video editor, task manager and more, in a row of their own = Fájlok, videószerkesztő, feladatkezelő és más, saját sorban
 This page as it was in the beginning. What you pinned, hid or muted stays = Ez az oldal úgy, mint az elején. Amit kitűztél, elrejtettél vagy elnémítottál, marad
+While SkewPlay plays = Amíg a SkewPlay szól

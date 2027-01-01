@@ -1098,3 +1098,4 @@ Apps in a row = Applis par ligne
 Tools of Skew = Outils de Skew
 Files, video editor, task manager and more, in a row of their own = Fichiers, éditeur vidéo, gestionnaire des tâches et plus, sur leur propre ligne
 This page as it was in the beginning. What you pinned, hid or muted stays = Cette page comme au début. Ce que vous avez épinglé, masqué ou rendu muet reste
+While SkewPlay plays = Pendant que SkewPlay joue

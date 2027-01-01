@@ -1100,3 +1100,4 @@ Apps in a row = Sıradaki uygulama sayısı
 Tools of Skew = Skew araçları
 Files, video editor, task manager and more, in a row of their own = Dosyalar, video düzenleyici, görev yöneticisi ve dahası, kendi sırasında
 This page as it was in the beginning. What you pinned, hid or muted stays = Bu sayfa başlangıçtaki gibi. Sabitledikleriniz, gizledikleriniz ve susturduklarınız kalır
+While SkewPlay plays = SkewPlay çalarken

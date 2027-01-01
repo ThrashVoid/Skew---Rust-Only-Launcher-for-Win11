@@ -1100,3 +1100,4 @@ Apps in a row = 每行应用数
 Tools of Skew = Skew 工具
 Files, video editor, task manager and more, in a row of their own = 文件、视频编辑器、任务管理器等，单独一行
 This page as it was in the beginning. What you pinned, hid or muted stays = 将本页恢复到最初的样子。已固定、隐藏或静音的内容会保留
+While SkewPlay plays = SkewPlay 播放时

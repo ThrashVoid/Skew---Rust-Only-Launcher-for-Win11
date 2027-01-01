@@ -8,6 +8,7 @@ mod cores;
 pub mod faces;
 pub mod far;
 pub mod gpu;
+pub mod guest;
 pub mod host;
 pub mod media;
 pub mod shots;

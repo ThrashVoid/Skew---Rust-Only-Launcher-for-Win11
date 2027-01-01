@@ -1,4 +1,5 @@
 //! The window where wallpapers and widgets are chosen. Every change is on the desktop at once.
+use crate::guest;
 use crate::skins::{self, pc};
 use crate::{host, shots};
 use skew_compose::Bitmap;
@@ -128,6 +129,8 @@ pub struct Studio {
     /// Where the sliders were drawn.
     rails: RefCell<HashMap<Rail, Rect>>,
     skins: Vec<String>,
+    /// There is a SkewPlay that can draw on the desktop.
+    song: bool,
     /// Taken off for as long as a new version of them is installed.
     away: Vec<Worn>,
     /// How that went.
@@ -153,6 +156,7 @@ impl Studio {
             cards_in: None,
             rails: RefCell::default(),
             skins: vec![],
+            song: guest::program().is_some(),
             away: vec![],
             news: String::new(),
             sliding: None,
@@ -163,7 +167,9 @@ impl Studio {
     /// What can be chosen: the one of Windows, our own, the files.
     fn choices(&self) -> Vec<String> {
         let own = SCENES.iter().map(|s| format!("scene:{}", s.0));
-        own.chain([String::new()]).chain(self.cfg.library.iter().cloned()).collect()
+        // What takes turns lies below it, so it is no choice there.
+        let song = (self.song && self.tab != Tab::Turns).then(|| SONG.to_string());
+        own.chain(song).chain([String::new()]).chain(self.cfg.library.iter().cloned()).collect()
     }
     /// Draw the widgets that can be chosen, in the colour of now.
     fn dress(&mut self, l: Link<Msg>) {
@@ -179,7 +185,7 @@ impl Studio {
     }
     /// Get pictures of what has none yet, one after the other on a thread of its own.
     fn look(&mut self, l: Link<Msg>) {
-        let new: Vec<_> = self.choices().into_iter().filter(|c| !self.asked.contains(c)).collect();
+        let new: Vec<_> = self.choices().into_iter().filter(|c| c != SONG && !self.asked.contains(c)).collect();
         if new.is_empty() {
             return;
         }
@@ -538,6 +544,21 @@ impl Studio {
     }
 }
 
+/// Among the wallpapers, what SkewPlay draws over the chosen one.
+const SONG: &str = "skewplay";
+/// Its card: a cover, and lines of which one is sung.
+fn song(ui: &mut Ui<Act>, a: Rect) {
+    use skew_core::color::{rgb, Color};
+    ui.p.fill_gradient(a, 11.0, &[(0.0, rgb(0x1d2b4a)), (1.0, rgb(0x6a3d6e))], true);
+    let s = a.h * 0.5;
+    let cover = rect(a.x + a.w * 0.13, a.cy() - s / 2.0, s, s);
+    ui.p.fill_gradient(cover, 8.0, &[(0.0, rgb(0xf2a65a)), (1.0, rgb(0xc8487a))], true);
+    ui.p.icon('\u{E8D6}', cover, 20.0, Color::WHITE);
+    let x = cover.right() + a.w * 0.08;
+    for (i, (w, alpha)) in [(0.62, 0.35), (1.0, 1.0), (0.8, 0.35)].into_iter().enumerate() {
+        ui.p.fill(rect(x, a.cy() - 18.0 + i as f32 * 15.0, (a.right() - x - a.w * 0.1) * w, 6.0), 3.0, Color::WHITE.alpha(alpha));
+    }
+}
 /// In front of the names of skins, among those of wallpapers.
 const SKIN: &str = "skin:";
 /// Where new skins go, one after the other.
@@ -655,6 +676,10 @@ impl App for Studio {
                 }
                 break;
             };
+            if w == SONG {
+                self.card(ui, c, tr("While SkewPlay plays"), self.cfg.on && self.cfg.song, Act::Choose(w.clone()), song);
+                continue;
+            }
             let turns = self.tab == Tab::Turns;
             let chosen = self.cfg.turns.items.contains(w);
             let on = if turns || self.cfg.turns.every > 0 { chosen } else { self.cfg.wallpaper == *w && self.cfg.screens.is_empty() || self.cfg.screens.values().any(|v| v == w) };
@@ -692,6 +717,10 @@ impl App for Studio {
                 self.find(cx.link());
                 self.fields(cx);
                 return;
+            }
+            Act::Choose(w) if w == SONG => {
+                self.cfg.song = !(self.cfg.song && self.cfg.on);
+                self.cfg.on |= self.cfg.song;
             }
             Act::Choose(w) if how.button == Button::Right => {
                 let mut items = vec![];
@@ -1025,6 +1054,7 @@ impl App for Studio {
         if on && !self.dry {
             self.cfg = Desktop::load(&Desktop::path(&util::data_dir()));
             self.picked = self.picked.min(self.cfg.widgets.len().saturating_sub(1));
+            self.song = guest::program().is_some();
             self.monitors = util::monitors();
             // The one of Windows may be another one by now.
             self.asked.retain(|c| !c.is_empty());
@@ -1181,6 +1211,7 @@ pub fn open(args: &[String]) -> Result<()> {
 pub fn picture(page: Page, tab: Tab, dark: bool) -> Result<Pixels> {
     let mut s = Studio::new(shots::full("folds"), page, true);
     s.tab = tab;
+    (s.song, s.cfg.song) = (true, true);
     if tab == Tab::Look {
         // With what is there for files.
         s.cfg.dark = "beach.jpg".into();
@@ -1193,7 +1224,7 @@ pub fn picture(page: Page, tab: Tab, dark: bool) -> Result<Pixels> {
     if page == Page::Widgets {
         s.cards = shots::cards(1.0, shots::usual())?.into_iter().map(|(k, p)| (k, Bitmap::new(p.w, p.h, p.bgra))).collect();
     }
-    for c in s.choices() {
+    for c in s.choices().into_iter().filter(|c| c != SONG) {
         let of = c.clone();
         let p = shots::apart(move || shots::wallpaper(&Source::parse(&of), (512, 288), Fit::Fill, &Play::default())).ok();
         s.thumbs.insert(c, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));

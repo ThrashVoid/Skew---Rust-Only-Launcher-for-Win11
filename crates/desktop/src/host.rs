@@ -3,6 +3,7 @@ use crate::behind::{class, Behind, Sheets};
 use crate::cores::Cores;
 use crate::faces::{self, Facts, Focus, Habits, Switch, Tap, TRAFFIC};
 use crate::far;
+use crate::guest::Guest;
 use crate::skins::{Skins, WHEEL_DOWN, WHEEL_UP};
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
@@ -68,6 +69,8 @@ const TICK: usize = 10;
 const TAKEN: usize = 11;
 /// The next skin.
 const SKINS: usize = 12;
+/// What another program draws, see `guest`.
+const GUEST: usize = 13;
 /// A new Explorer goes on building its desktop for a while, and may put its own wallpaper over ours once more. So it is
 /// looked at every second for this many seconds, and built anew at most this often.
 const SETTLING: (u32, u32) = (40, 8);
@@ -206,6 +209,9 @@ struct Host {
     items: Vec<Item>,
     drag: Option<Drag>,
     skins: Skins,
+    guest: Guest,
+    /// The main screen can be seen, and something may move on it.
+    lively: bool,
     facts: Facts,
     /// What lies behind the widgets of a screen, small, by the name Windows has for it.
     small: HashMap<String, Arc<Pixels>>,
@@ -316,6 +322,8 @@ pub fn run(with: Option<u32>) -> Result<()> {
             items: vec![],
             drag: None,
             skins: Skins::default(),
+            guest: Guest::default(),
+            lively: false,
             facts: Facts::default(),
             small: HashMap::new(),
             marks: HashMap::new(),
@@ -367,6 +375,7 @@ pub fn run(with: Option<u32>) -> Result<()> {
         }
         PUMP.set(None);
         let mut host = host.borrow_mut();
+        host.guest.stop();
         host.wall.ask(Ask::Quit);
         let _ = host.behind.arrange(vec![]);
         host.items.drain(..).for_each(drop);
@@ -541,6 +550,13 @@ impl Host {
                 SKINS => {
                     self.skins.tick();
                     self.pulse();
+                }
+                GUEST => {
+                    let was = self.guest.covers();
+                    self.guest();
+                    if was != self.guest.covers() {
+                        self.look();
+                    }
                 }
                 TAKEN => {
                     self.timer(TAKEN, None);
@@ -768,6 +784,7 @@ impl Host {
             unsafe { PostQuitMessage(0) };
             return;
         }
+        self.guest.forgive();
         self.turn = None;
         self.whose();
         self.arrange(!same);
@@ -808,6 +825,8 @@ impl Host {
         self.monitors = now;
         if whole {
             let since = Instant::now();
+            // Its window hangs in one of those that go now.
+            self.guest.stop();
             let rects = self.monitors.iter().map(|m| RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h }).collect();
             match self.behind.arrange(rects) {
                 Ok(s) => {
@@ -852,6 +871,11 @@ impl Host {
     fn wear(&mut self) {
         self.skins.wear(&self.cfg.skins, &self.monitors, WIDGET);
         self.pulse();
+    }
+    fn guest(&mut self) {
+        let main = self.monitors.iter().position(|m| m.primary).and_then(|i| self.sheets.get(i));
+        let next = self.guest.turn(main.filter(|_| self.cfg.song).map(|s| s.guest), self.lively);
+        self.timer(GUEST, next);
     }
     /// Skins go on while somebody can see them.
     fn pulse(&self) {
@@ -943,7 +967,13 @@ impl Host {
         }
         // Not every end of a window is told, such as when its program is killed. So look again while one is in the way.
         self.timer(WATCH, (!m.away && (app || self.seen.iter().any(|s| *s < SLIVER))).then_some(2000));
-        let paces: Vec<_> = self.monitors.iter().zip(&self.seen).map(|(_, s)| pace(Moment { seen: if fullscreen { 0.0 } else { *s }, ..m }, self.cfg.play.on_battery)).collect();
+        let mut paces: Vec<_> = self.monitors.iter().zip(&self.seen).map(|(_, s)| pace(Moment { seen: if fullscreen { 0.0 } else { *s }, ..m }, self.cfg.play.on_battery)).collect();
+        let main = self.monitors.iter().position(|m| m.primary).and_then(|i| paces.get_mut(i));
+        self.lively = main.as_ref().is_some_and(|p| **p != Pace::Still);
+        self.guest();
+        if let Some(p) = main.filter(|_| self.guest.covers()) {
+            *p = Pace::Still;
+        }
         for (i, p) in paces.iter().enumerate() {
             if self.paces.get(i) != Some(p) {
                 self.wall.ask(Ask::Pace(self.monitors[i].name.clone(), *p));
@@ -1751,6 +1781,7 @@ impl Host {
             s += &format!("widget {kind:?} at {:.0},{:.0} size {:.0}x{:.0} old {}\n", i.r.x, i.r.y, i.r.w, i.r.h, i.old);
         }
         s += &self.skins.report();
+        s += &self.guest.report();
         s += &format!("copied {}\n", self.facts.clips.len());
         s += &format!("apps {}\n", self.facts.apps.values().map(Vec::len).sum::<usize>());
         s += &format!("rates {}\n", self.facts.rates.values().flatten().map(Vec::len).sum::<usize>());

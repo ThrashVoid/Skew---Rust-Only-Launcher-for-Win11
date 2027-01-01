@@ -577,6 +577,8 @@ pub struct Desktop {
     pub fit: Fit,
     /// Widgets cannot be moved.
     pub locked: bool,
+    /// While SkewPlay plays, its moving cover and lyrics lie over the wallpaper.
+    pub song: bool,
     /// What was chosen before, the newest first.
     pub library: Vec<String>,
     pub play: Play,
@@ -629,6 +631,7 @@ impl Default for Desktop {
             dark: String::new(),
             fit: Fit::Fill,
             locked: false,
+            song: false,
             library: vec![],
             play: Play::default(),
             sound: Sound::default(),

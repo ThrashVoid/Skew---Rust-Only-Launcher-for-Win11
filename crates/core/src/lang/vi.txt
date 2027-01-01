@@ -1101,3 +1101,4 @@ Apps in a row = Số ứng dụng mỗi hàng
 Tools of Skew = Công cụ của Skew
 Files, video editor, task manager and more, in a row of their own = Tệp, trình sửa video, trình quản lý tác vụ và hơn nữa, trong một hàng riêng
 This page as it was in the beginning. What you pinned, hid or muted stays = Trang này như lúc ban đầu. Những gì đã ghim, ẩn hoặc tắt tiếng vẫn giữ nguyên
+While SkewPlay plays = Khi SkewPlay đang phát

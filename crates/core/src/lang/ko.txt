@@ -1099,3 +1099,4 @@ Apps in a row = 한 줄의 앱 수
 Tools of Skew = Skew 도구
 Files, video editor, task manager and more, in a row of their own = 파일, 동영상 편집기, 작업 관리자 등을 별도의 줄에
 This page as it was in the beginning. What you pinned, hid or muted stays = 이 페이지를 처음 상태로. 고정하거나 숨기거나 음소거한 항목은 유지됩니다
+While SkewPlay plays = SkewPlay 재생 중

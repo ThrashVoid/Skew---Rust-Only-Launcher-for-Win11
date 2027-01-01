@@ -32,6 +32,8 @@ pub struct Sheets {
     pub live: isize,
     /// The next one while it fades in.
     pub cover: isize,
+    /// Another program draws here, see `guest`.
+    pub guest: isize,
 }
 
 type Ask = (Vec<RECT>, Sender<Result<Vec<Sheets>>>);
@@ -99,7 +101,7 @@ fn pump(asks: Arc<Mutex<Vec<Ask>>>, ready: Sender<u32>) {
                 for (screens, tx) in now {
                     STEP.store(1, Relaxed);
                     for s in up.drain(..) {
-                        for h in [s.cover, s.live, s.base] {
+                        for h in [s.guest, s.cover, s.live, s.base] {
                             let _ = DestroyWindow(hwnd(h));
                         }
                     }
@@ -184,11 +186,13 @@ fn put(screens: &[RECT], me: HINSTANCE) -> Result<Vec<Sheets>> {
                 Ok(h)
             };
             // Each goes below the one before.
-            let cover = make(p.icons)?;
+            let guest = make(p.icons)?;
+            let cover = make(Some(guest))?;
             let live = make(Some(cover))?;
             let base = make(Some(live))?;
             SetLayeredWindowAttributes(live, COLORREF(0), 255, LWA_ALPHA)?;
-            out.push(Sheets { base: id(base), live: id(live), cover: id(cover) });
+            SetLayeredWindowAttributes(guest, COLORREF(0), 0, LWA_ALPHA)?;
+            out.push(Sheets { base: id(base), live: id(live), cover: id(cover), guest: id(guest) });
         }
     }
     Ok(out)
@@ -201,7 +205,7 @@ impl Sheets {
         unsafe {
             let mut at = GetParent(hwnd(self.base)).and_then(|p| GetWindow(p, GW_CHILD)).ok();
             while let Some(h) = at {
-                let name = [(self.cover, "cover"), (self.live, "live"), (self.base, "base")].iter().find(|n| n.0 == id(h)).map_or_else(|| class(h), |n| n.1.into());
+                let name = [(self.guest, "guest"), (self.cover, "cover"), (self.live, "live"), (self.base, "base")].iter().find(|n| n.0 == id(h)).map_or_else(|| class(h), |n| n.1.into());
                 let hidden = GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 == 0;
                 s += &format!("{name}{} ", if hidden { " (hidden)" } else { "" });
                 at = GetWindow(h, GW_HWNDNEXT).ok();
@@ -214,17 +218,20 @@ impl Sheets {
     pub fn mend(&self) -> bool {
         unsafe {
             if let Ok(icons) = GetParent(hwnd(self.base)).and_then(|p| FindWindowExW(Some(p), None, w!("SHELLDLL_DefView"), None)) {
-                for (h, after) in [(self.cover, icons), (self.live, hwnd(self.cover)), (self.base, hwnd(self.live))] {
+                for (h, after) in [(self.guest, icons), (self.cover, hwnd(self.guest)), (self.live, hwnd(self.cover)), (self.base, hwnd(self.live))] {
                     let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                 }
             }
-            [self.base, self.live, self.cover].iter().all(|h| IsWindow(Some(hwnd(*h))).as_bool())
+            self.all().iter().all(|h| IsWindow(Some(hwnd(*h))).as_bool())
         }
+    }
+    fn all(&self) -> [isize; 4] {
+        [self.base, self.live, self.cover, self.guest]
     }
     /// They are all there, and the icons are still in front of them.
     pub fn stand(&self) -> bool {
         unsafe {
-            if ![self.base, self.live, self.cover].iter().all(|h| IsWindow(Some(hwnd(*h))).as_bool()) {
+            if !self.all().iter().all(|h| IsWindow(Some(hwnd(*h))).as_bool()) {
                 return false;
             }
             let Ok(parent) = GetParent(hwnd(self.base)) else { return false };
@@ -235,7 +242,7 @@ impl Sheets {
                 if h == icons && seen > 0 {
                     return false;
                 }
-                seen += (id(h) == self.cover || id(h) == self.base) as u32;
+                seen += (id(h) == self.guest || id(h) == self.base) as u32;
                 // One that is hidden lies over nothing.
                 if seen < 2 && class(h) == "WorkerW" && GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 != 0 {
                     return false;
