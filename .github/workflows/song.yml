@@ -39,8 +39,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
-      # 5.4.0, build 2027.01.04, before it was published.
-      SETUP: https://raw.githubusercontent.com/ThrashVoid/NIGTUBE-Downloads/8f78c5dddbbf9e70082892a8717402dff816f8ff/site/download/SkewPlay-Setup.exe
+      # 5.4.0, before it was published.
+      SETUP: https://raw.githubusercontent.com/ThrashVoid/NIGTUBE-Downloads/7141c05766f546fce6027313f490ea84eeae17b0/site/download/SkewPlay-Setup.exe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

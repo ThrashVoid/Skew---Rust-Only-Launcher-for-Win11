@@ -66,6 +66,8 @@ pub struct Guest {
     done: Option<SystemTime>,
     fails: u32,
     starts: u32,
+    /// How the last one ended, for the report.
+    end: String,
 }
 impl Guest {
     /// Nothing of what lies below it can be seen.
@@ -92,10 +94,13 @@ impl Guest {
             return None;
         };
         if let Some(r) = &mut self.run {
-            let over = !matches!(r.child.try_wait(), Ok(None));
+            let ended = r.child.try_wait();
+            let over = !matches!(ended, Ok(None));
             let late = r.up.is_none() && r.unseen.is_none() && r.begun.elapsed() > LATE;
             if over || late {
                 self.fails = if late || r.begun.elapsed() < SHORT { self.fails + 1 } else { 0 };
+                let code = ended.ok().flatten().and_then(|c| c.code());
+                self.end = format!("code {code:?} up {} after {} ms", r.up.is_some(), r.begun.elapsed().as_millis());
                 self.stop();
                 self.done = written();
             } else if r.sheet != sheet {
@@ -166,7 +171,7 @@ impl Guest {
     pub fn report(&self) -> String {
         let r = self.run.as_ref();
         let state = r.map_or("none".into(), |r| format!("pid {} up {} alpha {} seen {}", r.child.id(), r.up.is_some(), r.alpha, r.unseen.is_none()));
-        format!("guest {state} starts {} fails {}\n", self.starts, self.fails)
+        format!("guest {state} starts {} fails {} last {}\n", self.starts, self.fails, self.end)
     }
 }
 impl Drop for Guest {

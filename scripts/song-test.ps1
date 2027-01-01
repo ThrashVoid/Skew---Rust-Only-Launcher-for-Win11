@@ -13,7 +13,7 @@ function Song($playing, $at = 0) {
   $o = [ordered]@{ version = 1; id = "file:none.wav"; title = "The song"; artist = "Someone"; image = ""; playing = $playing; position = 10.0; at = $now; duration = 600.0; speed = 1.0; lyricsOffset = 0.0 }
   [IO.File]::WriteAllText("$notes\now.json", ($o | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 }
-function Guest { if ((Ask).text -match "guest (.*)") { $Matches[1].Trim() } }
+function Guest { if ((Ask).text -match "(?m)^guest (.*)") { $Matches[1].Trim() } }
 function Up($seconds) { Until { (Guest) -match "alpha 255 seen true" } $seconds }
 function Theirs { @(Get-Process SkewPlay -ErrorAction SilentlyContinue).Count }
 $song = "song = true`n" + $few
@@ -38,7 +38,8 @@ Check "the wallpaper below stands still" ($r.pace -eq "Still")
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 [Sys]::Click([int]($b.Width * 0.5), [int]($b.Height * 0.55)); Check "a click goes to the desktop, not to it: $([Sys]::Under())" ([Sys]::Under() -eq "SysListView32")
 Check "the click did not end it" ((Guest) -match "^pid")
-$q = Get-Process SkewPlay | Select-Object -First 1
+$q = Get-Process SkewPlay -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $q) { if (Test-Path "$notes\crash.log") { Get-Content "$notes\crash.log" -Tail 30 | Write-Host }; throw "SkewPlay is not there" }
 function Cost($seconds) { $q.Refresh(); $a = $q.TotalProcessorTime.TotalMilliseconds; Start-Sleep $seconds; $q.Refresh(); ($q.TotalProcessorTime.TotalMilliseconds - $a) / $seconds / 10 }
 Say ("      SkewPlay's copy: {0:n0} MB, {1:n0} % of one core, all drawn by the processor here" -f ($q.PrivateMemorySize64 / 1MB), (Cost 5))
 
