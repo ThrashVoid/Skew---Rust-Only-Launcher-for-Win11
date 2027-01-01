@@ -334,6 +334,19 @@ pub fn hold_com() {
         let _ = unsafe { CoIncrementMTAUsage() };
     });
 }
+/// Ask the dock for something, from another process of ours. `false` when there is none.
+pub fn tell_dock(what: isize) -> bool {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW};
+    unsafe {
+        let Ok(h) = FindWindowW(w!("SkewShell"), None) else { return false };
+        // The click or the swipe was ours, so only we can let the dock come to the front.
+        let mut dock = 0;
+        GetWindowThreadProcessId(h, Some(&mut dock));
+        let _ = AllowSetForegroundWindow(dock);
+        PostMessageW(Some(h), RegisterWindowMessageW(w!("SkewShellCall")), WPARAM(what as usize), LPARAM(0)).is_ok()
+    }
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     hold_com();
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {

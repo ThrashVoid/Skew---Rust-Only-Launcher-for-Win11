@@ -246,6 +246,8 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
+    /// The switcher shows all windows until one is chosen, and has the keyboard like other panels.
+    pub overview: bool,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
@@ -380,6 +382,7 @@ impl App {
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
+            overview: false,
             pasting: None,
             flight: None,
             shots: Default::default(),
@@ -898,7 +901,7 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
+                if !on && !self.soft && here(&self.shown.panel) && (self.overview || !self.panel().is_some_and(in_the_middle)) {
                     self.close(false);
                 } else if !on {
                     if here(&self.shown.menu) {
@@ -986,6 +989,7 @@ impl App {
             Ev::Call(Call::Search) if self.panel() == Some(&What::Start) => {}
             Ev::Call(Call::Search) => self.open(What::Start, None, None),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Wish(w) => self.wish(w),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -2076,7 +2080,7 @@ impl App {
         self.dirty |= topic::VIEW;
         // A game can keep recentering the pointer until it loses foreground focus.
         let switcher = what == What::Switcher;
-        if !self.run.hands_off && (!switcher || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
+        if !self.run.hands_off && (!switcher || self.overview || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 let front = wins::foreground();
                 if front != h {

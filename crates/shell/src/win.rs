@@ -62,6 +62,8 @@ pub enum Ev {
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// A swipe on the touchpad, while there is no Explorer to answer it.
+    Wish(skew_core::swipes::Wish),
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
     Drop(isize, Vec<String>, Option<String>),
@@ -283,6 +285,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
+            _ if m == call && call != 0 && skew_core::swipes::Wish::of(w.0 as isize).is_some() => _ = skew_core::swipes::Wish::of(w.0 as isize).map(|w| push(Ev::Wish(w))),
             _ if m == call && call != 0 => push(Ev::Call(match w.0 {
                 n if n == Call::Quit as usize => Call::Quit,
                 n if n == Call::Still as usize => Call::Still,

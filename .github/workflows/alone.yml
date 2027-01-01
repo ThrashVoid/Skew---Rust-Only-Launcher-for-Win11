@@ -1,9 +1,9 @@
-# Skew without Explorer, on fresh computers: scripts/alone-test.ps1.
+# Skew without Explorer, on fresh computers: scripts/alone-test.ps1 and scripts/stubs-test.ps1.
 name: alone
 on:
   push:
     branches: ["claude/**"]
-    paths: [scripts/alone-test.ps1, .github/workflows/alone.yml, crates/ground/**, crates/platform/src/alone.rs, crates/shell/src/alone.rs, crates/shell/src/guard.rs]
+    paths: [scripts/alone-test.ps1, scripts/stubs-test.ps1, .github/workflows/alone.yml, crates/ground/**, crates/platform/src/alone.rs, crates/platform/src/touchpad.rs, crates/shell/src/alone.rs, crates/shell/src/guard.rs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025]
-        part: [memory, use, kill, crash, orphan, leave]
+        part: [memory, use, kill, crash, orphan, leave, stubs]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -56,7 +56,11 @@ jobs:
           fail-on-cache-miss: true
       - run: Move-Item skewfiles.exe bin
         shell: pwsh
-      - run: .\scripts\alone-test.ps1 -Exe bin\skew.exe -Out alone -Part ${{ matrix.part }}
+      - if: matrix.part == 'stubs'
+        run: .\scripts\stubs-test.ps1 -Exe bin\skew.exe -Out alone
+        shell: pwsh
+      - if: matrix.part != 'stubs'
+        run: .\scripts\alone-test.ps1 -Exe bin\skew.exe -Out alone -Part ${{ matrix.part }}
         shell: pwsh
       - run: .\scripts\show-pictures.ps1 alone
         if: always()

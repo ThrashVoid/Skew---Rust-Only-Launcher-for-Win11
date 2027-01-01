@@ -22,19 +22,7 @@ use skew_core::store::Todo;
 pub const STILL: isize = 3;
 /// The same for somebody who wants to search.
 pub const SEARCH: isize = 4;
-/// `false` when there is no dock.
-pub(crate) fn tell_dock(what: isize) -> bool {
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW};
-    unsafe {
-        let Ok(h) = FindWindowW(windows::core::w!("SkewShell"), None) else { return false };
-        // The click was ours, so only we can let the dock come to the front.
-        let mut dock = 0;
-        GetWindowThreadProcessId(h, Some(&mut dock));
-        let _ = AllowSetForegroundWindow(dock);
-        PostMessageW(Some(h), RegisterWindowMessageW(windows::core::w!("SkewShellCall")), WPARAM(what as usize), LPARAM(0)).is_ok()
-    }
-}
+pub(crate) use skew_platform::util::tell_dock;
 
 /// The colour for everything, as somebody has chosen it or as the dock has found it in the wallpaper.
 pub(crate) fn accent(look: &skew_core::config::Look, found: Option<Color>) -> Color {
