@@ -40,7 +40,9 @@ jobs:
     timeout-minutes: 20
     env:
       # 5.4.0, before it was published.
-      SETUP: https://raw.githubusercontent.com/ThrashVoid/NIGTUBE-Downloads/7141c05766f546fce6027313f490ea84eeae17b0/site/download/SkewPlay-Setup.exe
+      SETUP: https://raw.githubusercontent.com/ThrashVoid/NIGTUBE-Downloads/34f927e5775b96d7fe07ac503521f63842bbb328/site/download/SkewPlay-Setup.exe
+      # Mesa draws with the processor; its Direct3D driver ends programs that draw inside another window.
+      GALLIUM_DRIVER: llvmpipe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
