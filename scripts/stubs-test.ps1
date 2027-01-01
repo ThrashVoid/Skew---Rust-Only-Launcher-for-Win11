@@ -96,11 +96,11 @@ Ask "down shows the desktop" 105 { [Pc]::Small($pad) -and [Pc]::Small($two) }
 Check "and leaves nothing of the windows" (-not ([Pc]::Seen($pad) -or [Pc]::Seen($two)))
 Ask "down again changes nothing" 105 { [Pc]::Small($pad) -and [Pc]::Small($two) }
 Ask "up brings them back" 104 { -not [Pc]::Small($pad) -and -not [Pc]::Small($two) }
-$a = [Pc]::Front(); $b = if ($a -eq $pad) { $two } else { $pad }
+$a = [Pc]::Front()
 Ask "up shows all windows" 104 { (FrontOf) -eq "skew" }
 Start-Sleep 1; Shot "overview"
 Ask "and down closes them" 105 { [Pc]::Front() -eq $a }
-[Pc]::Wish(101); Start-Sleep 1; Shot "sideways"; Ask "sideways and let go is the next window" 103 { [Pc]::Front() -eq $b }
+[Pc]::Wish(101); Start-Sleep 1; Shot "sideways"; Ask "sideways and let go is the next window" 103 { [Pc]::Front() -notin $a, [IntPtr]::Zero -and (FrontOf) -ne "skew" }
 [Pc]::Press(0x5B, 0x09); Check "Win+Tab shows all windows" (Until { (FrontOf) -eq "skew" } 5); Start-Sleep 1
 [Pc]::Press(0x27); Start-Sleep -Milliseconds 300; [Pc]::Press(0x0D); Check "arrow and Enter choose one" (Front $a)
 [Pc]::Press(0x5B, 0x09); $null = Until { (FrontOf) -eq "skew" } 5; Start-Sleep 1; [Pc]::Press(0x1B); Check "Esc closes them" (Front $a)

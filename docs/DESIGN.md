@@ -231,8 +231,11 @@ it is in `platform/alone.rs`; `shell/alone.rs` decides when, and the crate `grou
 - Apps of Windows such as Settings do not open without a desktop of Windows. `ShellAppRuntime.exe`, a part of Windows 11, is one without a taskbar,
   but it loads Start and search again. So `util::run` asks the ground for it before it opens such an app, and it goes a minute after the last one.
 - What Explorer did besides: shortcuts (`keys::ALONE`), keys for the player, the space beside the dock, putting windows away, minimised windows
-  without a stub. Desktop icons lie in a fixed grid, and nothing can be dropped on the desktop.
-- Test: `scripts/alone-test.ps1`, on build machines only.
+  without a stub (`hold_minimized`), and three or four fingers on the touchpad. Desktop icons lie in a fixed grid, and nothing can be dropped on the desktop.
+- Three and four fingers: `core/swipes.rs` decides what was meant, without asking Windows; `platform/touchpad.rs` reads the touchpad in the process
+  of the ground, because the keyboard hook of the dock would suffer; `App::wish` carries it out. What is switched off in the settings of Windows
+  stays off. There are no other desktops without Explorer, so sideways always goes through the windows.
+- Tests: `scripts/alone-test.ps1` and `scripts/stubs-test.ps1`, on build machines only.
 
 ## Hiding
 
