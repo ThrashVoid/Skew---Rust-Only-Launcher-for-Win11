@@ -89,6 +89,9 @@ def for_skew():
     texts = listed("Cargo.toml", "skew-shell")
     texts[RUST + MIT.split("to any person obtaining a copy\n", 1)[1]] = ["The standard library of Rust"]
     texts[text(ROOT / "crates/compose/fonts/PixelifySans-OFL.txt")] = ["Pixelify Sans, with some letters drawn anew"]
+    for name in "Geist", "Instrument Sans", "Hanken Grotesk", "Onest", "Gabarito":
+        texts.setdefault(text(ROOT / f"crates/compose/fonts/{name.replace(' ', '')}-OFL.txt"), []).append(f"The typeface {name}, cut down to two weights")
+    texts[text(ROOT / "crates/compose/fonts/Phosphor-MIT.txt")] = ["Phosphor Icons, made into a font"]
     return LINE.join([HEAD, *joined(texts), text(ROOT / "LICENSE")]) + "\n"
 
 

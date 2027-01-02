@@ -257,10 +257,13 @@ fn shortcuts(ui: &mut Ui, mut a: Rect) {
     let tiles: [(char, &str, Option<bool>, Act); 8] = [
         (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
         (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
-        (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
+        if st.cfg.look.design.dark().is_some() {
+            (g::BRUSH, tr("Theme"), None, Act::Open(What::Settings(Page::Look)))
+        } else {
             let dark = c.dark;
-            Act::Set(Rc::new(move |c| c.look.theme = if dark { skew_core::config::Theme::Light } else { skew_core::config::Theme::Dark }))
-        }),
+            let turned = if dark { skew_core::config::Theme::Light } else { skew_core::config::Theme::Dark };
+            (g::BRUSH, if dark { tr("Dark") } else { tr("Light") }, Some(dark), Act::Set(Rc::new(move |c| c.look.theme = turned)))
+        },
         (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
         (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
         (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),

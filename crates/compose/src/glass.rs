@@ -142,6 +142,8 @@ const PLACE: &str = "Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)";
 const EXTENT: &str = "Vector2(g.w, g.h)";
 
 pub struct Glass {
+    /// It lies on other glass and only holds what is in it: no backdrop, no tint, no rim and no shadow.
+    bare: Cell<bool>,
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,
     props: CompositionPropertySet,
@@ -221,6 +223,7 @@ impl Glass {
         kids.InsertAtTop(&above)?;
         root.SetIsVisible(false)?;
         Ok(Glass {
+            bare: Cell::new(false),
             gfx: gfx.clone(),
             root,
             props,
@@ -257,8 +260,18 @@ impl Glass {
         Ok(x)
     }
 
+    /// Whether only the content shows. Call it before `style`.
+    pub fn set_bare(&self, bare: bool) {
+        self.bare.set(bare);
+    }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        for v in [&self.backdrop, &self.tint, &self.shadow] {
+            v.SetIsVisible(!self.bare.get())?;
+        }
+        if self.bare.get() {
+            return self.rim.SetIsVisible(false);
+        }
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
@@ -318,11 +331,13 @@ impl Glass {
             }
         }
 
+        // Light falls on glass from above. What is not glass has a plain line around it.
+        let low = if p.design.glass() { 0.3 } else { 1.0 };
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
+        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * low)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
         self.shadow.SetBrush(&s.shadow)?;

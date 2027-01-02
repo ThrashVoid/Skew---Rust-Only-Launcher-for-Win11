@@ -1,8 +1,9 @@
 //! A small vocabulary for drawing interface: rounded boxes, text, icons, rings, charts.
 //! All coordinates are device-independent pixels.
 use crate::gfx::Gfx;
-use crate::pixel;
+use crate::{faces, pixel};
 use skew_shapes::color::{Color, Palette};
+use skew_shapes::design::Design;
 use skew_shapes::pixel::{notched, ring, Skin, CELL};
 use skew_shapes::{rect, swirl, Rect};
 use std::cell::{Cell, RefCell};
@@ -36,7 +37,15 @@ pub struct TextStyle {
     pub wrap: bool,
 }
 
-type Key = (u32, u16, Align, bool, bool);
+type Key = (u32, u16, Align, bool, Letters);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Letters {
+    Text,
+    /// Signs of the icon font of Windows, and our own.
+    Signs,
+    OwnSigns,
+}
 
 /// Fonts; the same for every device.
 pub struct Shared {
@@ -51,6 +60,10 @@ pub struct Shared {
     widths: RefCell<Widths>,
     /// The colours of the blocky look, while it is the one chosen. Everything here asks for it.
     blocky: Cell<Option<Palette>>,
+    /// The theme. It decides about letters, signs and the form of corners.
+    design: Cell<Design>,
+    /// The typefaces of the themes, loaded when the first of them is needed.
+    faces: RefCell<Option<IDWriteFontCollection>>,
     /// What the radius of every corner is multiplied by.
     corners: Cell<f32>,
     /// Its typeface, loaded when it is first needed.
@@ -103,6 +116,8 @@ impl Shared {
                 widths: Default::default(),
                 cut: Default::default(),
                 blocky: Default::default(),
+                design: Cell::new(Design::Classic),
+                faces: Default::default(),
                 corners: Cell::new(1.0),
                 letters: Default::default(),
                 chosen: Default::default(),
@@ -124,6 +139,13 @@ impl Shared {
     }
     /// Paint in the look of this palette from now on.
     pub fn set_skin(&self, p: &Palette) {
+        if self.design.replace(p.design) != p.design {
+            if !p.design.classic() && self.faces.borrow().is_none() {
+                *self.faces.borrow_mut() = faces::load(&self.dwrite).ok();
+            }
+            self.formats.borrow_mut().clear();
+            self.widths.borrow_mut().clear();
+        }
         let on = p.skin == Skin::Pixel;
         if on != self.blocky.replace(on.then_some(*p)).is_some() {
             if on && self.letters.borrow().is_none() {
@@ -146,6 +168,21 @@ impl Shared {
         } else {
             radius * self.corners.get()
         }
+    }
+    /// Whether a box of this size has the soft corners of Daylight. Pills and small things do not.
+    fn soft(&self, a: Rect, radius: f32) -> bool {
+        self.design.get() == Design::Daylight && radius >= 9.0 && radius < a.w.min(a.h) / 2.0 - 0.6
+    }
+    pub fn design(&self) -> Design {
+        self.design.get()
+    }
+    /// The theme's own typefaces, unless the person chose another one.
+    fn themed(&self, size: f32) -> Option<(IDWriteFontCollection, &'static str)> {
+        let name = faces::family(self.design.get(), size).filter(|_| !self.chosen.get())?;
+        Some((self.faces.borrow().clone()?, name))
+    }
+    fn own_signs(&self) -> Option<IDWriteFontCollection> {
+        self.faces.borrow().clone().filter(|_| self.design.get().kit().signs)
     }
     pub fn blocky(&self) -> Option<Palette> {
         self.blocky.get()
@@ -184,16 +221,24 @@ impl Shared {
             self.dwrite.GetSystemFontCollection(&mut c, false).is_ok() && c.is_some_and(|c: IDWriteFontCollection| c.FindFamilyName(&HSTRING::from(name), &mut i, &mut ok).is_ok()) && ok.as_bool()
         }
     }
-    fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, icon: bool) -> Result<IDWriteTextFormat> {
-        let key = ((size * 100.0) as u32, weight, align, wrap, icon);
+    fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, what: Letters) -> Result<IDWriteTextFormat> {
+        let icon = what != Letters::Text;
+        let key = ((size * 100.0) as u32, weight, align, wrap, what);
         if let Some(f) = self.formats.borrow().get(&key) {
             return Ok(f.clone());
         }
-        let letters = self.lettered().filter(|_| !icon);
+        let squares = self.lettered().filter(|_| !icon);
+        let themed = match what {
+            Letters::Text => self.themed(size).filter(|_| squares.is_none()),
+            Letters::Signs => None,
+            Letters::OwnSigns => self.own_signs().map(|c| (c, faces::SIGNS)),
+        };
         unsafe {
             let fam = self.family.borrow();
-            let name = if letters.is_some() {
+            let name = if squares.is_some() {
                 HSTRING::from(pixel::FAMILY)
+            } else if let Some((_, name)) = &themed {
+                HSTRING::from(*name)
             } else if icon {
                 HSTRING::from(if self.has_family(ICONS) { ICONS } else { ICONS_FALLBACK })
             } else if size >= 18.0 {
@@ -202,8 +247,13 @@ impl Shared {
                 fam.0.clone()
             };
             // Squares only look like squares in their own size and one weight.
-            let (weight, size) = if letters.is_some() { (400, pixel::fit(size)) } else { (weight, size) };
-            let f = self.dwrite.CreateTextFormat(&name, letters.as_ref(), DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &*self.locale.borrow())?;
+            let (weight, size) = match (&squares, &themed) {
+                (Some(_), _) => (400, pixel::fit(size)),
+                (_, Some(_)) => (faces::weight(weight), size),
+                _ => (weight, size),
+            };
+            let from = squares.or(themed.map(|t| t.0));
+            let f = self.dwrite.CreateTextFormat(&name, from.as_ref(), DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &*self.locale.borrow())?;
             f.SetTextAlignment(match align {
                 Align::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
                 Align::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -221,7 +271,7 @@ impl Shared {
     }
     fn layout(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> Result<IDWriteTextLayout> {
         unsafe {
-            let f = self.format(size, weight, Align::Left, wrap.is_some(), false)?;
+            let f = self.format(size, weight, Align::Left, wrap.is_some(), Letters::Text)?;
             let l = self.dwrite.CreateTextLayout(&text.encode_utf16().collect::<Vec<_>>(), &f, wrap.unwrap_or(1e5), 1e5)?;
             l.SetTypography(&self.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: u32::MAX })?;
             Ok(l)
@@ -368,9 +418,48 @@ impl<'a> Painter<'a> {
             let a = self.snapped(a);
             let (strips, n) = if radius >= 2.0 { notched(a, self.cell()) } else { ([a; 3], 1) };
             strips[..n].iter().for_each(|s| unsafe { self.dc.FillRectangle(&r(*s), b) });
+        } else if let Some(g) = self.shared().soft(a, radius).then(|| self.squircle(self.crisp(a), radius)).flatten() {
+            unsafe { self.dc.FillGeometry(&g, b, None) }
         } else {
             let a = self.crisp(a);
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: radius, radiusY: radius }, b) }
+        }
+    }
+    /// A box whose sides run into its corners without a seam. `radius` is where the sides begin to bend.
+    fn squircle(&self, a: Rect, radius: f32) -> Option<ID2D1PathGeometry1> {
+        // So much of a side that is bent pulls straight on; a circle would have 0.55.
+        const PULL: f32 = 0.907;
+        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let (l, t, r, b, h) = (a.x, a.y, a.right(), a.bottom(), q * (1.0 - PULL));
+        self.path(|s| unsafe {
+            s.BeginFigure(v2(l + q, t), D2D1_FIGURE_BEGIN_FILLED);
+            for (line, one, two, to) in [
+                (v2(r - q, t), v2(r - h, t), v2(r, t + h), v2(r, t + q)),
+                (v2(r, b - q), v2(r, b - h), v2(r - h, b), v2(r - q, b)),
+                (v2(l + q, b), v2(l + h, b), v2(l, b - h), v2(l, b - q)),
+                (v2(l, t + q), v2(l, t + h), v2(l + h, t), v2(l + q, t)),
+            ] {
+                s.AddLine(line);
+                s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: one, point2: two, point3: to });
+            }
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        })
+    }
+    /// The plate of an app picture, in every theme a squircle.
+    pub fn plate(&self, a: Rect, stops: &[(f32, Color)]) {
+        if !self.sees(a) {
+            return;
+        }
+        let Some(b) = self.gradient(stops, (a.x, a.y), (a.x + a.w * 0.26, a.bottom())) else { return };
+        if let Some(g) = self.squircle(a, a.w * 0.48) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    /// The line around such a plate.
+    pub fn plate_line(&self, a: Rect, width: f32, stops: &[(f32, Color)]) {
+        let Some(b) = self.gradient(stops, (a.x, a.y), (a.x, a.bottom())) else { return };
+        if let Some(g) = self.squircle(a.inset(width / 2.0, width / 2.0), a.w * 0.48) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, None) }
         }
     }
     /// Light from the upper left on what stands out, and shade there on what lies deeper.
@@ -661,7 +750,7 @@ impl<'a> Painter<'a> {
         let Some(b) = self.brush(t.color) else { return };
         unsafe {
             let sh = &self.gfx.shared;
-            let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, false) else { return };
+            let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, Letters::Text) else { return };
             let utf: Vec<u16> = s.encode_utf16().collect();
             let Ok(l) = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h) else { return };
             let _ = l.SetTypography(&sh.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: utf.len() as u32 });
@@ -703,7 +792,9 @@ impl<'a> Painter<'a> {
             }
         }
         unsafe {
-            let Ok(f) = self.gfx.shared.format(size, 400, Align::Center, false, true) else { return };
+            let sh = &self.gfx.shared;
+            let what = if faces::has(glyph) && sh.own_signs().is_some() { Letters::OwnSigns } else { Letters::Signs };
+            let Ok(f) = sh.format(size, 400, Align::Center, false, what) else { return };
             let mut buf = [0u16; 2];
             let grow = a.inset(-size, -size);
             self.dc.DrawText(glyph.encode_utf16(&mut buf), &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);

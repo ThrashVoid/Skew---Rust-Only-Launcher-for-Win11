@@ -219,6 +219,17 @@ fn swatch(t: &str) -> Option<skew_core::color::Color> {
 
 /// Corner radius of the glass.
 pub fn radius(st: &State, w: &What, h: f32) -> f32 {
+    let design = st.cfg.look.design;
+    if !design.classic() {
+        let k = design.kit();
+        return match w {
+            What::Island(_) => (h / 2.0).min(k.dock_round),
+            What::Menu(_) | What::Weather | What::Windows(_) => k.panel.min(30.0),
+            What::Carried(_) | What::Tip(_) => k.row,
+            What::Widget(_) => k.card,
+            _ => k.panel,
+        };
+    }
     let round = match w {
         What::Island(_) => (h / 2.0).min(24.0),
         What::Menu(_) => 18.0,

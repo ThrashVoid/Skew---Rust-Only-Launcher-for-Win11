@@ -8,6 +8,7 @@ use skew_core::agents::{Agent, Phase};
 use skew_core::color::{rgb, Color};
 use skew_core::config::{Agents, Config, Island, Listen, Ready, Skin, Tap, VoidPad};
 use skew_core::date::Date;
+use skew_core::design::Design;
 use skew_core::edit::TextBox;
 use skew_core::feeds::{Sky, Town, Weather};
 use skew_core::i18n::tr;
@@ -27,7 +28,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [pixel] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
+/// `what out.png [light] [pixel] [theme=clear] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -41,16 +42,21 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         if has("pixel") {
-            st.cfg.look.skin = Skin::Pixel;
+            (st.cfg.look.design, st.cfg.look.skin) = (Design::Classic, Skin::Pixel);
             st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
+        }
+        if let Some(d) = val("theme").and_then(|t| Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(t))) {
+            st.cfg.look.design = d;
+            st.pal = st.cfg.look.palette(d.dark().unwrap_or(st.pal.dark), st.pal.accent, 0.0);
         }
         // One of the looks that are ready to be taken.
         if let Some(r) = val("look").and_then(|l| Ready::ALL.into_iter().find(|r| format!("{r:?}").to_lowercase() == l)) {
+            st.cfg.look.design = Design::Classic;
             r.dress(&mut st.cfg.look);
             st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
         }
         gfx.shared.set_skin(&st.pal);
-        gfx.shared.set_corners(st.cfg.look.corners.factor());
+        gfx.shared.set_corners(st.cfg.look.round());
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -494,7 +500,7 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
     p.stroke(r, radius, 1.0, st.pal.rim);
-    p.shared().set_corners(st.cfg.look.corners.factor());
+    p.shared().set_corners(st.cfg.look.round());
 }
 
 /// One view the way the compositor would show it.

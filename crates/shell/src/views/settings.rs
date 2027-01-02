@@ -4,6 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use skew_core::config::*;
 use skew_core::date::minutes;
+use skew_core::design::Design;
 use skew_core::i18n::{plural, tr};
 use skew_core::release::Version;
 use skew_core::shortcut::Place as Goal;
@@ -358,14 +359,22 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Debloat"), tr("Turn off ads and clutter in Windows, and take it back at any time"), tr("Open"), Act::Debloat);
         }
         Page::Look => {
-            ready(l);
+            themes(l);
+            let design = cfg.look.design;
+            if design.classic() {
+                ready(l);
+            }
             l.section(tr("Desktop"));
             l.button(tr("Wallpaper"), tr("Moving wallpapers, videos and widgets behind the icons"), tr("Open"), Act::Studio);
             l.section(tr("Look"));
             let blocky = cfg.look.skin == Skin::Pixel;
-            l.pick(tr("Made of"), tr("Blocks have letters and icons of squares, and cost the least"), picks!(cfg.look.skin, look.skin; tr("Glass") => Skin::Glass, tr("Blocks") => Skin::Pixel));
-            l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
-            if !blocky {
+            if design.classic() {
+                l.pick(tr("Made of"), tr("Blocks have letters and icons of squares, and cost the least"), picks!(cfg.look.skin, look.skin; tr("Glass") => Skin::Glass, tr("Blocks") => Skin::Pixel));
+            }
+            if design.dark().is_none() {
+                l.pick(tr("Light or dark"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            }
+            if design.classic() && !blocky {
                 l.pick(
                     tr("Background"),
                     tr("Live blurs what is behind; wallpaper costs less"),
@@ -378,10 +387,14 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Glass in the accent colour"), "", cfg.look.colourful, |c| c.look.colourful ^= true);
                 l.pick(tr("Corners"), "", picks!(cfg.look.corners, look.corners; tr("Round") => Corners::Round, tr("Soft") => Corners::Soft, tr("Sharp") => Corners::Sharp));
             }
-            l.toggle(tr("Shadow"), tr("Under the bar and the panels"), cfg.look.shadow, |c| c.look.shadow ^= true);
-            accent(l);
+            if design.classic() {
+                l.toggle(tr("Shadow"), tr("Under the bar and the panels"), cfg.look.shadow, |c| c.look.shadow ^= true);
+            }
+            if design.coloured() {
+                accent(l);
+            }
             l.toggle(tr("Dark icons"), tr("Every app icon in black and white"), cfg.look.dark_icons, |c| c.look.dark_icons ^= true);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.field(tr("Typeface"), tr("Name of an installed font; empty for that of the theme"), Field::Font, design.kit().letters.map_or("Segoe UI", |l| l.0));
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -427,10 +440,10 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
-                let on = cfg.bar.order.contains(&i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
+                let on = cfg.row().contains(&i);
+                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| c.toggle_island(i))));
             }
-            if cfg.bar.order.contains(&Island::Disk) {
+            if cfg.row().contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
             l.pick(tr("Space between islands"), "", picks!(cfg.bar.gap, bar.gap; tr("Small") => Room::Small, tr("Normal") => Room::Normal, tr("Large") => Room::Large));
@@ -671,8 +684,8 @@ fn rows(l: &mut List, p: Page) {
             );
             l.pick(tr("Numbers and rings show"), "", picks!(cfg.ai.count, ai.count; tr("What is left") => Count::Left, tr("What is used") => Count::Used));
             l.pick(tr("Which limit"), "", picks!(cfg.ai.number, ai.number; tr("The most used") => Number::Fullest, tr("Session") => Number::Session, tr("Week") => Number::Week));
-            let on = cfg.bar.order.contains(&Island::Ai);
-            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Ai) } else { c.bar.order.push(Island::Ai) })));
+            let on = cfg.row().contains(&Island::Ai);
+            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(|c| c.toggle_island(Island::Ai))));
             l.section(tr("Notifications"));
             l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
         }
@@ -739,6 +752,90 @@ fn rows(l: &mut List, p: Page) {
 
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
+
+fn themes(l: &mut List) {
+    l.section(tr("Theme"));
+    if l.left_out(&Design::ALL.map(Design::name).join(" "), "") {
+        return;
+    }
+    let row = l.a.cut_top(112.0).inset(0.0, 3.0);
+    if !l.dry {
+        choose_theme(l.ui, row);
+    }
+}
+/// The five themes side by side, each as a small picture of itself.
+pub fn choose_theme(ui: &mut Ui, row: Rect) {
+    let c = ui.c;
+    for (d, q) in Design::ALL.into_iter().zip(row.columns(Design::ALL.len(), 8.0)) {
+        let on = ui.st.cfg.look.design == d;
+        ui.p.fill(q, ROW_RADIUS, if on { c.raised } else { c.card });
+        sample(ui, d, rect(q.x + 7.0, q.y + 7.0, q.w - 14.0, q.h - 42.0));
+        ui.center(d.name(), rect(q.x + 4.0, q.bottom() - 30.0, q.w - 8.0, 22.0), 12.0, if on { 600 } else { 400 }, c.text);
+        if on {
+            ui.p.stroke(q, ROW_RADIUS, 1.6, c.accent);
+        }
+        ui.spot(q, d.name(), ROW_RADIUS, Act::Set(Rc::new(move |c| c.look.design = d))).role = Role::Radio(on);
+    }
+}
+/// A screen with the dock of a theme and a panel above it.
+fn sample(ui: &Ui, d: Design, a: Rect) {
+    let (st, p) = (ui.st, &ui.p);
+    let pal = Look { design: d, ..st.cfg.look.clone() }.palette(d.dark().unwrap_or(st.pal.dark), st.accent, 0.0);
+    let white = skew_core::color::Color::WHITE;
+    let far = st.accent.mix(if pal.dark { skew_core::color::rgb(0x101020) } else { white }, 0.45);
+    p.fill_gradient(a, 8.0, &[(0.0, far), (1.0, st.accent)], true);
+    // So small, glass is hard to see.
+    let ground = pal.tint.0.alpha(pal.tint.0.a.max(if d == Design::Clear { 0.5 } else { 0.86 }));
+    let plate = |r: Rect, q: f32| {
+        p.fill(r, q, ground);
+        if d == Design::Clear {
+            p.stroke(r, q, 1.0, white.alpha(0.5));
+        }
+    };
+    let (x, foot) = (a.cx(), a.bottom() - 5.0);
+    let high = if matches!(d, Design::Clear | Design::Daylight) { 13.0 } else { 10.0 };
+    let wide = (a.w * 0.42).min(40.0);
+    let panel = rect(x - wide / 2.0, a.y + 6.0, wide, a.h - high - 16.0);
+    plate(panel, if d == Design::Classic { 6.0 } else { 8.0 });
+    p.fill(rect(panel.x + 6.0, panel.y + 7.0, wide - 12.0, 3.5), 1.75, pal.text.alpha(0.8));
+    p.fill(rect(panel.x + 6.0, panel.y + 14.0, wide * 0.45, 3.5), 1.75, pal.dim);
+    let dock = |from: f32, w: f32| rect(x + from, foot - high, w, high);
+    let dot = |at: f32, r: f32, c: skew_core::color::Color| p.circle(x + at, foot - high / 2.0, r, c);
+    match d {
+        Design::Graphite => {
+            plate(dock(-27.0, 54.0), 5.0);
+            dot(-21.0, 2.2, pal.text);
+            p.fill(dock(-15.0, 20.0).inset(0.0, 2.0), 3.0, pal.accent);
+            [11.0, 18.0].iter().for_each(|i| dot(*i, 1.8, pal.faint));
+        }
+        Design::Clear => {
+            for (from, w) in [(-32.0, 13.0), (-17.0, 34.0), (19.0, 13.0)] {
+                plate(dock(from, w), 6.5);
+            }
+            [-25.5, -9.0, 0.0, 9.0, 25.5].iter().for_each(|i| dot(*i, 2.4, white.alpha(0.9)));
+        }
+        Design::Daylight => {
+            plate(dock(-32.0, 64.0), 6.0);
+            dot(-25.0, 3.6, pal.accent);
+            for (i, hue) in [(-15.0, 20.0), (-6.0, 220.0), (3.0, 145.0)] {
+                dot(i, 3.4, skew_core::color::Color::oklch(0.68, 0.17, hue));
+            }
+            p.fill(dock(11.0, 15.0).inset(0.0, 2.5), 2.5, far);
+        }
+        Design::Cove => {
+            plate(dock(-30.0, 60.0), 5.0);
+            p.circle(x - 9.0, foot - high - 1.0, 4.6, ground);
+            p.circle(x - 9.0, foot - high - 1.0, 3.0, pal.accent);
+            [-20.0, 2.0, 12.0, 21.0].iter().for_each(|i| dot(*i, 2.2, pal.dim));
+        }
+        Design::Classic => {
+            for (from, w) in [(-34.0, 30.0), (-2.0, 16.0), (16.0, 18.0)] {
+                plate(dock(from, w), 5.0);
+            }
+            [-28.0, -19.0, -10.0, 6.0, 25.0].iter().for_each(|i| dot(*i, 2.0, if *i == 6.0 { pal.accent } else { pal.dim }));
+        }
+    }
+}
 
 /// The looks that are ready, each as a small picture of itself.
 fn ready(l: &mut List) {

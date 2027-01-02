@@ -6,7 +6,7 @@ use crate::far;
 use crate::wall::{Ask, Spec, Wall};
 use skew_compose::{Bitmap, Gfx, Layer};
 use skew_core::color::{self, Color, Palette};
-use skew_core::config::{Clock, Config, Edge, Theme, Units};
+use skew_core::config::{Clock, Config, Edge, Units};
 use skew_core::date::Date;
 use skew_core::desktop::{pace, seen, snap, Desktop, Fit, Kind, Moment, Pace, Play, Source, SLIVER};
 use skew_core::lyrics::{self, Line};
@@ -1397,11 +1397,11 @@ impl Host {
         let monitor = self.monitors.iter().find(|m| m.id == i.monitor);
         let small = monitor.and_then(|m| self.small.get(&m.name));
         let accent = crate::accent(look, self.found);
-        let dark = match (self.cfg.widgets.get(i.n).is_some_and(|w| w.plate), look.theme) {
-            (true, Theme::Dark) => true,
-            (true, Theme::Light) => false,
-            (true, Theme::Auto) => sys.dark,
-            (false, _) => match (small, monitor) {
+        let plate = self.cfg.widgets.get(i.n).is_some_and(|w| w.plate);
+        let dark = if plate {
+            look.dark(sys.dark)
+        } else {
+            match (small, monitor) {
                 (Some(s), Some(m)) => {
                     let r = i.r.offset(-m.x as f32, -m.y as f32).scale(s.w as f32 / m.w as f32);
                     let (x0, x1) = ((r.x.max(0.0) as u32).min(s.w - 1), (r.right().max(1.0) as u32).min(s.w));
@@ -1416,9 +1416,14 @@ impl Host {
                     n == 0.0 || sum / n < 0.62
                 }
                 _ => true,
-            },
+            }
         };
-        Palette::new(dark, accent, (look.tint + 0.1).min(0.85))
+        if plate && !look.design.classic() {
+            return Palette::of(look.design, dark, accent);
+        }
+        let p = Palette::new(dark, accent, (look.tint + 0.1).min(0.85));
+        let accent = if look.design.coloured() { p.accent } else { p.text };
+        Palette { design: look.design, accent, ..p }
     }
     fn paint(&mut self, window: isize) {
         let Some(n) = self.items.iter().position(|i| i.window == window) else { return };
@@ -1433,6 +1438,9 @@ impl Host {
         let c = self.palette(&self.items[n]);
         let i = &self.items[n];
         let Some(w) = self.cfg.widgets.get(i.n) else { return };
+        if let Some(g) = &self.gfx {
+            g.shared.set_skin(&c);
+        }
         let (sw, sh) = w.kind.size();
         let mut taps = vec![];
         let ok = i.layer.paint(sw, sh, i.scale, |p| taps = faces::draw(p, w, c, &self.facts));

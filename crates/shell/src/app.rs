@@ -12,7 +12,7 @@ use crate::win::{self, Call, Ev};
 use skew_compose::{Bitmap, Gfx};
 use skew_core::agents::{Agent, Phase};
 use skew_core::color::Color;
-use skew_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Skin, Theme};
+use skew_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat};
 use skew_core::edit::TextBox;
 use skew_core::i18n::tr;
 use skew_core::profile;
@@ -611,7 +611,7 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.row().iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -717,7 +717,7 @@ impl App {
                     _ => None,
                 };
                 let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
-                let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
+                let disk_bar = bar && self.st.cfg.row().contains(&Island::Disk);
                 let busy = self.st.cfg.bar.disk == DiskShows::Activity;
                 // How much is free changes slowly: every tenth second is enough for the bar.
                 self.looks = self.looks.wrapping_add(1);
@@ -725,7 +725,7 @@ impl App {
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar && (busy || free),
                     disk_activity: widget == Some(Island::Disk) || disk_bar && busy,
-                    network: widget == Some(Island::Network) || bar && self.st.cfg.bar.order.contains(&Island::Network),
+                    network: widget == Some(Island::Network) || bar && self.st.cfg.row().contains(&Island::Network),
                     top: match widget {
                         Some(Island::Memory) => Some(true),
                         Some(Island::Cpu) => Some(false),
@@ -834,7 +834,7 @@ impl App {
             }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
-                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
+                self.after(Tick::Limits, if self.st.cfg.row().contains(&Island::Ai) { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = skew_platform::agents::root().and_then(|r| skew_platform::agents::stamp(&r));
@@ -1427,11 +1427,7 @@ impl App {
         skew_core::i18n::set_language(skew_core::i18n::resolve(&cfg.general.language, sys.language));
         skew_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(skew_core::i18n::tag());
-        let dark = match cfg.look.theme {
-            Theme::Dark => true,
-            Theme::Light => false,
-            Theme::Auto => sys.dark,
-        };
+        let dark = cfg.look.dark(sys.dark);
         let accent = match cfg.look.accent.as_str() {
             "windows" => sys.accent.map(|c| skew_core::color::readable(skew_core::color::rgb(c))),
             c => Color::parse(c),
@@ -1448,14 +1444,16 @@ impl App {
         };
         self.st.pal = cfg.look.palette(dark, accent, 0.0);
         self.gfx.shared.set_skin(&self.st.pal);
-        self.gfx.shared.set_corners(cfg.look.corners.factor());
+        self.gfx.shared.set_corners(cfg.look.round());
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid || self.st.cfg.look.skin == Skin::Pixel
+        !self.st.look.transparency || self.st.cfg.look.solid()
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && (self.st.laptop.light || !util::win11()))
+        let look = &self.st.cfg.look;
+        let live = !look.design.classic() || look.glass == Glass::Live;
+        !look.solid() && (!live || self.st.laptop.light || !util::win11())
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();
@@ -2573,12 +2571,13 @@ impl App {
                 self.gfx.shared.set_family(&now.look.font);
             }
             self.look();
-            if was.look.glass != now.look.glass || was.look.skin != now.look.skin {
+            if was.look.glass != now.look.glass || was.look.skin != now.look.skin || was.look.design != now.look.design {
                 self.wallpaper();
             }
             self.after(Tick::Restyle, 25);
         }
         if was.look.skin != now.look.skin
+            || was.look.design != now.look.design
             || was.general.size != now.general.size
             || was.bar.edge != now.bar.edge
             || was.bar.distance != now.bar.distance
@@ -2648,7 +2647,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
+        if (was.row() != now.row() || was.bar.disk != now.bar.disk) && now.row().contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.growth != now.bar.growth || was.bar.icon_size != now.bar.icon_size {

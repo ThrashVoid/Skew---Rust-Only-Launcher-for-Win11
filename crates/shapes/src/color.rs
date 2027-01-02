@@ -62,6 +62,39 @@ impl Color {
         let m = l - c / 2.0;
         Color { r: r + m, g: g + m, b: b + m, a: 1.0 }
     }
+    /// By how light it looks, how strong it is and its hue in degrees: what has the same lightness here also looks equally light.
+    pub fn oklch(l: f32, c: f32, h: f32) -> Color {
+        let of = |c: f32| {
+            let (a, b) = (c * h.to_radians().cos(), c * h.to_radians().sin());
+            let cube = |x: f32, y: f32| (l + x * a + y * b).powi(3);
+            let (l, m, s) = (cube(0.396_337_78, 0.215_803_76), cube(-0.105_561_346, -0.063_854_17), cube(-0.089_484_18, -1.291_485_5));
+            [4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s, -1.268_438 * l + 2.609_757_4 * m - 0.341_319_4 * s, -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s]
+        };
+        // What no screen can show gets weaker, not another hue.
+        let mut c = c;
+        while c > 0.0 && of(c).iter().any(|v| !(-0.002..=1.002).contains(v)) {
+            c -= 0.004;
+        }
+        let [r, g, b] = of(c.max(0.0)).map(|v| {
+            let v = v.clamp(0.0, 1.0);
+            if v <= 0.003_130_8 {
+                v * 12.92
+            } else {
+                1.055 * v.powf(1.0 / 2.4) - 0.055
+            }
+        });
+        Color { r, g, b, a: 1.0 }
+    }
+    /// The hue that goes with `oklch`.
+    pub fn hue(self) -> f32 {
+        let f = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+        let (r, g, b) = (f(self.r), f(self.g), f(self.b));
+        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+        let (a, b) = (1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s);
+        b.atan2(a).to_degrees().rem_euclid(360.0)
+    }
     pub fn hex(self) -> String {
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         format!("#{:02x}{:02x}{:02x}", q(self.r), q(self.g), q(self.b))
@@ -167,6 +200,7 @@ pub fn readable(mut out: Color) -> Color {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
+    pub design: crate::design::Design,
     pub skin: crate::pixel::Skin,
     pub dark: bool,
     pub text: Color,
@@ -202,6 +236,7 @@ impl Palette {
             let base = Color::from_hsl(h, 0.16, 0.075);
             let deep = Color::from_hsl(h, 0.20, 0.055);
             Self {
+                design: crate::design::Design::Classic,
                 skin: Default::default(),
                 dark,
                 text: rgb(0xf6f6f8),
@@ -231,6 +266,7 @@ impl Palette {
                 accent = accent.mix(Color::BLACK, 0.06);
             }
             Self {
+                design: crate::design::Design::Classic,
                 skin: Default::default(),
                 dark,
                 text: rgb(0x16161a),
@@ -293,6 +329,15 @@ mod tests {
             let (h, s, l) = rgb(c).hsl();
             assert_eq!(Color::from_hsl(h, s, l).hex(), rgb(c).hex());
         }
+    }
+    #[test]
+    fn even_lightness_round_trip() {
+        for (l, c, h) in [(0.8, 0.1, 205.0), (0.5, 0.1, 62.0), (0.24, 0.035, 350.0), (0.9, 0.02, 158.0)] {
+            let x = Color::oklch(l, c, h);
+            assert!((x.hue() - h).abs() < 1.0, "{h}: {}", x.hue());
+        }
+        assert_eq!(Color::oklch(1.0, 0.0, 0.0).hex(), "#ffffff");
+        assert_eq!(Color::oklch(0.627_96, 0.257_68, 29.23).hex(), "#ff0000");
     }
     #[test]
     fn a_dull_colour_becomes_readable_and_keeps_its_hue() {

@@ -113,5 +113,7 @@ The notices of everything built into it are in [licenses.txt](crates/shell/res/l
 Free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used under MIT or Apache 2.0, as in Smooth.
 The letters of the blocky look are [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) by its authors, under the
 [SIL Open Font License](crates/compose/fonts/PixelifySans-OFL.txt), with the figures and some letters drawn anew to be read more easily.
-The ground, the grass and the icons are worked out by Skew.
+The themes use the typefaces [Geist](https://github.com/vercel/geist-font), [Instrument Sans](https://github.com/Instrument/instrument-sans),
+[Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), [Onest](https://github.com/simpals/onest) and [Gabarito](https://github.com/naipefoundry/gabarito), all under
+the SIL Open Font License, and the signs of [Phosphor Icons](https://github.com/phosphor-icons/core) (MIT). The ground, the grass and the icons of the blocky look are worked out by Skew.
 Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Exchange rates of the European Central Bank by [Frankfurter](https://frankfurter.dev). Windows is a trademark of Microsoft, which has nothing to do with this project.

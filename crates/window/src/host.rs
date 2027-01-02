@@ -7,7 +7,7 @@ use skew_compose::glass::{fade, go, tiles, ui_color};
 use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
 use skew_core::color::{Color, Palette};
-use skew_core::config::{Config, Glass, MotionSpeed, MotionStyle, Skin, Theme};
+use skew_core::config::{Config, MotionSpeed, MotionStyle, Skin};
 use skew_core::edit::{Move, TextBox};
 use skew_core::pixel;
 use skew_core::{i18n, profile, rect, Rect};
@@ -413,11 +413,7 @@ fn look(dark: Option<bool>) -> Look {
         i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
     }
     let drawn = dark.is_some();
-    let dark = dark.unwrap_or(match cfg.look.theme {
-        Theme::Dark => true,
-        Theme::Light => false,
-        Theme::Auto => sys.dark,
-    });
+    let dark = dark.unwrap_or(cfg.look.dark(sys.dark));
     // What the dock found in the wallpaper.
     let found = || std::fs::read_to_string(util::data_dir().join("accent")).ok().and_then(|c| Color::parse(&c));
     let accent = match cfg.look.accent.as_str() {
@@ -438,15 +434,7 @@ fn look(dark: Option<bool>) -> Look {
     // Pictures have no wallpaper to go by.
     let other = if drawn { skew_core::color::rgb(0x7aa2f7) } else { skew_core::color::PLAIN };
     let c = cfg.look.palette(dark, accent.unwrap_or(other), 0.2);
-    Look {
-        c,
-        motion,
-        glass: sys.transparency && cfg.look.glass != Glass::Solid && c.skin == Skin::Glass,
-        size: cfg.general.size.factor(),
-        font: cfg.look.font,
-        language: i18n::tag(),
-        dark_icons: cfg.look.dark_icons,
-    }
+    Look { c, motion, glass: sys.transparency && !cfg.look.solid(), size: cfg.general.size.factor(), font: cfg.look.font, language: i18n::tag(), dark_icons: cfg.look.dark_icons }
 }
 
 /// In points of the screen, whole ones, as the painter draws it.

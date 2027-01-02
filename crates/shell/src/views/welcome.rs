@@ -57,23 +57,29 @@ pub fn draw(ui: &mut Ui, step: u8) {
         }
         2 => {
             head(ui, &mut a, tr("How should it look?"), tr("You can change all of this later in settings."));
-            ui.text(tr("Theme"), a.cut_top(26.0), 12.5, 600, c.dim);
+            super::settings::choose_theme(ui, a.cut_top(104.0));
+            a.cut_top(14.0);
+            let open = st.cfg.look.design.dark().is_none();
+            if open {
+                ui.text(tr("Light or dark"), a.cut_top(26.0), 12.5, 600, c.dim);
+            }
             let t = st.cfg.look.theme;
             let set = |t: Theme| Act::Set(Rc::new(move |c| c.look.theme = t));
-            ui.segments(
-                a.cut_top(42.0),
-                &[(tr("Dark").into(), t == Theme::Dark, set(Theme::Dark)), (tr("Light").into(), t == Theme::Light, set(Theme::Light)), (tr("Like Windows").into(), t == Theme::Auto, set(Theme::Auto))],
-            );
-            a.cut_top(14.0);
+            if open {
+                ui.segments(
+                    a.cut_top(42.0),
+                    &[
+                        (tr("Dark").into(), t == Theme::Dark, set(Theme::Dark)),
+                        (tr("Light").into(), t == Theme::Light, set(Theme::Light)),
+                        (tr("Like Windows").into(), t == Theme::Auto, set(Theme::Auto)),
+                    ],
+                );
+                a.cut_top(14.0);
+            }
             ui.text(tr("Place on the screen"), a.cut_top(26.0), 12.5, 600, c.dim);
             let e = st.cfg.bar.edge;
             let set = |e: Edge| Act::Set(Rc::new(move |c| c.bar.edge = e));
             ui.segments(a.cut_top(42.0), &[(tr("Bottom").into(), e == Edge::Bottom, set(Edge::Bottom)), (tr("Top").into(), e == Edge::Top, set(Edge::Top))]);
-            a.cut_top(14.0);
-            ui.text(tr("On the bar"), a.cut_top(26.0), 12.5, 600, c.dim);
-            let few = st.cfg.bar.simple();
-            let set = |few: bool| Act::Set(Rc::new(move |c| c.bar.arrange(few)));
-            ui.segments(a.cut_top(42.0), &[(tr("Everything").into(), !few, set(false)), (tr("Only the essentials").into(), few, set(true))]);
             ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(1)));
             ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(3)));
         }

@@ -36,7 +36,7 @@ pub mod tray_menu;
 pub mod usage;
 pub mod zones;
 
-pub use skew_shapes::{color, geom, pixel, rect, Rect};
+pub use skew_shapes::{color, design, geom, pixel, rect, Rect};
 
 /// The one place the product name lives.
 pub const APP: &str = "Skew";

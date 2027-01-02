@@ -1,5 +1,6 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::{Color, Palette};
+use crate::design::Design;
 use crate::feeds::Town;
 use crate::shortcut::Shortcuts;
 use serde::{Deserialize, Serialize};
@@ -273,6 +274,8 @@ pub struct General {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
+    /// The theme. Much of what follows is only for `Classic`, because the others bring their own.
+    pub design: Design,
     /// What everything is made of.
     pub skin: Skin,
     pub theme: Theme,
@@ -301,7 +304,9 @@ pub struct Look {
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    /// What stands in the dock of the classic theme, and in that of the others. `Config::row` knows which one counts.
     pub order: Vec<Island>,
+    pub dock: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -344,9 +349,11 @@ impl Bar {
             self.tray_pins.retain(|k| k != key);
         } else {
             self.tray_pins.push(key.to_owned());
-            if !self.order.contains(&Island::Tray) {
-                let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
-                self.order.insert(at, Island::Tray);
+            for row in [&mut self.order, &mut self.dock] {
+                if !row.contains(&Island::Tray) {
+                    let at = row.iter().position(|i| *i == Island::Status).unwrap_or(0);
+                    row.insert(at, Island::Tray);
+                }
             }
         }
     }
@@ -355,6 +362,8 @@ impl Bar {
 impl Bar {
     /// Only what the bar cannot do without.
     pub const SIMPLE: &'static [Island] = &[Island::Status, Island::Pill, Island::Apps];
+    /// The same for the themes, whose docks begin with Start and end with the clock.
+    pub const DOCK: &'static [Island] = &[Island::Apps, Island::Pill, Island::Status];
     /// The meters too.
     pub const FULL: &'static [Island] = &[Island::Disk, Island::Memory, Island::Cpu, Island::Status, Island::Pill, Island::Apps, Island::Ai];
     pub fn simple(&self) -> bool {
@@ -363,9 +372,10 @@ impl Bar {
     /// Start over with few islands or with the meters as well. Pinned tray icons are the user's own and stay.
     pub fn arrange(&mut self, simple: bool) {
         self.order = if simple { Self::SIMPLE } else { Self::FULL }.to_vec();
-        if !self.tray_pins.is_empty() {
-            let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
-            self.order.insert(at, Island::Tray);
+        self.dock = Self::DOCK.to_vec();
+        for row in [&mut self.order, &mut self.dock].into_iter().filter(|_| !self.tray_pins.is_empty()) {
+            let at = row.iter().position(|i| *i == Island::Status).unwrap_or(0);
+            row.insert(at, Island::Tray);
         }
     }
     pub const ICON_SIZE_MIN: f32 = 16.0;
@@ -493,6 +503,36 @@ pub struct VoidPad {
     /// The settings of the app were looked for. That happens once, so it never undoes a choice made here.
     pub looked: bool,
 }
+impl Config {
+    /// What stands in the dock, from left to right.
+    pub fn row(&self) -> &Vec<Island> {
+        if self.look.design.classic() {
+            &self.bar.order
+        } else {
+            &self.bar.dock
+        }
+    }
+    pub fn row_mut(&mut self) -> &mut Vec<Island> {
+        if self.look.design.classic() {
+            &mut self.bar.order
+        } else {
+            &mut self.bar.dock
+        }
+    }
+    /// Take something out of the dock or put it in, before the clock where that stands at the end.
+    pub fn toggle_island(&mut self, i: Island) {
+        let classic = self.look.design.classic();
+        let row = self.row_mut();
+        if row.contains(&i) {
+            row.retain(|x| *x != i);
+        } else if classic || i == Island::ShowDesktop {
+            row.push(i);
+        } else {
+            let at = row.iter().position(|x| *x == Island::Status).unwrap_or(row.len());
+            row.insert(at, i);
+        }
+    }
+}
 impl Default for VoidPad {
     fn default() -> Self {
         Self {
@@ -569,8 +609,38 @@ impl Look {
     pub const OWN: &'static str = "#ff6b57";
     /// What stands for it in the blocky look.
     pub const GRASS: &'static str = "#7cc653";
+    /// Dark or light, where `system` is how Windows has it.
+    pub fn dark(&self, system: bool) -> bool {
+        self.design.dark().unwrap_or(match self.theme {
+            Theme::Dark => true,
+            Theme::Light => false,
+            Theme::Auto => system,
+        })
+    }
+    /// Whether nothing shines through.
+    pub fn solid(&self) -> bool {
+        if self.design.classic() {
+            self.glass == Glass::Solid || self.skin == Skin::Pixel
+        } else {
+            !self.design.glass()
+        }
+    }
+    /// What the radius of corners is multiplied by.
+    pub fn round(&self) -> f32 {
+        if self.design.classic() {
+            self.corners.factor()
+        } else {
+            1.0
+        }
+    }
+    pub fn shadow(&self) -> bool {
+        self.shadow || !self.design.classic()
+    }
     /// The colours for all of this. `more`: how much denser than chosen the glass has to be.
     pub fn palette(&self, dark: bool, accent: Color, more: f32) -> Palette {
+        if !self.design.classic() {
+            return Palette::of(self.design, dark, accent);
+        }
         let glass = |strength| {
             let p = Palette::new(dark, accent, strength);
             if self.colourful {
@@ -619,6 +689,7 @@ impl Ready {
 impl Default for Look {
     fn default() -> Self {
         Self {
+            design: Design::Graphite,
             skin: Skin::Glass,
             theme: Theme::Auto,
             glass: Glass::Live,
@@ -642,6 +713,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: Bar::FULL.to_vec(),
+            dock: Bar::DOCK.to_vec(),
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -719,7 +791,8 @@ impl Ai {
 /// Parts of the settings that can go back to how they were in the beginning. What somebody collected there stays.
 impl Config {
     pub fn fresh_look(&mut self) {
-        self.look = Look::default();
+        // The theme is no setting among others: who starts over wants it as it comes.
+        self.look = Look { design: self.look.design, ..Look::default() };
     }
     pub fn fresh_bar(&mut self) {
         let was = std::mem::take(&mut self.bar);
@@ -777,6 +850,11 @@ impl Config {
         if !t.contains_key("voidpad") {
             c.voidpad.take_from_laptop(t.get("laptop"));
         }
+        // Blocks were chosen on purpose, and only the classic theme has them.
+        let named = t.get("look").and_then(|l| l.get("design")).is_some();
+        if !named && c.look.skin == Skin::Pixel {
+            c.look.design = Design::Classic;
+        }
         c.repair();
         c
     }
@@ -795,13 +873,23 @@ impl Config {
         if !crate::profile::is_whole(&self.general.picture_whole) {
             self.general.picture_whole.clear();
         }
-        let mut seen = std::collections::HashSet::new();
-        self.bar.order.retain(|i| seen.insert(*i));
-        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
-            if !self.bar.order.contains(&must) {
-                self.bar.order.insert(at.min(self.bar.order.len()), must);
+        let need = |row: &mut Vec<Island>, must: Island, at: usize| {
+            if !row.contains(&must) {
+                row.insert(at.min(row.len()), must);
             }
+        };
+        for row in [&mut self.bar.order, &mut self.bar.dock] {
+            let mut seen = std::collections::HashSet::new();
+            row.retain(|i| seen.insert(*i));
         }
+        let middle = self.bar.order.len() / 2;
+        need(&mut self.bar.order, Island::Pill, middle);
+        need(&mut self.bar.order, Island::Status, 0);
+        need(&mut self.bar.order, Island::Apps, usize::MAX);
+        need(&mut self.bar.dock, Island::Apps, 0);
+        need(&mut self.bar.dock, Island::Status, usize::MAX);
+        let clock = self.bar.dock.iter().position(|i| *i == Island::Status).unwrap_or(0);
+        need(&mut self.bar.dock, Island::Pill, clock);
         // 0.1.0 wrote its hurried speed into the settings of everybody, chosen or not.
         let written = std::mem::replace(&mut self.look.movement, Look::MOVEMENT);
         if written == 0 && self.look.speed == MotionSpeed::Snappy {
@@ -1009,6 +1097,7 @@ mod tests {
     #[test]
     fn a_look_has_its_own_colours_unless_one_was_chosen() {
         let mut l = Config::parse("[look]\nskin = \"pixel\"").look;
+        assert_eq!(l.design, Design::Classic);
         let red = Color::parse("#ff0000").unwrap();
         assert_eq!((l.skin, l.palette(true, red, 0.0).accent), (Skin::Pixel, Color::parse(Look::GRASS).unwrap()));
         l.accent = "#ff0000".into();
@@ -1016,6 +1105,31 @@ mod tests {
         l.skin = Skin::Glass;
         assert_eq!(l.palette(true, red, 0.0), Palette::new(true, red, l.tint));
         assert_eq!(Config::parse("[look]\nskin = \"wood\"").look, Look::default());
+    }
+    #[test]
+    fn graphite_unless_another_theme_was_chosen() {
+        // Also for those who had Skew before there were themes, but for the blocks.
+        assert_eq!(Config::default().look.design, Design::Graphite);
+        assert_eq!(Config::parse("[look]\nskin = \"glass\"\ntint = 0.4\nmovement = 2").look.design, Design::Graphite);
+        assert_eq!(Config::parse("[look]\ndesign = \"graphite\"\nskin = \"pixel\"").look.design, Design::Graphite);
+        for d in Design::ALL {
+            let mut c = Config::default();
+            c.look.design = d;
+            let back = Config::parse(&c.text().unwrap());
+            assert_eq!(back, c);
+            assert!(back.text().unwrap().contains(&format!("design = \"{}\"", format!("{d:?}").to_lowercase())));
+        }
+    }
+    #[test]
+    fn each_kind_of_dock_has_its_own_row() {
+        let mut c = Config::parse("[bar]\norder = [\"cpu\", \"apps\"]\ndock = [\"status\", \"status\"]");
+        assert_eq!(c.row(), &[Island::Apps, Island::Pill, Island::Status]);
+        c.toggle_island(Island::Memory);
+        assert_eq!(c.row(), &[Island::Apps, Island::Pill, Island::Memory, Island::Status], "the clock stays at the end");
+        c.look.design = Design::Classic;
+        assert!(c.row().contains(&Island::Cpu) && !c.row().contains(&Island::Memory));
+        c.toggle_island(Island::Cpu);
+        assert!(!c.row().contains(&Island::Cpu));
     }
     #[test]
     fn values_are_clamped() {
