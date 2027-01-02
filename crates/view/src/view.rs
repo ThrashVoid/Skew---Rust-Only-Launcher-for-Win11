@@ -45,7 +45,7 @@ const WORD: u64 = 5000;
 
 /// The neighbours in the folder, which the themes show below a picture: how high that part is, how large one of them is
 /// and the one that is shown, and how many there are to each side at most.
-const STRIP: f32 = 84.0;
+const STRIP: f32 = 88.0;
 const SMALL: (f32, f32, f32) = (54.0, 92.0, 60.0);
 const SIDES: usize = 7;
 
@@ -985,15 +985,15 @@ impl Viewer {
         let round = ui.kit().row.min(18.0);
         for i in all {
             let on = i == self.now;
-            let r = rect(x, a.y + 6.0, if on { SMALL.1 } else { SMALL.0 }, SMALL.2);
+            let r = rect(x, a.y + 10.0, if on { SMALL.1 } else { SMALL.0 }, SMALL.2);
             x = r.right() + 6.0;
-            ui.p.fill(r, round, ui.soft());
+            if on {
+                ui.p.fill(r.inset(-3.0, -3.0), round + 3.0, c.accent);
+            }
+            ui.p.fill(r, round, if on { c.solid } else { ui.soft() });
             match self.small.get(&self.files[i]) {
                 Some(Some(b)) => ui.p.image(b, r, round, 1.0),
                 _ => ui.p.icon(if kind(&name(&self.files[i])) == Some(Sort::Film) { g::FILM } else { g::PICTURE }, r, 16.0, c.faint),
-            }
-            if on {
-                ui.p.stroke(r.inset(-3.0, -3.0), round + 3.0, 2.0, c.accent);
             }
             ui.spot(r, &name(&self.files[i]), Some(round), Act::To(i));
         }

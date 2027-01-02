@@ -18,7 +18,7 @@ const LEAST: (f32, f32) = (760.0, 480.0);
 const ROW: f32 = 40.0;
 const SIDE: f32 = 336.0;
 /// The list at the left, which only the themes have.
-const PAGES: f32 = 212.0;
+const PAGES: f32 = 230.0;
 fn row() -> f32 {
     if design().classic() {
         ROW

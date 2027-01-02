@@ -29,13 +29,14 @@ function Shot($name) {
   $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
   $i.Save("$Out\$name.png"); $g.Dispose(); $i.Dispose()
 }
-foreach ($t in "graphite", "clear", "daylight", "cove", "classic") {
+foreach ($f in "none", "wide") { $env:SKEW_FRAME = $f; foreach ($t in "graphite", "clear", "daylight") {
   Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[look]`ndesign = '$t'"
   $p = Start-Process "$Bin\tasks.exe" -PassThru
   Start-Sleep 6
   $p.Refresh()
-  Shot "real-$t"
-  if ($t -eq "graphite") { [void][Desk]::ShowWindow($p.MainWindowHandle, 3); Start-Sleep 2; Shot "real-$t-large" }
+  Shot "real-$f-$t"
+  if ($t -eq "graphite") { [void][Desk]::ShowWindow($p.MainWindowHandle, 3); Start-Sleep 2; Shot "real-$f-$t-large" }
   Stop-Process $p
   Start-Sleep 1
+}
 }

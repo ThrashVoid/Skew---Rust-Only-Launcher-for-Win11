@@ -31,6 +31,7 @@ jobs:
           foreach ($l in Get-Content scripts\windows.txt) {
             if (-not $l.Trim() -or $l[0] -eq "#") { continue }
             $name, $program, $theme, $how = $l.Trim() -split "\s+"
+            $how = @($how)
             $env:SKEW_THEME = $theme
             & ".\target\fast\examples\$program.exe" --picture "views\$name.png" @how 2>&1 | Write-Host
           }

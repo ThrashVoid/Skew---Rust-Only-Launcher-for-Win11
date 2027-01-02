@@ -576,7 +576,9 @@ impl<A: App> Host<A> {
         self.glass &= set(DWMWA_SYSTEMBACKDROP_TYPE, kind.0).is_ok();
         let _ = set(DWMWA_USE_HOSTBACKDROPBRUSH, (self.glass && own) as i32);
         let _ = set(DWMWA_BORDER_COLOR, if own { DWMWA_COLOR_NONE } else { DWMWA_COLOR_DEFAULT } as i32);
-        let side = if own { 0 } else { -1 };
+        let v = std::env::var("SKEW_FRAME").unwrap_or_default();
+        let side = if own && v != "wide" { 0 } else { -1 };
+        let _ = set(DWMWA_NCRENDERING_POLICY, if own && v == "none" { DWMNCRP_DISABLED.0 } else { DWMNCRP_USEWINDOWSTYLE.0 });
         let _ = unsafe { DwmExtendFrameIntoClientArea(hwnd(self.window), &MARGINS { cxLeftWidth: side, cxRightWidth: side, cyTopHeight: side, cyBottomHeight: side }) };
         if self.glass && own {
             self.behind.SetBrush(&self.gfx.compositor.CreateHostBackdropBrush()?)?;

@@ -149,7 +149,8 @@ impl<A: Clone + PartialEq> Ui<'_, '_, A> {
             Design::Graphite => rgb(0x1e1e20),
             Design::Clear => self.c.track,
             Design::Daylight => self.c.well,
-            Design::Cove | Design::Classic => self.c.raised,
+            Design::Cove => self.c.track,
+            Design::Classic => self.c.raised,
         }
     }
     /// The same, where the look before the themes had it quieter.

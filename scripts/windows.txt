@@ -3,7 +3,7 @@ g-tasks tasks graphite main
 g-debloat debloat graphite main
 g-view view graphite crates\video\tests\valley.mp4 photo
 g-video video graphite crates\video\tests\valley.mp4 saved
-g-wall desktop graphite choose
+g-wall desktop graphite choose dark
 c-tasks tasks clear main
 c-debloat debloat clear main
 c-view view clear crates\video\tests\valley.mp4 photo

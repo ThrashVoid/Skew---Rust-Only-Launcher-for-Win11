@@ -441,8 +441,10 @@ impl Tasks {
             let mut a = cell.inset(18.0, 14.0);
             ui.text(label, a.cut_top(18.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
             let mut big = a.cut_top(32.0);
-            let w = ui.p.measure(&value, 24.0, 600);
-            ui.text(&value, big, 24.0, 600, c.text);
+            // A long number gets smaller before it is cut off.
+            let size = (24.0 * big.w / ui.p.measure(&value, 24.0, 600).max(1.0)).clamp(15.0, 24.0);
+            let w = ui.p.measure(&value, size, 600);
+            ui.text(&value, big, size, 600, c.text);
             big.cut_left(w + 8.0);
             if ui.p.measure(&more, 12.0, 400) <= big.w {
                 ui.text(&more, big.offset(0.0, 3.0), 12.0, 400, c.faint);
