@@ -28,8 +28,11 @@ $no = [Hand]::Size(1920, 1080); Start-Sleep 2
 [Hand]::Real(); [Hand]::Animations()
 # Two programs that are not Skew's, for the switcher.
 $one = Start-Process charmap -PassThru; $null = Wait 20 { [Hand]::Titled($one.Id) -ne [IntPtr]::Zero }; $a = [Hand]::Titled($one.Id)
-$two = Start-Process notepad -PassThru; Start-Sleep 3
-$b = [Keys]::GetForegroundWindow()
+$two = Start-Process notepad -PassThru
+# The one of Windows 11 takes its time, and comes from another process than the one started.
+function Notepad { Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { [Hand]::Titled($_.Id) } | Where-Object { $_ -ne [IntPtr]::Zero } | Select-Object -First 1 }
+$null = Wait 30 { $null -ne (Notepad) }; Start-Sleep 3; $b = Notepad
+Say "      for the switcher: $([Hand]::Title($a)), $([Hand]::Title($b))"
 Start-Process $Exe -RedirectStandardError "$Out\said.txt"
 $null = Wait 30 { (Parts "--watch").Count -gt 0 }; Start-Sleep 6
 $dock = Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'" | Where-Object { $_.CommandLine -notmatch " --\w" } | Select-Object -First 1 -ExpandProperty ProcessId
@@ -61,6 +64,7 @@ foreach ($theme in "Graphite", "Clear", "Daylight", "Cove", "Classic", "Graphite
   $from = [Keys]::GetForegroundWindow()
   [Keys]::Down(0x12); [Keys]::Tap(0x09); [Keys]::Up(0x12)
   Check "${theme}: a quick Alt+Tab goes to the window before" (Wait 3 { $now = [Keys]::GetForegroundWindow(); $now -ne $from -and ($now -eq $a -or $now -eq $b) })
+  Say "      from $([Hand]::Title($from)) to $([Hand]::Title([Keys]::GetForegroundWindow()))"
   [Keys]::Down(0x12); [Keys]::Tap(0x09); Start-Sleep 1
   Check "${theme}: holding Alt shows the windows" (There $dock "Character Map*" 2); Shot "$low-seats"
   [Keys]::Tap(0x09); Start-Sleep -Milliseconds 400; Shot "$low-seats-next"
