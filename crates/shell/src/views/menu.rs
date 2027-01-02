@@ -200,28 +200,59 @@ fn choice<T: Copy + 'static>((glyph, label): (char, &str), on: bool, set: fn(&mu
     Some(Item { glyph: if on { g::CHECK } else { glyph }, label: label.into(), act: Act::Set(std::rc::Rc::new(move |c| set(c, to))), bad: false })
 }
 
+/// How high a line is, and the space around all of them.
+fn measures(st: &State) -> (f32, f32) {
+    if st.pal.design.classic() {
+        (ROW, 7.0)
+    } else {
+        (st.pal.design.kit().row_high - 3.0, 9.0)
+    }
+}
+/// Leaving is no small matter: in the themes it has tiles.
+fn tiles(st: &State, m: &Menu) -> bool {
+    *m == Menu::Power && !st.pal.design.classic()
+}
+const TILE: (f32, f32) = (108.0, 112.0);
+
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
+    if tiles(st, m) {
+        return (5.0 * TILE.0 + 4.0 * 8.0 + 28.0, TILE.1 + 28.0);
+    }
+    let (row, pad) = measures(st);
     let v = items(st, ctx.monitor, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    (w.ceil() + 54.0 + 2.0 * pad, v.iter().map(|i| if i.is_some() { row } else { GAP }).sum::<f32>() + 2.0 * pad)
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
-    let mut a = ui.p.area().inset(7.0, 7.0);
+    if tiles(ui.st, m) {
+        let a = ui.p.area().inset(14.0, 14.0);
+        let round = c.design.kit().card;
+        for (i, r) in items(ui.st, ui.ctx.monitor, m).into_iter().flatten().zip(a.columns(5, 8.0)) {
+            ui.p.fill(r, round, c.card);
+            ui.p.icon(i.glyph, rect(r.x + 14.0, r.y + 14.0, 22.0, 22.0), 21.0, c.text);
+            ui.text(&i.label, rect(r.x + 14.0, r.bottom() - 36.0, r.w - 20.0, 22.0), 13.5, 600, c.text);
+            ui.spot(r, &i.label, round, i.act);
+        }
+        return;
+    }
+    let (row, pad) = measures(ui.st);
+    let round = if c.design.classic() { 11.0 } else { c.design.kit().row.min(row / 2.0) };
+    let mut a = ui.p.area().inset(pad, pad);
     for i in items(ui.st, ui.ctx.monitor, m) {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
             ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
             continue;
         };
-        let r = a.cut_top(ROW);
+        let r = a.cut_top(row);
         if i.glyph == QUESTION {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
+        ui.spot(r, &i.label, round, i.act);
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         let place = q.cut_left(16.0);

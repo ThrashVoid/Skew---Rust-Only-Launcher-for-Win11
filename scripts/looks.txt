@@ -1,0 +1,29 @@
+# file view options
+g-quick quick dark theme=graphite
+c-quick quick dark theme=clear
+d-quick quick dark theme=daylight
+v-quick quick light theme=cove
+g-home home dark theme=graphite
+c-home home dark theme=clear
+d-home home dark theme=daylight
+v-home home light theme=cove
+g-music lyrics dark theme=graphite
+c-music lyrics dark theme=clear
+d-music lyrics dark theme=daylight
+v-music lyrics light theme=cove
+g-clips clips dark theme=graphite
+c-clips clips dark theme=clear
+d-clips clips dark theme=daylight
+v-clips clips light theme=cove
+g-menu menu dark theme=graphite
+c-menu menu dark theme=clear
+d-menu menu dark theme=daylight
+v-menu menu light theme=cove
+g-power menu-power dark theme=graphite
+c-power menu-power dark theme=clear
+d-power menu-power dark theme=daylight
+v-power menu-power light theme=cove
+g-seats switcher dark theme=graphite scale=0.8
+c-seats switcher dark theme=clear scale=0.8
+d-seats switcher dark theme=daylight scale=0.8
+v-seats switcher light theme=cove

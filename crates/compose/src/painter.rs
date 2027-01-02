@@ -427,10 +427,12 @@ impl<'a> Painter<'a> {
     }
     /// A box whose sides run into its corners without a seam. `radius` is where the sides begin to bend.
     fn squircle(&self, a: Rect, radius: f32) -> Option<ID2D1PathGeometry1> {
-        // So much of a side that is bent pulls straight on; a circle would have 0.55.
-        const PULL: f32 = 0.907;
+        // So much of a side that is bent pulls straight on.
+        self.bent(a, radius, 0.907)
+    }
+    fn bent(&self, a: Rect, radius: f32, pull: f32) -> Option<ID2D1PathGeometry1> {
         let q = radius.min(a.w / 2.0).min(a.h / 2.0);
-        let (l, t, r, b, h) = (a.x, a.y, a.right(), a.bottom(), q * (1.0 - PULL));
+        let (l, t, r, b, h) = (a.x, a.y, a.right(), a.bottom(), q * (1.0 - pull));
         self.path(|s| unsafe {
             s.BeginFigure(v2(l + q, t), D2D1_FIGURE_BEGIN_FILLED);
             for (line, one, two, to) in [
@@ -445,20 +447,27 @@ impl<'a> Painter<'a> {
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
         })
     }
-    /// The plate of an app picture, in every theme a squircle.
+    /// An app picture stands on a squircle, in Cove on a circle.
+    fn shape_of_plate(&self, a: Rect) -> Option<ID2D1PathGeometry1> {
+        match self.shared().design() {
+            Design::Cove => self.bent(a, a.w * 0.5, 0.5523),
+            _ => self.squircle(a, a.w * 0.48),
+        }
+    }
+    /// The plate of an app picture.
     pub fn plate(&self, a: Rect, stops: &[(f32, Color)]) {
         if !self.sees(a) {
             return;
         }
         let Some(b) = self.gradient(stops, (a.x, a.y), (a.x + a.w * 0.26, a.bottom())) else { return };
-        if let Some(g) = self.squircle(a, a.w * 0.48) {
+        if let Some(g) = self.shape_of_plate(a) {
             unsafe { self.dc.FillGeometry(&g, &b, None) }
         }
     }
     /// The line around such a plate.
     pub fn plate_line(&self, a: Rect, width: f32, stops: &[(f32, Color)]) {
         let Some(b) = self.gradient(stops, (a.x, a.y), (a.x, a.bottom())) else { return };
-        if let Some(g) = self.squircle(a.inset(width / 2.0, width / 2.0), a.w * 0.48) {
+        if let Some(g) = self.shape_of_plate(a.inset(width / 2.0, width / 2.0)) {
             unsafe { self.dc.DrawGeometry(&g, &b, width, None) }
         }
     }
@@ -866,6 +875,18 @@ impl<'a> Painter<'a> {
         let k = (a.w / b.w as f32).min(a.h / b.h as f32);
         let to = r(self.crisp(a.center(b.w as f32 * k, b.h as f32 * k)));
         unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
+    }
+    /// Draw inside `r` turned to the left: what would go to the right goes up.
+    pub fn turned(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
+        if !self.sees(r) {
+            return;
+        }
+        let k = self.scale;
+        let base = Matrix3x2 { M11: 0.0, M12: -1.0, M21: 1.0, M22: 0.0, M31: self.base.M31 + r.x * k, M32: self.base.M32 + r.bottom() * k };
+        let mut p = Painter::new(self.dc, self.gfx, base, k, (r.h, r.w));
+        draw(&mut p);
+        drop(p);
+        unsafe { self.dc.SetTransform(&self.base) }
     }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {

@@ -63,8 +63,10 @@ struct Pic {
     fills: Rect,
     k: f32,
     id: isize,
+    /// How large the window is.
+    size: (f32, f32),
     /// Only with rounded corners.
-    page: Option<IDCompositionVisual2>,
+    page: Option<(IDCompositionVisual2, IDCompositionRectangleClip)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -117,15 +119,20 @@ impl Thumbs {
         self.clear();
         self.tree = None;
     }
-    /// Show exactly these windows at these places, in pixels of our window. Each is fitted inside its place.
-    pub fn show(&mut self, list: &[(isize, Rect)], radius: f32) {
+    /// The same windows as now, wherever they are to be.
+    pub fn same(&self, list: &[(isize, Rect)]) -> bool {
+        !list.is_empty() && self.healthy() && self.wanted.len() == list.len() && self.wanted.iter().zip(list).all(|(a, b)| a.0 == b.0)
+    }
+    /// Show exactly these windows at these places, in pixels of our window. Each is fitted inside its place, or `fill`s it
+    /// with its upper left part.
+    pub fn show(&mut self, list: &[(isize, Rect)], radius: f32, fill: bool) {
         if !self.healthy() {
             self.recover();
         }
         if self.wanted == list {
             return;
         }
-        self.apply(list, radius, true);
+        self.apply(list, radius, fill, true);
         let mut rebuilt = false;
         loop {
             let ok = self.tree.as_ref().is_none_or(|t| unsafe { t.dev.Commit() }.is_ok());
@@ -134,11 +141,11 @@ impl Thumbs {
                 Recovery::Rebuild => {
                     rebuilt = true;
                     self.recover();
-                    self.apply(list, radius, true);
+                    self.apply(list, radius, fill, true);
                 }
                 Recovery::Plain => {
                     self.recover();
-                    self.apply(list, radius, false);
+                    self.apply(list, radius, fill, false);
                     break;
                 }
             }
@@ -146,15 +153,16 @@ impl Thumbs {
         self.wanted.clear();
         self.wanted.extend_from_slice(list);
     }
-    fn apply(&mut self, list: &[(isize, Rect)], radius: f32, rounded: bool) {
+    fn apply(&mut self, list: &[(isize, Rect)], radius: f32, fill: bool, rounded: bool) {
         let mut old = std::mem::take(&mut self.shown);
         for (source, at) in list {
             // Starting over makes it blink, so one that has only moved is moved. Rounding to whole
             // pixels may have changed its size by one.
-            let same = |p: &Pic| p.source == *source && (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5;
+            let same = |p: &Pic| p.source == *source && (fill || (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5);
             let pic = match old.iter().position(same) {
+                Some(i) if fill => Some(old.remove(i).filling(*at, radius)),
                 Some(i) => Some(old.remove(i).moved(*at)),
-                None => self.add(*source, *at, radius, rounded),
+                None => self.add(*source, *at, radius, fill, rounded),
             };
             self.shown.extend(pic);
         }
@@ -186,12 +194,12 @@ impl Thumbs {
     fn drop_pic(&self, p: Pic) {
         unsafe {
             let _ = DwmUnregisterThumbnail(p.id);
-            if let (Some(v), Some(t)) = (p.page, &self.tree) {
+            if let (Some((v, _)), Some(t)) = (p.page, &self.tree) {
                 let _ = t.host.RemoveVisual(&v);
             }
         }
     }
-    fn add(&mut self, src: isize, at: Rect, radius: f32, rounded: bool) -> Option<Pic> {
+    fn add(&mut self, src: isize, at: Rect, radius: f32, fill: bool, rounded: bool) -> Option<Pic> {
         let win = self.win;
         let source = HWND(src as _);
         unsafe {
@@ -202,9 +210,7 @@ impl Thumbs {
                 return None;
             }
             let (w, h) = (size.cx as f32, size.cy as f32);
-            let k = (at.w / w).min(at.h / h).min(1.0);
-            let q = at.center((w * k).round(), (h * k).round());
-            let q = rect(q.x.round(), q.y.round(), q.w, q.h);
+            let (k, q) = fits((w, h), at, fill);
             let whole = RECT { left: 0, top: 0, right: size.cx, bottom: size.cy };
             if rounded {
                 if let (Some(f), Some(t)) = (shared(), self.tree()) {
@@ -220,22 +226,41 @@ impl Thumbs {
                     let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
                     if f(win, source, 2, &p, t.dev.as_raw(), &mut v, &mut id).is_ok() && !v.is_null() {
                         let v = IUnknown::from_raw(v);
-                        if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
+                        if let Ok(page) = place(t, &v, q, k, radius) {
                             let _ = DwmUnregisterThumbnail(plain);
-                            return Some(Pic { source: src, at, fills: q, k, id, page: Some(page) });
+                            return Some(Pic { source: src, at, fills: q, k, id, size: (w, h), page: Some(page) });
                         }
                         let _ = DwmUnregisterThumbnail(id);
                     }
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None };
+            let p = Pic { source: src, at, fills: q, k, id: plain, size: (w, h), page: None };
             p.put();
             Some(p)
         }
     }
 }
 
+/// How much smaller a window of this size is drawn, and the part of its place it takes.
+fn fits((w, h): (f32, f32), at: Rect, fill: bool) -> (f32, Rect) {
+    let (x, y) = (at.w / w, at.h / h);
+    // Never larger than it is, that would only make it blurred.
+    let k = if fill { x.max(y) } else { x.min(y) }.min(1.0);
+    let q = at.center((w * k).min(at.w).round(), (h * k).min(at.h).round());
+    (k, rect(q.x.round(), q.y.round(), q.w, q.h))
+}
+
 impl Pic {
+    /// Take another place, larger or smaller, without starting over.
+    fn filling(mut self, at: Rect, radius: f32) -> Pic {
+        (self.k, self.fills) = fits(self.size, at, true);
+        self.at = at;
+        if let Some((_, clip)) = &self.page {
+            let _ = cut(clip, (self.fills.w / self.k, self.fills.h / self.k), radius / self.k);
+        }
+        self.put();
+        self
+    }
     fn moved(mut self, at: Rect) -> Pic {
         self.fills = self.fills.offset(at.x - self.at.x, at.y - self.at.y);
         self.at = at;
@@ -246,10 +271,17 @@ impl Pic {
         let q = self.fills;
         unsafe {
             let _ = match &self.page {
-                Some(v) => v.SetTransform2(&Matrix3x2 { M11: self.k, M12: 0.0, M21: 0.0, M22: self.k, M31: q.x, M32: q.y }),
+                Some((v, _)) => v.SetTransform2(&Matrix3x2 { M11: self.k, M12: 0.0, M21: 0.0, M22: self.k, M31: q.x, M32: q.y }),
                 None => {
                     let to = RECT { left: q.x as i32, top: q.y as i32, right: q.right() as i32, bottom: q.bottom() as i32 };
-                    let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION, rcDestination: to, fVisible: true.into(), ..Default::default() };
+                    let part = RECT { left: 0, top: 0, right: (q.w / self.k).round() as i32, bottom: (q.h / self.k).round() as i32 };
+                    let p = DWM_THUMBNAIL_PROPERTIES {
+                        dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE,
+                        rcDestination: to,
+                        rcSource: part,
+                        fVisible: true.into(),
+                        ..Default::default()
+                    };
                     DwmUpdateThumbnailProperties(self.id, &p)
                 }
             };
@@ -257,15 +289,13 @@ impl Pic {
     }
 }
 
-fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32) -> Result<IDCompositionVisual2> {
+/// Show this much of a window from its upper left corner, all in its own points.
+fn cut(clip: &IDCompositionRectangleClip, size: (f32, f32), q: f32) -> Result<()> {
     unsafe {
-        let v: IDCompositionVisual2 = v.cast()?;
-        let clip = t.dev.CreateRectangleClip()?;
         clip.SetLeft2(0.0)?;
         clip.SetTop2(0.0)?;
         clip.SetRight2(size.0)?;
         clip.SetBottom2(size.1)?;
-        let q = radius / k;
         clip.SetTopLeftRadiusX2(q)?;
         clip.SetTopLeftRadiusY2(q)?;
         clip.SetTopRightRadiusX2(q)?;
@@ -273,13 +303,20 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32
         clip.SetBottomLeftRadiusX2(q)?;
         clip.SetBottomLeftRadiusY2(q)?;
         clip.SetBottomRightRadiusX2(q)?;
-        clip.SetBottomRightRadiusY2(q)?;
+        clip.SetBottomRightRadiusY2(q)
+    }
+}
+fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, radius: f32) -> Result<(IDCompositionVisual2, IDCompositionRectangleClip)> {
+    unsafe {
+        let v: IDCompositionVisual2 = v.cast()?;
+        let clip = t.dev.CreateRectangleClip()?;
+        cut(&clip, (at.w / k, at.h / k), radius / k)?;
         let page = t.dev.CreateVisual()?;
         page.SetTransform2(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: at.x, M32: at.y })?;
         page.SetClip(&clip)?;
         page.AddVisual(&v, false, None)?;
         t.host.AddVisual(&page, false, None)?;
-        Ok(page)
+        Ok((page, clip))
     }
 }
 
@@ -301,6 +338,14 @@ mod tests {
         assert_eq!(after_commit(false, true), Recovery::Plain);
     }
 
+    #[test]
+    fn a_window_fits_or_fills_its_place() {
+        let at = rect(10.0, 20.0, 300.0, 400.0);
+        assert_eq!(fits((1600.0, 800.0), at, false), (0.1875, rect(10.0, 145.0, 300.0, 150.0)));
+        assert_eq!(fits((1600.0, 800.0), at, true), (0.5, at));
+        // A small one keeps its size, in the middle.
+        assert_eq!(fits((100.0, 50.0), at, true), (1.0, rect(110.0, 195.0, 100.0, 50.0)));
+    }
     #[test]
     fn settled_list_requires_a_healthy_device_and_matching_targets() {
         let a = [(1, rect(0.0, 0.0, 100.0, 60.0))];

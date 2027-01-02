@@ -2,7 +2,9 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use skew_compose::{Align, Bitmap, Painter, TextStyle};
-use skew_core::color::{Color, Palette};
+use skew_core::color::{rgb, Color, Palette};
+use skew_core::design::Design;
+use skew_core::kinds::Kind as Apps;
 use skew_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -146,6 +148,10 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    /// An app in a theme that gives all of them the same make.
+    Tile(Tile),
+    /// One line of text, as high as it.
+    Words(String, Color),
     /// The mark of Start.
     Mark,
 }
@@ -155,9 +161,136 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Tile(a), Drawn::Tile(b)) => a == b,
+            (Drawn::Words(a, c), Drawn::Words(b, d)) => a == b && c == d,
             (Drawn::Mark, Drawn::Mark) => true,
             _ => false,
         }
+    }
+}
+
+/// What an app looks like in the themes: a sign, and a plate under it or none.
+#[derive(Clone)]
+pub struct Tile {
+    pub sign: Sign,
+    pub plate: Plate,
+    pub ink: Color,
+}
+#[derive(Clone)]
+pub enum Sign {
+    Kind(char),
+    /// The app's own picture, in colour or made into a sign. How strong it is drawn.
+    Picture(Rc<Bitmap>, f32),
+    Letter(String),
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Plate {
+    None,
+    /// Clear glass with light on its edge.
+    Glass,
+    /// From the upper colour to the lower one.
+    Two(Color, Color),
+}
+impl PartialEq for Tile {
+    fn eq(&self, o: &Self) -> bool {
+        self.plate == o.plate
+            && self.ink == o.ink
+            && match (&self.sign, &o.sign) {
+                (Sign::Kind(a), Sign::Kind(b)) => a == b,
+                (Sign::Picture(a, x), Sign::Picture(b, y)) => Rc::ptr_eq(a, b) && x == y,
+                (Sign::Letter(a), Sign::Letter(b)) => a == b,
+                _ => false,
+            }
+    }
+}
+/// How an app stands out among others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    /// In a list of many.
+    Plain,
+    /// In the dock: the app in front, one that runs, and one that does not.
+    Front,
+    Open,
+    Shut,
+}
+/// How an app is drawn in this theme. `None` in Classic, where every app has its own picture.
+pub fn tile(st: &State, id: &str, tone: Tone) -> Option<Tile> {
+    let c = &st.pal;
+    let design = c.design;
+    if design.classic() {
+        return None;
+    }
+    // A picture the person chose is drawn as it is.
+    let chosen = st.cfg.bar.icons.get(id);
+    let name = st.app_name(id);
+    let kind = Apps::of(id, &name).filter(|_| chosen.is_none());
+    let own = || st.icon(chosen.map_or(id, |s| s.as_str()));
+    let letter = || Sign::Letter(name.chars().next().unwrap_or('?').to_uppercase().collect());
+    let signed = |dark: bool, strong: f32| match kind {
+        Some(k) => Sign::Kind(k.sign()),
+        None if chosen.is_some() => own().map_or_else(letter, |b| Sign::Picture(b, strong)),
+        None => st.shape(id, dark).map_or_else(letter, |b| Sign::Picture(b, strong)),
+    };
+    Some(match design {
+        Design::Graphite => {
+            let (ink, strong) = match tone {
+                Tone::Front => (c.on_accent, 1.0),
+                Tone::Open => (c.text, 1.0),
+                Tone::Shut => (c.faint, 0.48),
+                Tone::Plain => (c.text, 0.95),
+            };
+            Tile { sign: signed(tone == Tone::Front, strong), plate: if tone == Tone::Plain { Plate::Two(c.track, c.card) } else { Plate::None }, ink }
+        }
+        Design::Clear if tone == Tone::Front => Tile { sign: signed(true, 1.0), plate: Plate::Two(Color::WHITE, rgb(0xdbe6ff)), ink: c.on_accent },
+        Design::Clear => Tile { sign: signed(false, 1.0), plate: Plate::Glass, ink: Color::WHITE },
+        _ => match kind {
+            Some(k) if design == Design::Daylight => {
+                let (top, low) = k.colours();
+                Tile { sign: Sign::Kind(k.sign()), plate: Plate::Two(rgb(top), rgb(low)), ink: Color::WHITE }
+            }
+            Some(k) => kind_tile(c, k),
+            _ => Tile { sign: own().map_or_else(letter, |b| Sign::Picture(b, 1.0)), plate: Plate::Two(c.raised, c.well), ink: c.text },
+        },
+    })
+}
+/// One of Skew's own parts, which are no apps of their own.
+pub fn kind_tile(c: &Palette, k: Apps) -> Tile {
+    let (plate, ink) = match c.design {
+        Design::Clear => (Plate::Glass, Color::WHITE),
+        Design::Daylight => (Plate::Two(rgb(k.colours().0), rgb(k.colours().1)), Color::WHITE),
+        Design::Cove => {
+            let flat = rgb(k.colours().0).mix(rgb(k.colours().1), 0.6);
+            (Plate::Two(flat, flat), Color::WHITE)
+        }
+        _ => (Plate::Two(c.track, c.card), c.text),
+    };
+    Tile { sign: Sign::Kind(k.sign()), plate, ink }
+}
+pub fn draw_tile(p: &Painter, t: &Tile, r: Rect) {
+    let r = p.crisp(r);
+    let share = match t.plate {
+        Plate::None => 1.0,
+        Plate::Glass => {
+            let w = Color::WHITE;
+            p.plate(r, &[(0.0, w.alpha(0.34)), (1.0, w.alpha(0.10))]);
+            p.plate_line(r, 1.0, &[(0.0, w.alpha(0.46)), (0.5, w.alpha(0.08)), (1.0, w.alpha(0.16))]);
+            0.52
+        }
+        Plate::Two(a, b) => {
+            p.plate(r, &[(0.0, a), (1.0, b)]);
+            if a.contrast(b) > 1.3 && b.luminance() > 0.01 {
+                p.plate_line(r, 1.0, &[(0.0, Color::WHITE.alpha(0.42)), (0.4, Color::WHITE.alpha(0.0)), (1.0, Color::BLACK.alpha(0.06))]);
+            }
+            0.54
+        }
+    };
+    match &t.sign {
+        Sign::Kind(g) => p.icon(*g, r, r.h * share, t.ink),
+        Sign::Picture(b, strong) => {
+            let s = r.h * if share < 1.0 { share + 0.08 } else { 1.0 };
+            p.image_fit(b, r.center(s, s), *strong)
+        }
+        Sign::Letter(l) => p.text(l, r, Ui::style(r.h * if share < 1.0 { 0.5 } else { 0.8 }, 600, t.ink, Align::Center)),
     }
 }
 
@@ -174,6 +307,8 @@ pub struct Out {
     pub wave: Option<(Rect, Color)>,
     pub ripple: Option<skew_compose::Rippled>,
     pub thumbs: Vec<(isize, Rect)>,
+    /// They fill their places, whose corners are this round.
+    pub round: Option<f32>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// The picture of the touchpad that fingers show on.
@@ -230,7 +365,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         h
     }
     pub fn card(&self, r: Rect) {
-        self.p.fill(r, 16.0, self.c.card);
+        self.p.fill(r, if self.c.design.classic() { 16.0 } else { self.c.design.kit().card }, self.c.card);
     }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
@@ -260,7 +395,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             Kind::Normal => (self.c.track, self.c.text),
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
-        let q = (r.h / 2.0).min(14.0);
+        let q = if self.c.design.classic() { (r.h / 2.0).min(14.0) } else { r.h / 2.0 };
         self.p.fill(r, q, bg);
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
@@ -294,7 +429,12 @@ impl<'a, 'p> Ui<'a, 'p> {
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
         self.p.fill(fill, q, self.c.accent);
         if let Some(gl) = glyph {
-            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
+            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(if self.c.design.classic() { 17.0 } else { 20.0 }), self.c.on_accent);
+        }
+        if !self.c.design.classic() && r.h > 30.0 && r.w > 160.0 {
+            // The number lies on the filled part as soon as that reaches it.
+            let ink = if fill.right() > r.right() - 24.0 { self.c.on_accent } else { self.c.dim };
+            self.right(&format!("{:.0}", v * 100.0), r.inset(16.0, 0.0), 13.0, 500, ink);
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
@@ -302,14 +442,18 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.value = v;
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
-        self.p.fill(r, 12.0, self.c.well);
+        // Round at the ends in the themes, and in the theme's strongest colour.
+        let themed = !self.c.design.classic();
+        let (out, q) = if themed { (r.h / 2.0, r.h / 2.0 - 3.0) } else { (12.0, 9.5) };
+        let (front, ink) = if themed { (self.c.accent, self.c.on_accent) } else { (self.c.raised, self.c.text) };
+        self.p.fill(r, out, self.c.well);
         let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
-                self.p.fill(cell, 9.5, self.c.raised);
+                self.p.fill(cell, q, front);
             }
-            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { self.c.text } else { self.c.dim });
-            let s = self.spot(cell, label, 9.5, act.clone());
+            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { ink } else { self.c.dim });
+            let s = self.spot(cell, label, q, act.clone());
             s.role = Role::Radio(*on);
         }
     }
@@ -378,6 +522,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
         match i {
             IconRef::Glyph(gl) => self.p.icon(*gl, r, r.h * 0.56, self.c.text),
+            IconRef::App(k) if !self.c.design.classic() => {
+                if let Some(t) = tile(self.st, k, Tone::Plain) {
+                    draw_tile(self.p, &t, r);
+                }
+            }
             IconRef::App(k) | IconRef::File(k) => match self.st.icon(k) {
                 Some(b) => self.p.image_fit(&b, r, 1.0),
                 None => letter(self.p, &self.c, &self.st.app_name(k), r),
@@ -400,10 +549,11 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// The picture of the profile, or the first letter of the name.
     pub fn me(&self, r: Rect) {
+        let q = r.h * if self.c.design == Design::Cove { 0.5 } else { 0.3 };
         match self.st.picture() {
-            Some(b) => self.p.image(&b, r, r.h * 0.3, 1.0),
+            Some(b) => self.p.image(&b, r, q, 1.0),
             None => {
-                self.p.fill(r, r.h * 0.3, self.c.accent);
+                self.p.fill(r, q, self.c.accent);
                 let initial: String = self.st.name().chars().next().unwrap_or('S').to_uppercase().collect();
                 self.center(&initial, r, r.h * 0.45, 600, self.c.on_accent);
             }
@@ -428,7 +578,32 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Tile(t) => draw_tile(p, t, r),
+        Drawn::Words(s, col) => p.text(s, r, Ui::style(13.5, 600, *col, Align::Left)),
+        Drawn::Mark if !c.design.classic() => theme_mark(p, c, r),
         Drawn::Mark => mark(p, c, r.center(r.h * 0.94, r.h * 0.94)),
+    }
+}
+
+/// What opens Start in the themes.
+fn theme_mark(p: &Painter, c: &Palette, r: Rect) {
+    let (x, y, k) = (r.cx(), r.cy(), r.h);
+    match c.design {
+        // Three drops and a paler one.
+        Design::Clear => {
+            for (dx, dy, q, a) in [(-0.17, -0.15, 0.23, 1.0), (0.25, -0.21, 0.16, 1.0), (-0.21, 0.27, 0.14, 1.0), (0.20, 0.22, 0.21, 0.55)] {
+                p.circle(x + dx * k, y + dy * k, q * k, Color::WHITE.alpha(a));
+            }
+        }
+        Design::Daylight => {
+            p.circle(x, y, k / 2.0, c.accent);
+            p.circle(x, y, k / 6.0, c.on_accent);
+        }
+        Design::Cove => {
+            p.circle(x, y, k / 2.0, c.accent);
+            p.circle(x, y, k * 0.2, c.on_accent);
+        }
+        _ => p.circle(x, y, k / 2.0, c.text),
     }
 }
 

@@ -73,6 +73,8 @@ pub enum Tick {
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
+    /// A seat in the switcher is growing.
+    Lean,
     Apps,
     Files,
     Towns,
@@ -126,6 +128,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub seats: bool,
 }
 impl Unsaved {
     fn add(&mut self, u: Unsaved) {
@@ -134,6 +137,7 @@ impl Unsaved {
         self.own |= u.own;
         self.stash |= u.stash;
         self.screen |= u.screen;
+        self.seats |= u.seats;
     }
 }
 
@@ -301,6 +305,7 @@ impl App {
         st.profile = profile::home(&util::data_dir());
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
+        st.seats = store::load(&file("seats.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
@@ -543,6 +548,7 @@ impl App {
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
             let t = Instant::now();
+            self.lean();
             self.aside();
             self.took(t, Some("  of it, which side it is on".into()));
             let dirty = std::mem::take(&mut self.dirty);
@@ -558,6 +564,25 @@ impl App {
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
+    /// Where the chosen window of the switcher takes more room than the others, it takes it bit by bit.
+    fn lean(&mut self) {
+        if self.panel() != Some(&What::Switcher) || !matches!(self.st.pal.design, skew_core::design::Design::Clear | skew_core::design::Design::Daylight) {
+            self.st.lean = Default::default();
+            return;
+        }
+        let to = crate::views::seats::chosen(&self.st);
+        let was = self.st.lean;
+        if was.to != to || was.at.is_none() {
+            // The first one is there already when the switcher opens.
+            let at = Instant::now();
+            let still = was.at.is_none() || self.motion.reduced || self.st.laptop.light;
+            let at = if still { at.checked_sub(crate::views::seats::GROWS).unwrap_or(at) } else { at };
+            self.st.lean = crate::views::seats::Lean { from: was.to, to, at: Some(at) };
+        }
+        if !self.st.lean.rests() {
+            self.later(Tick::Lean, 8);
+        }
+    }
     fn refresh(&mut self, dirty: u32) {
         let (mut failed, t) = (false, Instant::now());
         for s in &mut self.screens {
@@ -785,6 +810,7 @@ impl App {
             }
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::Lean => self.dirty |= topic::VIEW,
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -2134,6 +2160,7 @@ impl App {
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
+                self.st.show = Default::default();
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
@@ -2672,6 +2699,9 @@ impl App {
         }
         if u.stash {
             add(file("stash.json"), store::text(&st.stash).ok());
+        }
+        if u.seats {
+            add(file("seats.json"), store::text(&st.seats).ok());
         }
         if u.screen {
             add(file("screen.json"), store::text(&st.screen).ok());

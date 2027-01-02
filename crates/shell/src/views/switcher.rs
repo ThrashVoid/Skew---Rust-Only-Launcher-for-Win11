@@ -31,6 +31,9 @@ fn cell(i: usize, n: usize, cols: usize) -> (f32, f32) {
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if !st.pal.design.classic() {
+        return super::seats::size(st, ctx);
+    }
     let n = st.switch.len();
     let filter = if st.draft(Field::Filter).is_empty() { 0.0 } else { 40.0 };
     if n == 0 {
@@ -41,6 +44,9 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 
 pub fn draw(ui: &mut Ui) {
+    if !ui.c.design.classic() {
+        return super::seats::draw(ui);
+    }
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     if !st.draft(Field::Filter).is_empty() {
@@ -99,6 +105,7 @@ mod tests {
             st.wins.push(skew_platform::wins::Win { hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized, monitor: 0 });
             st.switch.push(hwnd);
         }
+        st.pal.design = skew_core::design::Design::Classic;
         let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
         let (w, h) = size(&st, ctx);
         let mut shown = vec![];

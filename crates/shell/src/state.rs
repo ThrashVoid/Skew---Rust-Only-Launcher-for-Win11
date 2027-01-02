@@ -232,6 +232,7 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Tab(Tab),
+    Show(crate::views::begin::Show),
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -251,6 +252,8 @@ pub enum Act {
     CopyCode,
     Day(Date),
     Month,
+    /// The words of the song, or its cover.
+    Words,
     EventDelete(usize),
     Field(Field),
     Submit(Field),
@@ -443,6 +446,9 @@ pub enum Pill {
     Idle,
 }
 
+/// A picture, and the sign made out of it.
+type Shape = (Rc<Bitmap>, Rc<Bitmap>);
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -466,6 +472,8 @@ pub struct State {
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<skew_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
+    /// Signs made out of them, light or dark, each with the picture it was made from.
+    shapes: RefCell<HashMap<(String, bool), Shape>>,
     /// The folder of the profile in use.
     pub profile: std::path::PathBuf,
     pub crop: Option<Crop>,
@@ -475,6 +483,8 @@ pub struct State {
     /// The words of a song, and which one it is.
     pub words: Vec<Line>,
     pub words_for: Option<Song>,
+    /// The music panel of a theme shows them instead of the cover.
+    pub reading: bool,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -527,6 +537,8 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    /// The list that the Start of a theme shows.
+    pub show: crate::views::begin::Show,
     pub day: Date,
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
@@ -542,6 +554,10 @@ pub struct State {
     /// The shortcut that waits for its new keys.
     pub catching: Option<Goal>,
     pub switch: Vec<isize>,
+    /// Who sits where in the switcher of the themes, what is printed on the keys, and which seat is growing.
+    pub seats: skew_core::seats::Seats,
+    pub seat_keys: [char; skew_core::seats::COUNT],
+    pub lean: crate::views::seats::Lean,
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
@@ -592,12 +608,14 @@ impl State {
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
+            shapes: Default::default(),
             profile: Default::default(),
             crop: None,
             wanted: Default::default(),
             track: None,
             words: vec![],
             words_for: None,
+            reading: false,
             players: vec![],
             cover: None,
             levels: Default::default(),
@@ -641,6 +659,7 @@ impl State {
             recent_kept: true,
             timer: None,
             tab: Tab::Stash,
+            show: Default::default(),
             day: Date::of(now),
             month: false,
             drafts: Default::default(),
@@ -653,6 +672,9 @@ impl State {
             wifi_ask: None,
             catching: None,
             switch: vec![],
+            seats: Default::default(),
+            seat_keys: ['Q', 'W', 'E', 'A', 'S', 'D', 'Z', 'X', 'C'],
+            lean: Default::default(),
             monitor: 0,
             main: 0,
             claude_ready: false,
@@ -710,6 +732,23 @@ impl State {
                 None
             }
         }
+    }
+    /// Whether app icons grow under the pointer. The docks of the themes are too full for that.
+    pub fn magnifies(&self) -> bool {
+        self.cfg.bar.magnify && self.cfg.look.design.classic()
+    }
+    /// The picture of an app as a plain sign, light or dark, for the themes.
+    pub fn shape(&self, key: &str, dark: bool) -> Option<Rc<Bitmap>> {
+        let own = self.icon(key)?;
+        let at = (key.to_string(), dark);
+        if let Some((from, made)) = self.shapes.borrow().get(&at) {
+            if Rc::ptr_eq(from, &own) {
+                return Some(made.clone());
+            }
+        }
+        let made = Bitmap::new(own.w, own.h, skew_core::mono::shape(&own.bgra, own.w as usize, own.h as usize, if dark { 12 } else { 255 }));
+        self.shapes.borrow_mut().insert(at, (own, made.clone()));
+        Some(made)
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {
