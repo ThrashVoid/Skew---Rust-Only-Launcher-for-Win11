@@ -577,6 +577,8 @@ pub struct Desktop {
     pub fit: Fit,
     /// Widgets cannot be moved.
     pub locked: bool,
+    /// While SkewPlay plays, its moving cover and lyrics lie over the wallpaper.
+    pub song: bool,
     /// What was chosen before, the newest first.
     pub library: Vec<String>,
     pub play: Play,
@@ -586,6 +588,25 @@ pub struct Desktop {
     /// It stands still while one of these is open.
     pub rests: Vec<Rest>,
     pub widgets: Vec<Widget>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skins: Vec<Worn>,
+}
+/// A skin that lies on the desktop.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Worn {
+    /// Its file, from the folder of skins on: `Clock\\Small.ini`.
+    pub file: String,
+    pub screen: String,
+    /// As with widgets.
+    pub x: f32,
+    pub y: f32,
+    pub scale: f32,
+}
+impl Default for Worn {
+    fn default() -> Self {
+        Worn { file: String::new(), screen: String::new(), x: 0.5, y: 0.5, scale: 1.0 }
+    }
 }
 /// An app the wallpaper makes room for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -610,6 +631,7 @@ impl Default for Desktop {
             dark: String::new(),
             fit: Fit::Fill,
             locked: false,
+            song: false,
             library: vec![],
             play: Play::default(),
             sound: Sound::default(),
@@ -617,6 +639,7 @@ impl Default for Desktop {
             screens: BTreeMap::new(),
             rests: vec![],
             widgets: vec![Widget::new(Kind::Clock, 0.5, 0.16)],
+            skins: vec![],
         }
     }
 }
@@ -657,6 +680,13 @@ impl Desktop {
             ok(&mut w.y, 0.0, 1.0, 0.5);
             ok(&mut w.scale, 0.5, 2.5, 1.0);
         }
+        for s in &mut self.skins {
+            ok(&mut s.x, 0.0, 1.0, 0.5);
+            ok(&mut s.y, 0.0, 1.0, 0.5);
+            ok(&mut s.scale, 0.5, 4.0, 1.0);
+        }
+        self.skins.retain(|s| !s.file.is_empty());
+        self.skins.truncate(60);
         // Room for each of them more than once; only a broken file has more.
         self.widgets.truncate(4 * Kind::ALL.len());
         self.library.truncate(60);

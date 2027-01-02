@@ -2,6 +2,11 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## Next
+
+- Skins: a new page in the wallpaper window opens ".rmskin" packages and puts their meters, clocks and graphs on the desktop. They cost nothing while none is used. Skins may not start programs, and a click opens web links only.
+- While SkewPlay plays, its moving cover and lyrics can be the wallpaper, behind the icons. It fades in with the song and goes with it, and rests while windows cover it. It is off by default and needs SkewPlay 5.4.0.
+
 ## 0.1.6
 
 - With "Run without Explorer", windows that are put away no longer leave a small empty bar at the bottom left. Bars that are there already go too.

@@ -1,0 +1,14 @@
+[package]
+name = "skew-skins"
+description = "Reads desktop skins written for Rainmeter, free of OS code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-shapes.workspace = true
+# Skins are written with look-around, which the plain regex crate does not have.
+fancy-regex = "0.16"
+zip = { version = "9.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }

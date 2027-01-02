@@ -332,6 +332,44 @@ $l = Load 10
 Check ("covered, all of them take {0:n2} % of one core, at most {1}" -f $l, ($limits.many * $slow)) ($l -le $limits.many * $slow)
 $cover.Kill(); Start-Sleep 2; Clear-Desk
 
+Say "Skins"
+Copy-Item "$PSScriptRoot\..\crates\desktop\examples\skins" "$env:SKEW_HOME\skins" -Recurse
+$without = Memory
+Settings "scene:folds" ($few + "[[skins]]`nfile = 'Tryout\Tryout.ini'`nx = 0.1`ny = 0.4`n[[skins]]`nfile = 'Gone\Gone.ini'`n"); Change; Start-Sleep 4
+$r = Ask
+$there = $r.text -match "skin Tryout\\Tryout.ini at (-?\d+),(-?\d+) size (\d+)x(\d+) drawn (\d+) missing 0"
+$at = $Matches # the next -match writes over it
+Check "a skin is on the desktop" $there
+Check "one that is not there is reported" ($r.text -match "no skin Gone")
+if ($there) {
+  $x = [int]$at[1]; $y = [int]$at[2]; $w = [int]$at[3]; $h = [int]$at[4]; $n = [int]$at[5]
+  Start-Sleep 3
+  Check "it goes on" ((Ask).text -match "drawn (\d+) missing" -and [int]$Matches[1] -gt $n)
+  Say ("      with it {0:n1} MB, without {1:n1}" -f (Memory), $without)
+  Shot "9-wallpaper-skin"
+  [Sys]::Click($x + [int]($w * 95 / 340), $y + [int]($h * 218 / 260)); Start-Sleep 2
+  Say "      clicked in $x,$y ${w}x$h on $([Sys]::Under())"
+  Shot "9-wallpaper-skin-pressed"
+  $r = Ask; $r.text -split "`n" -match "^skin|^refused" | ForEach-Object { Say "      $_" }
+  Check "a click does what the skin says, but starts no program" ($r.text -match "refused .*notepad.exe" -and -not (Get-Process notepad -ErrorAction SilentlyContinue))
+  $cover = Cover; $null = Until { (Ask).pace -eq "Still" } 20; Start-Sleep 2
+  $null = (Ask).text -match "drawn (\d+) missing"; $n = [int]$Matches[1]; Start-Sleep 4
+  $null = (Ask).text -match "drawn (\d+) missing"; Check "nobody sees it, so it rests" ([int]$Matches[1] -eq $n)
+  $cover.Kill(); Start-Sleep 2; Clear-Desk
+}
+$pack = "$env:TEMP\skew-pack"; $null = New-Item "$pack\Skins\Packed" -ItemType Directory -Force
+Set-Content "$pack\RMSKIN.ini" "[rmskin]`nName=Packed`nAuthor=Test`nLoadType=Skin`nLoad=Packed\Packed.ini"
+Set-Content "$pack\Skins\Packed\Packed.ini" "[Rainmeter]`nUpdate=1000`n[A]`nMeter=Image`nSolidColor=200,80,120`nW=80`nH=80"
+Set-Content "$pack\Skins\Packed\tool.exe" "no program"
+Compress-Archive "$pack\*" "$pack.zip" -Force; Move-Item "$pack.zip" "$pack.rmskin" -Force
+$window = Start-Process $Exe "--wallpaper","skins","$pack.rmskin" -PassThru
+Check "a package is unpacked and its skin shown" (Until { (Ask).text -match "skin Packed\\Packed.ini at .* size 80x80|skin Packed\\Packed.ini at .* drawn" } 15)
+Check "without the program in it" ((Test-Path "$env:SKEW_HOME\skins\Packed\Packed.ini") -and -not (Test-Path "$env:SKEW_HOME\skins\Packed\tool.exe"))
+Start-Sleep 3; Shot "9-wallpaper-skins-window"
+$null = $window.CloseMainWindow(); if (-not $window.WaitForExit(5000)) { $window.Kill() }
+Settings "scene:folds"; Change; Start-Sleep 2
+Check "without skins there are none" ((Ask).text -notmatch "(?m)^skin ")
+
 Say "Explorer ends"
 Settings "scene:snow"; Change; Start-Sleep 2
 Get-Process explorer | Stop-Process -Force

@@ -126,6 +126,15 @@ pub fn playing(json: &str, title: &str) -> Option<(String, f64)> {
     (v["version"] == 1 && v["title"] == title).then_some(())?;
     Some((v["lyrics"].as_str()?.to_string(), v["lyricsOffset"].as_f64().unwrap_or(0.0)))
 }
+/// Whether the song SkewPlay wrote down plays at a moment, in seconds since 1970. One that must have ended since does not:
+/// then SkewPlay was ended in the middle of it.
+pub fn plays(json: &str, now: f64) -> bool {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    let n = |k: &str| v[k].as_f64().filter(|n| n.is_finite()).unwrap_or(0.0);
+    let speed = if n("speed") > 0.0 { n("speed") } else { 1.0 };
+    let over = n("duration") > 0.0 && n("position") + (now - n("at")).max(0.0) * speed > n("duration") + 20.0;
+    v["playing"] == true && v["id"].as_str().is_some_and(|i| !i.is_empty()) && !over
+}
 /// The lyrics themselves. A shift of a second means that the words are a second late.
 pub fn theirs(json: &str, shift: f64) -> Vec<Line> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
@@ -146,6 +155,14 @@ mod tests {
         assert_eq!(lrc("[00:01.00] I <3 you"), [line(1.0, "I <3 you")]);
         assert!(lrc("[00:01.00]\n[00:02.00]").is_empty());
         assert!(lrc("only words").is_empty());
+    }
+    #[test]
+    fn a_song_that_must_be_over_does_not_play() {
+        let s = r#"{"version":1,"id":"x","playing":true,"position":10.0,"at":1000.0,"duration":60.0,"speed":2.0}"#;
+        assert_eq!([0.0, 1000.0, 1034.0, 1036.0].map(|t| plays(s, t)), [true, true, true, false]);
+        assert!(!plays(&s.replace("true", "false"), 1000.0) && !plays(&s.replace("\"x\"", "\"\""), 1000.0) && !plays("{", 0.0));
+        // A radio has no end.
+        assert!(plays(&s.replace("60.0", "0"), 1e9));
     }
     #[test]
     fn knows_the_line() {
