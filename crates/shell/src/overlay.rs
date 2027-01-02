@@ -8,7 +8,7 @@ use crate::views;
 use crate::win;
 use skew_compose::parts::{Frame, Lens};
 use skew_compose::play::{Away, Carrier, Held, Touch};
-use skew_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
+use skew_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs, Within};
 use skew_core::config::{Edge, Island};
 use skew_core::{rect, Rect};
 use skew_motion::Motion;
@@ -154,6 +154,8 @@ pub struct Overlay {
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     thumbs_for: Vec<(isize, Rect)>,
+    /// When the live pictures of the dock come.
+    dock_at: Option<Instant>,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
     pub bar: Vec<(Island, Surface)>,
@@ -227,6 +229,7 @@ impl Overlay {
             thumbs: Thumbs::new(show),
             thumbs_at: None,
             thumbs_for: vec![],
+            dock_at: None,
             strip: None,
             strip_at: None,
             bar: vec![],
@@ -579,6 +582,7 @@ impl Overlay {
         if self.cargo.is_none() {
             self.pictures(motion);
         }
+        self.dock_pictures(motion);
         self.mask(st);
         Ok(())
     }
@@ -615,7 +619,7 @@ impl Overlay {
                 let s = self.cargo.take().unwrap();
                 s.glass.pop_out(motion.popover())?;
                 self.leaving.push((s, None));
-                self.thumbs.clear();
+                self.thumbs.clear(Within::Panel);
                 self.thumbs_for.clear();
             }
             (None, None) => {}
@@ -678,6 +682,7 @@ impl Overlay {
     pub fn recover_thumbs(&mut self) {
         self.thumbs.recover();
         self.thumbs_for.clear();
+        self.dock_at = Some(Instant::now());
         let list = self.wanted_pictures();
         if list.is_empty() {
             self.thumbs_at = None;
@@ -697,7 +702,7 @@ impl Overlay {
     fn pictures(&mut self, motion: Motion) {
         let list = self.wanted_pictures();
         // A switcher that makes room for the chosen window moves its pictures along.
-        if self.thumbs.same(&list) && self.sheet.is_some() {
+        if self.thumbs.same(Within::Panel, &list) && self.sheet.is_some() {
             self.thumbs_at = None;
             self.thumbs_for.clear();
             return self.show_pictures(&list);
@@ -705,9 +710,9 @@ impl Overlay {
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
         let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };
-        match plan_thumbs(&list, self.thumbs.shows(&list), self.thumbs_at, &self.thumbs_for, now, delay) {
+        match plan_thumbs(&list, self.thumbs.shows(Within::Panel, &list), self.thumbs_at, &self.thumbs_for, now, delay) {
             ThumbPlan::Clear => {
-                self.thumbs.clear();
+                self.thumbs.clear(Within::Panel);
                 self.thumbs_at = None;
                 self.thumbs_for.clear();
             }
@@ -717,9 +722,9 @@ impl Overlay {
             }
             ThumbPlan::Keep => {}
             ThumbPlan::Wait(at) => {
-                if !self.thumbs.any(&list) {
+                if !self.thumbs.any(Within::Panel, &list) {
                     // The windows of another app, whose panel this was a moment ago.
-                    self.thumbs.clear();
+                    self.thumbs.clear(Within::Panel);
                 }
                 self.thumbs_for = list;
                 self.thumbs_at = Some(at);
@@ -729,7 +734,35 @@ impl Overlay {
     fn show_pictures(&mut self, list: &[(isize, Rect)]) {
         // In the seats of the themes a picture fills its place; everywhere else the whole window is shown.
         let seats = self.sheet.as_ref().filter(|s| s.what == What::Switcher).and_then(|s| s.page.out.round);
-        self.thumbs.show(list, seats.unwrap_or(9.0) * self.scale, seats.is_some());
+        self.thumbs.show(Within::Panel, list, seats.unwrap_or(9.0) * self.scale, seats.is_some(), 0.0);
+    }
+    /// The live pictures in the dock. They come once it stands, go along when its apps make room, and leave before it does.
+    fn dock_pictures(&mut self, motion: Motion) {
+        let list = self.wanted_in_dock();
+        if list.is_empty() {
+            self.dock_at = None;
+            return self.thumbs.clear(Within::Dock);
+        }
+        if self.thumbs.shows(Within::Dock, &list) {
+            self.dock_at = None;
+            return;
+        }
+        // Those that are there already move with their places; the new ones wait until theirs is free.
+        let here = self.thumbs.sources(Within::Dock);
+        let (stay, new): (Vec<_>, Vec<_>) = list.into_iter().partition(|(h, _)| here.contains(h));
+        self.show_in_dock(&stay, if motion.reduced { 0.0 } else { motion.popover().as_secs_f32() * 1.9 });
+        self.dock_at = if new.is_empty() { None } else { self.dock_at.or_else(|| Some(Instant::now() + motion.popover() * 2)) };
+    }
+    fn show_in_dock(&mut self, list: &[(isize, Rect)], glide: f32) {
+        let round = self.bar.iter().find(|b| b.0 == Island::Apps).and_then(|b| b.1.page.out.round).unwrap_or(9.0);
+        if list.is_empty() {
+            return self.thumbs.clear(Within::Dock);
+        }
+        self.thumbs.show(Within::Dock, list, round * self.scale, true, glide);
+    }
+    fn wanted_in_dock(&self) -> Vec<(isize, Rect)> {
+        let apps = self.bar.iter().filter(|b| b.0 == Island::Apps && self.side == Side::Here && matches!(b.1.what, What::Island(_)));
+        apps.flat_map(|(_, s)| s.page.out.thumbs.iter().map(|(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), self.scale)))).collect()
     }
     fn wanted_pictures(&self) -> Vec<(isize, Rect)> {
         let k = self.scale;
@@ -943,6 +976,7 @@ impl Overlay {
         } else if was == Side::Gone {
             self.wake();
         }
+        self.dock_pictures(motion);
         self.mask(st);
     }
     fn wake(&mut self) {
@@ -1082,6 +1116,12 @@ impl Overlay {
             self.show_pictures(&list);
         }
         soon(self.thumbs_at);
+        if self.dock_at.is_some_and(|t| now >= t) {
+            self.dock_at = None;
+            let list = self.wanted_in_dock();
+            self.show_in_dock(&list, 0.0);
+        }
+        soon(self.dock_at);
         let panels = &self.panels;
         self.fading_drags.retain(|(v, t)| {
             if now >= *t {
@@ -1112,7 +1152,7 @@ impl Drop for Overlay {
         let t = Instant::now();
         let mut told = String::new();
         let mut done = |what: &str| told += &format!(" {what} {:.0}", t.elapsed().as_secs_f32() * 1000.0);
-        self.thumbs.clear();
+        self.thumbs.clear(Within::Panel);
         done("thumbs");
         self.strip = None;
         done("strip");

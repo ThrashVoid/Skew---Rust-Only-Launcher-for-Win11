@@ -533,6 +533,9 @@ fn rows(l: &mut List, p: Page) {
             if cfg.look.design != Design::Graphite {
                 l.pick(tr("Mark of open apps"), "", picks!(cfg.bar.marks, bar.marks; tr("Lines") => Marks::Lines, tr("Dots") => Marks::Dots, tr("None") => Marks::Hidden));
             }
+            if cfg.look.design == Design::Daylight {
+                l.toggle(tr("Live pictures of open windows"), "", cfg.bar.previews, |c| c.bar.previews ^= true);
+            }
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;

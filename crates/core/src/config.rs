@@ -331,6 +331,8 @@ pub struct Bar {
     pub linger: Linger,
     pub beside: Beside,
     pub seconds: bool,
+    /// Live pictures of the open windows, in the theme that has room for them.
+    pub previews: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
@@ -729,6 +731,7 @@ impl Default for Bar {
             linger: Linger::Short,
             beside: Beside::Day,
             seconds: false,
+            previews: true,
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,

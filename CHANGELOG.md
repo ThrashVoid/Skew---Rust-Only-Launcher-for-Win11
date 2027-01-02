@@ -2,9 +2,17 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
-## Next
+## 1.0.0
 
+- Five themes, each with a dock, a Start and an Alt+Tab of its own: Graphite, Clear, Daylight, Cove, and Classic, which is the look from before. Graphite is the one Skew starts with. Settings, Appearance changes the theme at once, and nothing else in the settings is lost.
+  - Graphite is black and white, and its dock writes the name of the app in front.
+  - Clear is glass in three pieces. While only the wallpaper is behind the dock, its rim bends the light.
+  - Daylight is white with colourful icons. Open windows stand in its dock as small live pictures; Settings, Bar turns them off.
+  - Cove takes its colours from the wallpaper, by day and by night.
+- Alt+Tab in the new themes gives every app a seat that it keeps, with a key of its own: Q W E, A S D and Z X C, or whatever stands there on your keyboard. A quick tap still goes to the last window, and apps beyond the nine are reached with the number keys. Classic keeps the list with the filter.
+- Quick settings, the calendar, music, menus, the clipboard, leaving and Settings are drawn anew for the themes. The calendar shows the whole month with what waits beside it, and music has a panel with the cover, or the words in its place.
 - The task manager, Debloat, wallpaper, picture viewer and video editor windows come in every theme, with its letters, signs, corners and colours. The task manager ends a program from its own line, Debloat has a list of its parts at the left, and the viewer shows the neighbours of a picture below it.
+- Settings leaves out what makes no difference in the theme that is on.
 - Skins: a new page in the wallpaper window opens ".rmskin" packages and puts their meters, clocks and graphs on the desktop. They cost nothing while none is used. Skins may not start programs, and a click opens web links only.
 - While SkewPlay plays, its moving cover and lyrics can be the wallpaper, behind the icons. It fades in with the song and goes with it, and rests while windows cover it. It is off by default and needs SkewPlay 5.4.0.
 

@@ -32,7 +32,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // The apps take what the others leave.
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len();
-    let ends = if st.cfg.look.design.classic() { 10.0 } else { dock::extra(st, sh, &tasks) };
+    let ends = if st.cfg.look.design.classic() { 10.0 } else { dock::extra(st, sh, *ctx, &tasks) };
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + gap).sum();
         let (least, room) = (ends + d.slot, ctx.w - MARGIN * 2.0 - others);
