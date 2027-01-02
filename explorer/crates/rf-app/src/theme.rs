@@ -296,7 +296,13 @@ impl Palette {
         base.blend(tint.into()).into()
     }
 
-    pub(crate) fn for_appearance(pref: crate::settings::ThemePref, _appearance: impl FnOnce() -> WindowAppearance) -> Self {
+    pub(crate) fn for_appearance(pref: crate::settings::ThemePref, appearance: impl FnOnce() -> WindowAppearance) -> Self {
+        let mut p = Self::classic(pref, appearance);
+        crate::design::wear(&mut p);
+        p
+    }
+
+    fn classic(pref: crate::settings::ThemePref, _appearance: impl FnOnce() -> WindowAppearance) -> Self {
         match crate::skew::theme(pref) {
             crate::settings::ThemePref::Light => Self::light(),
             crate::settings::ThemePref::Dark => Self::dark(),
@@ -348,6 +354,8 @@ impl Palette {
             let base = system_accent().map_or(grey, |acc| mix_rgb(grey, acc.base(), share));
             p.window_bg = Hsla { a, ..hex(base) };
         }
+        let solid = crate::settings::solid_backdrop();
+        crate::design::ground(&mut p, if solid { crate::settings::BackdropPref::Solid } else { crate::settings::backdrop_kind() });
         // the user's theme folder: its colours over these (issues 93 and 94)
         crate::themes::apply(&mut p);
         if crate::settings::theme_override() == crate::settings::ThemePref::Black {
@@ -380,6 +388,7 @@ impl Palette {
     /// and the desktop through the file list.
     pub fn matte(mut self) -> Self {
         self.window_bg = solid_window_bg(&self, black_popups());
+        crate::design::ground(&mut self, crate::settings::BackdropPref::Solid);
         self
     }
 

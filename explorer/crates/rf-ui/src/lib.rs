@@ -3,7 +3,7 @@
 mod assets;
 pub mod dialog;
 pub mod glass;
-mod icons;
+pub mod icons;
 mod init;
 pub mod input;
 mod keys;

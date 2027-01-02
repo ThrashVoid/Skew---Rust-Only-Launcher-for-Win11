@@ -47,7 +47,7 @@ jobs:
         id: built
         with:
           path: skewfiles.exe
-          key: skewfiles-${{ hashFiles('explorer/**') }}
+          key: skewfiles-${{ hashFiles('explorer/**', 'crates/shapes/src/**', 'crates/compose/fonts/**') }}
       - if: steps.built.outputs.cache-hit != 'true'
         working-directory: explorer
         # RUSTFLAGS would replace the flags in explorer/.cargo/config.toml, which build the C runtime in.
@@ -75,7 +75,7 @@ jobs:
         id: tested
         with:
           path: tested.txt
-          key: skewfiles-tested-${{ hashFiles('explorer/**') }}
+          key: skewfiles-tested-${{ hashFiles('explorer/**', 'crates/shapes/src/**', 'crates/compose/fonts/**') }}
       - if: steps.tested.outputs.cache-hit != 'true'
         working-directory: explorer
         run: |

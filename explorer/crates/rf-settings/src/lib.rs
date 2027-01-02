@@ -3664,6 +3664,14 @@ pub static SOLID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 /// The chosen material as a number, which the palette reads on every call (the Linux tint of the window, theme.rs).
 pub static BACKDROP_KIND: AtomicU8 = AtomicU8::new(0);
 
+/// The material of Skew's theme in place of Mica (0: Mica stays).
+static THEME_BACKDROP: AtomicU8 = AtomicU8::new(0);
+
+/// Only Solid and Acrylic can stand in for Mica.
+pub fn set_theme_backdrop(b: Option<BackdropPref>) {
+    THEME_BACKDROP.store(match b { Some(BackdropPref::Solid) => 1, Some(BackdropPref::Acrylic) => 2, _ => 0 }, Ordering::Relaxed);
+}
+
 /// The chosen material, cheaper than the settings struct.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn backdrop_kind() -> BackdropPref {
@@ -4147,11 +4155,21 @@ impl Settings {
         crate::merge::follow(&BASELINE, file);
     }
 
+    /// The chosen material. Mica is what nobody has chosen, so a theme of Skew may have another one instead.
+    pub fn backdrop_wanted(&self) -> BackdropPref {
+        match THEME_BACKDROP.load(Ordering::Relaxed) {
+            1 if self.backdrop == BackdropPref::Mica => BackdropPref::Solid,
+            2 if self.backdrop == BackdropPref::Mica => BackdropPref::Acrylic,
+            _ => self.backdrop,
+        }
+    }
+
     /// The material the windows really have: the chosen one, or "Solid" on a Windows without materials. The setting itself is left
     /// as it is (the same file may be read on a Windows 11 later).
     pub fn backdrop_in_use(&self) -> BackdropPref {
+        let wanted = self.backdrop_wanted();
         // (HyperGlass needs the graphics card: without it the windows take Acrylic, see `glass_gpu`)
-        let chosen = if self.backdrop == BackdropPref::Glass && !glass_gpu() { BackdropPref::Acrylic } else { self.backdrop };
+        let chosen = if wanted == BackdropPref::Glass && !glass_gpu() { BackdropPref::Acrylic } else { wanted };
         if materials_available() || main_window_only(chosen) { chosen } else { BackdropPref::Solid }
     }
 

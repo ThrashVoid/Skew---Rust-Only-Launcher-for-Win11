@@ -233,11 +233,14 @@ pub(crate) fn theme_preview(p: &Palette, v: View, theme: crate::settings::ThemeP
     let light: Hsla = rgb(0xF3F3F3).into();
     let dark: Hsla = rgb(0x202020).into();
     let black: Hsla = rgb(0x000000).into();
+    // (the frame does not cut the corners of what is in it)
+    let round = (radius::small() - px(1.)).max(px(0.));
     let window = |bg: Hsla, text: Hsla| {
         div()
             .relative()
             .flex_1()
             .h_full()
+            .rounded(round)
             .bg(bg)
             .child(v.left(6., 6., 30., 4., text))
             .child(v.left(6., 16., 44., 3., text.opacity(0.6)))
@@ -247,7 +250,7 @@ pub(crate) fn theme_preview(p: &Palette, v: View, theme: crate::settings::ThemeP
     let white: Hsla = rgb(0xFFFFFF).into();
     let ink: Hsla = rgb(0x1A1A1A).into();
     let body = match theme {
-        ThemePref::System => h_flex().size_full().child(window(light, ink)).child(window(dark, white)),
+        ThemePref::System => h_flex().size_full().child(window(light, ink).rounded_r_none()).child(window(dark, white).rounded_l_none()),
         ThemePref::Light => h_flex().size_full().child(window(light, ink)),
         ThemePref::Dark => h_flex().size_full().child(window(dark, white)),
         ThemePref::Black => h_flex().size_full().child(window(black, white)),

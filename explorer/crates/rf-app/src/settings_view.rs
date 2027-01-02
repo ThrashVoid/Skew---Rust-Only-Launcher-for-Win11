@@ -4300,7 +4300,14 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
     };
     // (HyperGlass stays the shown choice while the graphics card is missing and Acrylic stands in for it; choosing it again tries the
     // glass once more, see `rf_settings::glass_gpu`)
-    let shown = if s.backdrop == BackdropPref::Glass { BackdropPref::Glass } else { s.backdrop_in_use() };
+    // (Skew's theme may bring another material than Mica: then Mica is no choice but what it is by itself)
+    let by_theme = s.backdrop == BackdropPref::Mica && s.backdrop_wanted() != BackdropPref::Mica;
+    let mut choices = choices;
+    if crate::design::has_ground() {
+        choices.retain(|c| c.0 != BackdropPref::Mica);
+        choices.insert(0, (BackdropPref::Mica, t!("Varsayılan").into()));
+    }
+    let shown = if by_theme { BackdropPref::Mica } else if s.backdrop == BackdropPref::Glass { BackdropPref::Glass } else { s.backdrop_in_use() };
     let control = dropdown("backdrop", p, shown, choices, |s, v| {
         if v == BackdropPref::Glass {
             crate::settings::set_glass_no_device(false);

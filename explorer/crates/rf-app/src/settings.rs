@@ -46,6 +46,7 @@ impl SettingsExt for Settings {
         rf_win::git_program::set(&self.git_path);
         rf_win::drives::set_hidden(rf_win::drives::mask_of_letters(&self.hidden_drives));
         // (a text that is no colour is no colour: Skew's)
+        crate::design::take(self);
         rf_win::accent::set_override(crate::skew::accent(&self.accent_color));
         rf_ui::tokens::radius::set_share((self.corners.scale() * 100.) as u8);
         // (before the tray icon is added at the start, so it is added with the chosen app icon and not swapped a moment later: issue 1721)
@@ -72,8 +73,8 @@ impl SettingsExt for Settings {
         });
         rf_core::format::set_decimal_sizes(self.decimal_sizes);
         rf_core::format::set_binary_prefixes(self.binary_prefixes);
-        SOLID.store(self.backdrop == BackdropPref::Solid, Ordering::Relaxed);
-        BACKDROP_KIND.store(match self.backdrop { BackdropPref::Mica => 0, BackdropPref::MicaAlt => 1, BackdropPref::Acrylic => 2, BackdropPref::Solid => 3, BackdropPref::Glass => 4 }, Ordering::Relaxed);
+        SOLID.store(self.backdrop_wanted() == BackdropPref::Solid, Ordering::Relaxed);
+        BACKDROP_KIND.store(match self.backdrop_wanted() { BackdropPref::Mica => 0, BackdropPref::MicaAlt => 1, BackdropPref::Acrylic => 2, BackdropPref::Solid => 3, BackdropPref::Glass => 4 }, Ordering::Relaxed);
         HOME_RECENT_OWN_MENU.store(self.menu.home_recent_own_menu, Ordering::Relaxed);
         WINDOWS_PLACEHOLDER_ICONS.store(self.windows_placeholder_icons.as_u8(), Ordering::Relaxed);
         SOLID_CLEARTYPE.store(self.solid_cleartype, Ordering::Relaxed);
@@ -84,7 +85,7 @@ impl SettingsExt for Settings {
         self.apply_text_size();
         COMMAND_BAR_HEIGHT.store(self.command_bar_height, Ordering::Relaxed);
         DOCK_ON_SIDE.store(self.dock_position.is_vertical(), Ordering::Relaxed);
-        MAIN_ONLY.store(main_window_only(self.backdrop), Ordering::Relaxed);
+        MAIN_ONLY.store(main_window_only(self.backdrop_wanted()), Ordering::Relaxed);
         // (the Dock's performance mode: no motion in the Dock's process, whatever the app's own setting)
         let dock_still = self.dock_performance && crate::background::DOCK_PROCESS.load(Ordering::Relaxed);
         ANIM.store(if dock_still { AnimPref::Off as u8 } else { self.animations as u8 }, Ordering::Relaxed);
@@ -251,6 +252,8 @@ pub(crate) fn follow_system_motion(cx: &mut App) {
 pub(crate) fn popup_material(choice: MenuMaterial) -> rf_ui::look::Material {
     use rf_ui::look::Material;
     match choice {
+        // (a theme without glass has none in its menus either)
+        MenuMaterial::Automatic if !crate::design::now().glass() => Material::Solid,
         MenuMaterial::Automatic => Material::Automatic,
         MenuMaterial::Solid => Material::Solid,
         MenuMaterial::Mica => Material::Mica,
@@ -292,7 +295,7 @@ pub(crate) fn refresh_interface_font(cx: &mut App) -> SharedString {
         // Variable (other shapes, side by side)
         "Segoe UI".into()
     } else {
-        rf_ui::theme::system_font(cx)
+        crate::design::letters(cx).unwrap_or_else(|| rf_ui::theme::system_font(cx))
     };
     cx.set_global(InterfaceFont(family.clone()));
     family

@@ -104,6 +104,9 @@ def for_files():
     for name, font in ("Inal Sans", "InalSans-OFL.txt"), ("The other fonts", "OFL.txt"):
         texts.setdefault(text(ROOT / "explorer/crates/rf-app/assets/fonts" / font), []).append(name)
     texts[text(ROOT / "explorer/crates/rf-ui/assets/icons/LICENSE-LUCIDE")] = ["The icons of Lucide"]
+    for name in "Gabarito", "Geist", "HankenGrotesk", "InstrumentSans", "Onest":
+        texts.setdefault(text(ROOT / f"crates/compose/fonts/{name}-OFL.txt"), []).append("The font " + re.sub("(?<=[a-z])(?=[A-Z])", " ", name))
+    texts.setdefault(text(ROOT / "explorer/crates/rf-ui/assets/signs/LICENSE-PHOSPHOR"), []).append("The icons of Phosphor")
     head = """The file explorer, skewfiles.exe
 
 It is made of the parts below. Their source is at https://crates.io or at the address in explorer/Cargo.lock, in the

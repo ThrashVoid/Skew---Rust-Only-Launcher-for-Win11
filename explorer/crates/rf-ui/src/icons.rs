@@ -1,5 +1,7 @@
 //! The paths are also GPUI's keys for cached SVGs. Keep them static across frames.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui::{
     App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId,
     Pixels, Radians, SharedString, Style, Styled, Svg, TextStyle, TimedTransformation, Transformation,
@@ -15,6 +17,11 @@ macro_rules! icons {
 
         pub(super) static ICONS: &[(&str, &[u8])] = &[
             $((concat!("icons/", $stem, ".svg"), include_bytes!(concat!("../assets/icons/", $stem, ".svg"))),)+
+        ];
+
+        /// The same signs as Skew's themes have them, made by scripts/explorer-signs.py.
+        pub(super) static SIGNS: &[(&str, &[u8])] = &[
+            $((concat!("signs/", $stem, ".svg"), include_bytes!(concat!("../assets/signs/", $stem, ".svg"))),)+
         ];
 
         #[cfg(test)]
@@ -312,10 +319,17 @@ icons! {
     ZoomOut => "zoom-out",
 }
 
+static THEMED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the signs of Skew's themes are shown instead of the classic ones.
+pub fn set_themed(on: bool) {
+    THEMED.store(on, Ordering::Relaxed);
+}
+
 impl IconName {
     #[inline]
     pub fn path(self) -> &'static str {
-        ICONS[self as usize].0
+        if THEMED.load(Ordering::Relaxed) { SIGNS[self as usize].0 } else { ICONS[self as usize].0 }
     }
 
     // Converting a &str with Into copies the path and allocates for longer names on every paint.

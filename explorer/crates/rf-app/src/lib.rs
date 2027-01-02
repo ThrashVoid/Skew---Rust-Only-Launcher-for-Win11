@@ -138,6 +138,7 @@ mod shell_view;
 mod shell_address;
 mod select_box;
 mod skew;
+mod design;
 mod seasonal;
 mod settings_nav;
 mod settings_cards;

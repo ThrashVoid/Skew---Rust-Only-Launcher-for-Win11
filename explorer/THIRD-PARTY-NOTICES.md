@@ -107,3 +107,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 The interface embeds selected SVGs from Lucide 1.43.0. The [license and copyright notices](crates/rf-ui/assets/icons/LICENSE-LUCIDE)
 cover Lucide (ISC) and the icons derived from Feather (MIT).
+
+## Phosphor icons
+
+With Skew's newer themes the interface uses icons from Phosphor 2 (MIT), see [the licence](crates/rf-ui/assets/signs/LICENSE-PHOSPHOR).
+
+## The typefaces of Skew's themes
+
+Gabarito, Geist, Hanken Grotesk, Instrument Sans and Onest, all under the SIL Open Font License 1.1. The fonts and their licences
+are in [crates/compose/fonts](../crates/compose/fonts) of Skew.
