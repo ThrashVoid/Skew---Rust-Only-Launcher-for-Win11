@@ -107,6 +107,7 @@ alt_tab = true
 welcomed = true
 updates = false
 [look]
+design = "classic"
 theme = "dark"
 magnify = true
 [search]
@@ -125,7 +126,9 @@ labels = true
 "@
 $full = '"disk", "memory", "cpu", "status", "pill", "apps", "ai"'
 $tries = @(
-  @{ name = "new"; scale = 100; edge = "bottom"; toml = $plain },
+  @{ name = "new"; scale = 100; edge = "bottom"; toml = $plain; over = $true },
+  @{ name = "clear"; scale = 125; edge = "top"; toml = "$plain`n[look]`ndesign = `"clear`"`n[bar]`nedge = `"top`""; over = $true },
+  @{ name = "cove-hidden"; scale = 150; edge = "bottom"; hide = $true; toml = "$plain`n[look]`ndesign = `"cove`"`n[bar]`nhide = `"always`""; over = $true },
   @{ name = "old-top-hidden"; scale = 125; edge = "top"; hide = $true; toml = "$old`nedge = `"top`"`nhide = `"always`"`norder = [$full]" },
   @{ name = "old-apps-first"; scale = 100; edge = "top"; toml = "$old`nedge = `"top`"`nhide = `"never`"`norder = [`"apps`", `"pill`", `"status`", `"cpu`", `"memory`"]" },
   @{ name = "old-apps-last"; scale = 150; edge = "bottom"; hide = $true; toml = "$old`nedge = `"bottom`"`nhide = `"always`"`norder = [`"status`", `"pill`", `"memory`", `"apps`"]" }
@@ -161,7 +164,9 @@ foreach ($t in $tries) {
     Say "      Start: $($p -join ', ')"
     # Over the middle of its button, or as near to that as the edge of the screen allows.
     $k = $t.scale / 100; $want = [Math]::Max(8 * $k, [Math]::Min($mid - $p[2] / 2, $w - 8 * $k - $p[2]))
-    Check "${n}: Start opens at its button ($how)" ([Math]::Abs($p[0] - $want) -le 3 * $k)
+    # In the themes it stands over the middle of the dock.
+    if ($t.over) { $want = ($w - $p[2]) / 2 }
+    Check "${n}: Start opens in its place ($how)" ([Math]::Abs($p[0] - $want) -le $(if ($t.over) { 12 } else { 3 }) * $k)
     Check "${n}: next to the dock ($how)" $(if ($t.edge -eq "top") { $p[1] -ge $b[1] + $b[3] -and $p[1] -lt $b[1] + $b[3] + 40 * $k } else { $p[1] + $p[3] -le $b[1] -and $p[1] + $p[3] -gt $b[1] - 40 * $k })
     $now = @(Row $dock); $gone = @($row | Where-Object { $_ -notin $now })
     # The digits of the clock and the meters are not always equally wide.
@@ -183,6 +188,7 @@ foreach ($t in $tries) {
   $p = Panel $dock
   if ($p -and $n -in "new", "old-top-hidden") {
     $x, $y, $pw, $ph = $p; $k = $t.scale / 100
+    if ($n -eq "new") { $null = Point $dock "All * apps"; Start-Sleep 1 }
     # The list lies between the field and the foot.
     $lx = $x + [int](40 * $k); $ly = $y + [int](100 * $k); $lw = $pw - [int](80 * $k); $lh = $ph - [int](190 * $k)
     [Hand]::Point($x + [int]($pw / 2), $y + [int]($ph / 2)); Start-Sleep -Milliseconds 500

@@ -101,12 +101,21 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if full(st) {
         return (ctx.w + 2.0 * OVER, ctx.h + 2.0 * OVER);
     }
-    let rows = rows(&seated(st).0);
+    let (seats, more) = seated(st);
+    let rows = rows(&seats);
     let k = (ctx.w * 0.66 / 992.0).min(ctx.h * 0.80 / 704.0).clamp(0.4, 1.5);
-    (992.0 * k, 30.0 * 2.0 + (rows * (ROW * k + 14.0)) - 14.0 + MORE + extra(st))
+    (992.0 * k, 30.0 * 2.0 + (rows * (ROW * k + 14.0)) - 14.0 + foot(&more) + extra(st))
 }
 /// A row of Cove.
 const ROW: f32 = 195.0;
+/// The line for apps without a seat, when there are any. Otherwise the edge below is as wide as the one above.
+fn foot(more: &[Sits]) -> f32 {
+    if more.is_empty() {
+        0.0
+    } else {
+        MORE
+    }
+}
 fn extra(st: &State) -> f32 {
     if st.draft(Field::Filter).is_empty() {
         0.0
@@ -190,7 +199,7 @@ pub fn draw(ui: &mut Ui) {
             whole.center(w * 0.812, high)
         }
         Design::Daylight => rect(w * 0.056, h * 0.165, w * 0.888, h * 0.535),
-        Design::Cove => rect(20.0, 30.0 + extra(st), w - 40.0, h - 60.0 - MORE - extra(st)),
+        Design::Cove => rect(20.0, 30.0 + extra(st), w - 40.0, h - 60.0 - foot(&more) - extra(st)),
         _ => {
             // The picture 372 by 206, and the line below it.
             let k = (w * 0.73 / 1164.0).min(h * 0.86 / (n * 248.0 + (n - 1.0) * 18.0)).min(1.7);

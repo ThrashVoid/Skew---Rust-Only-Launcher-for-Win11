@@ -114,7 +114,8 @@ fn draw_two(ui: &mut Ui) {
         ui.p.icon(if on { g::MOON } else { g::BELL }, quiet.cut_left(20.0), 17.0, c.dim);
         quiet.cut_left(12.0);
         ui.text(tr("Quiet"), quiet, 13.5, 500, c.text);
-        let high = a.h - 46.0;
+        // Whole rows, so that none is cut in half.
+        let high = ((a.h - 46.0) / 46.0).floor() * 46.0;
         lists(ui, &mut a, high);
     }
 }
@@ -230,7 +231,7 @@ fn lists(ui: &mut Ui, a: &mut Rect, high: f32) {
     }
 }
 
-fn player_target(st: &State, source: &str) -> Option<Act> {
+pub(super) fn player_target(st: &State, source: &str) -> Option<Act> {
     if source.is_empty() {
         return None;
     }
@@ -241,6 +242,31 @@ fn player_target(st: &State, source: &str) -> Option<Act> {
     let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
     let idx = skew_core::tasks::match_app(source, source, &apps)?;
     Some(Act::Launch(st.apps[idx].id.clone()))
+}
+
+/// How far the song is: a wave while it plays, and a line when it rests. A click goes there.
+pub(super) fn position(ui: &mut Ui, line: Rect, tint: Color) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = st.track.as_ref().filter(|t| t.duration > 0.0) else { return };
+    let now = t.now();
+    let v = (now / t.duration) as f32;
+    let thumb = tint.mix(c.text, 0.3);
+    if st.pal.skin == Skin::Pixel {
+        let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+        ui.p.fill(bar, 2.0, c.track);
+        ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
+        if t.can_seek {
+            ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, thumb);
+        }
+    } else {
+        let left = t.playing.then(|| (t.duration - now).max(0.0) as f32);
+        let (length, swing, thick) = WAVE;
+        ui.out.ripple = Some(Rippled { r: line, value: v, left, calm: st.laptop.light, length, swing, thick, colors: [tint, c.track, if t.can_seek { thumb } else { Color::WHITE.alpha(0.0) }] });
+    }
+    if t.can_seek {
+        let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
+        (s.role, s.glow, s.value) = (Role::Slider, None, v);
+    }
 }
 
 fn media(ui: &mut Ui, r: Rect) {
@@ -280,27 +306,7 @@ fn media(ui: &mut Ui, r: Rect) {
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
     if t.duration > 0.0 {
-        let line = rect(a.x, a.y + 3.0, a.w, 14.0);
-        let v = (now / t.duration) as f32;
-        let thumb = tint.mix(c.text, 0.3);
-        if st.pal.skin == Skin::Pixel {
-            let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
-            ui.p.fill(bar, 2.0, c.track);
-            ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
-            if t.can_seek {
-                ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, thumb);
-            }
-        } else {
-            let left = t.playing.then(|| (t.duration - now).max(0.0) as f32);
-            let (length, swing, thick) = WAVE;
-            ui.out.ripple = Some(Rippled { r: line, value: v, left, calm: st.laptop.light, length, swing, thick, colors: [tint, c.track, if t.can_seek { thumb } else { Color::WHITE.alpha(0.0) }] });
-        }
-        if t.can_seek {
-            let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
-            s.role = Role::Slider;
-            s.glow = None;
-            s.value = v;
-        }
+        position(ui, rect(a.x, a.y + 3.0, a.w, 14.0), tint);
         let w = 56.0;
         ui.text(&countdown(now as i64), keys.cut_left(w), 11.5, 400, c.dim);
         ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);

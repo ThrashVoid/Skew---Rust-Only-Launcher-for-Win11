@@ -309,7 +309,7 @@ if ($fresh) {
   $player = Start-Process (Join-Path (Split-Path $Exe) "player.exe") "`"Skew test song`"", "Nobody", "90" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\skew-player.txt" -RedirectStandardError "$env:TEMP\skew-player-error.txt"
   Start-Sleep 3
   Check "a player plays" (-not $player.HasExited)
-  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[shortcuts]`nhome = `"win+c`""
+  Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ndesign = `"classic`"`n[shortcuts]`nhome = `"win+c`""
   Start-Process $Exe
   Check "it comes up" ($null -ne (Until "hidden" 30))
   Start-Sleep 4
@@ -334,7 +334,7 @@ Remove-Item "$env:TEMP\skew-player.txt", "$env:TEMP\skew-player-error.txt" -Forc
 if ($Part -in "", "blocks") {
 $settings = "$env:SKEW_HOME\profiles\main\config.toml"
 $before = Get-Content $settings -Raw
-Set-Content $settings "$before`n[look]`nskin = `"pixel`""
+Set-Content $settings "$before`n[look]`ndesign = `"classic`"`nskin = `"pixel`""
 Say "The blocky look"
 # First of all, while Windows has nothing of it in memory yet: as after turning the computer on. It has to keep to the
 # same limits as glass.

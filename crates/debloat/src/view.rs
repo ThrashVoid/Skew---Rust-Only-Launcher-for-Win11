@@ -8,7 +8,7 @@ use skew_core::i18n::{plural, tr};
 use skew_core::{rect, Rect};
 use skew_platform::image::{self, Pixels};
 use skew_platform::{apps, util};
-use skew_window::{run, snapshot, App, Cx, How, Kind as Look, Link, Options, Ui, TOP};
+use skew_window::{design, head, run, size, snapshot, App, Cx, How, Kind as Look, Link, Options, Ui};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use windows::core::Result;
@@ -17,6 +17,15 @@ const SIZE: (f32, f32) = (980.0, 680.0);
 const LEAST: (f32, f32) = (760.0, 480.0);
 const ROW: f32 = 40.0;
 const SIDE: f32 = 336.0;
+/// The list at the left, which only the themes have.
+const PAGES: f32 = 230.0;
+fn row() -> f32 {
+    if design().classic() {
+        ROW
+    } else {
+        design().kit().row_high + 2.0
+    }
+}
 /// How many apps the question names.
 const NAMES: usize = 8;
 /// Every page has a list of its own, so each keeps its place.
@@ -33,6 +42,7 @@ mod g {
     pub const CHECK: char = '\u{E73E}';
     pub const RIGHT: char = '\u{E72A}';
     pub const STORE: char = '\u{E719}';
+    pub const ALL: char = '\u{E71D}';
 }
 
 pub enum Msg {
@@ -120,8 +130,21 @@ fn when(w: When) -> &'static str {
         When::Restart => tr("Works after a restart"),
     }
 }
+fn sign(g: Group) -> char {
+    match g {
+        Group::Ads => '\u{E767}',
+        Group::Privacy => '\u{E72E}',
+        Group::Ai => '\u{E945}',
+        Group::Background => '\u{EC4A}',
+        Group::Explorer => '\u{E8B7}',
+        Group::Input => '\u{E765}',
+    }
+}
 /// `planned`: it is not there yet.
 fn switch(ui: &Ui<Act>, r: Rect, on: bool, planned: bool) {
+    if !ui.classic() {
+        return ui.switch(r, on, planned);
+    }
     let c = ui.c;
     let t = ui.p.crisp(rect(r.right() - 42.0, r.cy() - 12.0, 42.0, 24.0));
     let knob = rect(if on { t.right() - 20.5 } else { t.x + 3.5 }, t.y + 3.5, 17.0, 17.0);
@@ -143,9 +166,12 @@ impl App for Debloat {
     }
 
     fn draw(&self, ui: &mut Ui<Act>) {
+        if !ui.classic() {
+            return self.themed(ui);
+        }
         let (m, c, page) = (&self.m, ui.c, self.m.page());
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(TOP)).inset(20.0, 0.0);
+        let mut top = ui.top(a.cut_top(head())).inset(20.0, 0.0);
         let title = tr(TITLE);
         let w = ui.p.measure(title, 15.0, 600) + 28.0;
         ui.text(title, top.cut_left(w), 15.0, 600, c.text);
@@ -164,55 +190,22 @@ impl App for Debloat {
         let foot = a.cut_bottom(64.0).inset(24.0, 14.0);
         self.foot(ui, foot);
         a.cut_top(4.0);
-        match page {
-            Page::Changes => {
-                let mut side = a.cut_right(SIDE.min(a.w * 0.42));
-                side.cut_right(24.0);
-                side.cut_left(16.0);
-                self.side(ui, side);
-            }
-            Page::Review => {
-                let mut r = a.cut_top(66.0).inset(24.0, 4.0);
-                ui.text(tr("This will change"), r.cut_top(26.0), 18.0, 600, c.text);
-                ui.text(tr("Skew writes down each value before it changes it. Undo brings them back at any time, also after a crash or a restart."), r, 12.5, 400, c.dim);
-            }
-            Page::Apps => {
-                let mut r = a.cut_top(66.0).inset(24.0, 6.0);
-                ui.p.fill(r, 12.0, c.warn.alpha(0.13));
-                r = r.inset(22.0, 8.0);
-                ui.p.icon(g::WARN, r.cut_left(24.0), 17.0, c.warn);
-                r.cut_left(12.0);
-                ui.text(tr("Removing an app cannot be undone"), r.cut_top(19.0), 13.0, 600, c.text);
-                ui.text(tr("What it has saved on this computer is deleted too. Most of them can be installed again from the Microsoft Store."), r, 12.0, 400, c.dim);
-            }
-            Page::Undo => {
-                let mut r = a.cut_top(66.0).inset(24.0, 4.0);
-                ui.text(tr("What Skew has changed"), r.cut_top(26.0), 18.0, 600, c.text);
-                ui.text(tr("Undo puts back exactly what was there before. What somebody else has changed since is left alone."), r, 12.5, 400, c.dim);
-            }
-        }
-        let rows = m.lines().len();
-        let list = rect(a.x + 12.0, a.y, a.w - 24.0, a.h);
-        let nothing = match page {
-            _ if rows > 0 => "",
-            Page::Apps if m.apps_known => tr("There is nothing here that Skew would remove"),
-            Page::Undo => tr("Nothing so far"),
-            _ => "",
-        };
-        ui.center(nothing, list, 13.5, 400, c.faint);
-        ui.list(self.list(), list, ROW, rows);
+        self.page(ui, a);
     }
 
     fn row(&self, _: skew_window::Id, i: usize, r: Rect, ui: &mut Ui<Act>) {
         let (m, c, page) = (&self.m, ui.c, self.m.page());
         let Some(line) = m.lines().get(i).cloned() else { return };
         let q = r.inset(4.0, 1.0);
+        let round = if ui.classic() { 11.0 } else { ui.kit().row };
         let mut a = q.inset(12.0, 0.0);
         match line {
             Line::Head(s) => {
                 a.cut_top(8.0);
-                ui.p.fill(rect(a.x + 1.0, a.cy() - 3.0, 6.0, 6.0), 3.0, c.accent);
-                a.cut_left(16.0);
+                if ui.classic() {
+                    ui.p.fill(rect(a.x + 1.0, a.cy() - 3.0, 6.0, 6.0), 3.0, c.accent);
+                    a.cut_left(16.0);
+                }
                 ui.text(tr(s), a, 12.5, 600, c.dim);
             }
             Line::Tweak(t) => {
@@ -221,9 +214,9 @@ impl App for Debloat {
                 match page {
                     Page::Changes => {
                         if m.looked == Some(t.id) {
-                            ui.p.fill(q, 11.0, c.raised);
+                            ui.p.fill(q, round, ui.chosen());
                         }
-                        ui.spot(q, name, Some(11.0), Act::Look(t.id));
+                        ui.spot(q, name, Some(round), Act::Look(t.id));
                         let hit = a.cut_right(48.0);
                         switch(ui, hit, m.will_be_on(t), planned);
                         ui.spot(rect(hit.x, q.y, q.right() - hit.x, q.h), name, None, Act::Flip(t.id));
@@ -233,7 +226,7 @@ impl App for Debloat {
                         if t.hive.admin() {
                             ui.p.icon(g::SHIELD, a.cut_right(24.0), 13.0, c.faint);
                         }
-                        a.cut_left(16.0);
+                        a.cut_left(if ui.classic() { 16.0 } else { 0.0 });
                         ui.text(name, a, 13.0, if planned { 600 } else { 400 }, c.text);
                     }
                     Page::Undo => {
@@ -280,7 +273,7 @@ impl App for Debloat {
             Line::App(n) => {
                 let p = &m.apps[n];
                 let on = m.marked.contains(&p.full);
-                ui.spot(q, &p.name, Some(11.0), Act::Mark(p.full.clone()));
+                ui.spot(q, &p.name, Some(round), Act::Mark(p.full.clone()));
                 let b = a.cut_left(20.0).center(18.0, 18.0);
                 if on {
                     ui.p.fill(b, 6.0, c.bad);
@@ -332,6 +325,9 @@ impl App for Debloat {
 
     fn act(&mut self, a: Act, _: How, cx: &mut Cx<Self>) {
         let before = self.m.page();
+        if let Act::Only(_) = a {
+            cx.rewind(LISTS[0]);
+        }
         let d = self.m.act(a);
         if self.m.page() != before && self.m.page() == Page::Review {
             cx.rewind(self.list());
@@ -410,11 +406,94 @@ impl App for Debloat {
 }
 
 impl Debloat {
+    /// The same window in the themes: everything there is stands in a list at the left.
+    fn themed(&self, ui: &mut Ui<Act>) {
+        let (m, c, pad) = (&self.m, ui.c, ui.pad());
+        let mut a = ui.area();
+        let mut top = ui.top(a.cut_top(head())).inset(pad, 0.0);
+        ui.name(&mut top, tr(TITLE));
+        // In a small window the list steps back to what fits.
+        let whole = a.cut_left(PAGES);
+        ui.side_line(whole);
+        let mut left = whole.inset(12.0, if head() > 52.0 { 4.0 } else { 12.0 });
+        let high = ui.kit().row_high.min((left.h - 16.0) / 9.0);
+        let on = |g: Option<Group>| m.offered().filter(|t| g.is_none_or(|g| t.group == g) && m.state(t.id).on).count();
+        let count = |n: usize| if n > 0 { n.to_string() } else { String::new() };
+        let here = matches!(m.page(), Page::Changes | Page::Review);
+        ui.side(left.cut_top(high), g::ALL, tr("Changes"), &count(on(None)), here && m.only.is_none(), Act::Only(None));
+        for g in Group::ALL.into_iter().filter(|g| m.offered().any(|t| t.group == *g)) {
+            ui.side(left.cut_top(high), sign(g), tr(g.name()), &count(on(Some(g))), here && m.only == Some(g), Act::Only(Some(g)));
+        }
+        left.cut_top(8.0);
+        ui.p.fill(left.cut_top(1.0).inset(12.0, 0.0), 0.0, c.line);
+        left.cut_top(7.0);
+        ui.side(left.cut_top(high), g::BIN, tr("Remove apps"), &count(m.apps.len()), m.page() == Page::Apps, Act::Go(Page::Apps));
+        ui.side(left.cut_top(high), g::UNDO, tr("Undo"), &count(m.ours().len()), m.page() == Page::Undo, Act::Go(Page::Undo));
+
+        let foot = a.cut_bottom(ui.kit().button + 26.0);
+        self.foot(ui, rect(foot.x + 24.0, foot.y + 10.0, foot.w - 24.0 - pad, ui.kit().button));
+        a.cut_top(if head() > 52.0 { 2.0 } else { 12.0 });
+        self.page(ui, a);
+    }
+    fn page(&self, ui: &mut Ui<Act>, mut a: Rect) {
+        let (m, c, page) = (&self.m, ui.c, self.m.page());
+        let themed = !ui.classic();
+        match page {
+            Page::Changes if themed => {
+                let mut side = a.cut_right(SIDE.min(a.w * 0.45));
+                side.cut_right(ui.pad());
+                side.cut_left(8.0);
+                side.cut_bottom(4.0);
+                self.side(ui, side);
+                let r = a.cut_top(44.0).inset(24.0, 0.0);
+                ui.text(tr(m.only.map_or("Changes", |g| g.name())), r, 22.0, 600, c.text);
+            }
+            Page::Changes => {
+                let mut side = a.cut_right(SIDE.min(a.w * 0.42));
+                side.cut_right(24.0);
+                side.cut_left(16.0);
+                self.side(ui, side);
+            }
+            Page::Review => {
+                let mut r = a.cut_top(66.0).inset(24.0, 4.0);
+                ui.text(tr("This will change"), r.cut_top(if themed { 30.0 } else { 26.0 }), if themed { 22.0 } else { 18.0 }, 600, c.text);
+                ui.text(tr("Skew writes down each value before it changes it. Undo brings them back at any time, also after a crash or a restart."), r, 12.5, 400, c.dim);
+            }
+            Page::Apps => {
+                let mut r = a.cut_top(66.0).inset(24.0, 6.0);
+                ui.p.fill(r, if themed { ui.kit().row } else { 12.0 }, c.warn.alpha(0.13));
+                r = r.inset(22.0, 8.0);
+                ui.p.icon(g::WARN, r.cut_left(24.0), 17.0, c.warn);
+                r.cut_left(12.0);
+                ui.text(tr("Removing an app cannot be undone"), r.cut_top(19.0), 13.0, 600, c.text);
+                ui.text(tr("What it has saved on this computer is deleted too. Most of them can be installed again from the Microsoft Store."), r, 12.0, 400, c.dim);
+            }
+            Page::Undo => {
+                let mut r = a.cut_top(66.0).inset(24.0, 4.0);
+                ui.text(tr("What Skew has changed"), r.cut_top(if themed { 30.0 } else { 26.0 }), if themed { 22.0 } else { 18.0 }, 600, c.text);
+                ui.text(tr("Undo puts back exactly what was there before. What somebody else has changed since is left alone."), r, 12.5, 400, c.dim);
+            }
+        }
+        let rows = m.lines().len();
+        let list = rect(a.x + 12.0, a.y, a.w - 24.0, a.h);
+        let nothing = match page {
+            _ if rows > 0 => "",
+            Page::Apps if m.apps_known => tr("There is nothing here that Skew would remove"),
+            Page::Undo => tr("Nothing so far"),
+            _ => "",
+        };
+        ui.center(nothing, list, 13.5, 400, c.faint);
+        ui.list(self.list(), list, row(), rows);
+    }
     /// What the chosen change does, before anybody switches it.
     fn side(&self, ui: &mut Ui<Act>, mut r: Rect) {
         let (m, c) = (&self.m, ui.c);
         let Some(t) = m.looked.and_then(find) else { return };
-        ui.p.fill(r, 24.0, c.card);
+        if ui.classic() {
+            ui.p.fill(r, 24.0, c.card);
+        } else {
+            ui.card(r);
+        }
         r.cut_bottom(14.0);
         r = r.inset(20.0, 0.0);
         r.cut_top(18.0);
@@ -590,6 +669,6 @@ pub fn picture(args: &[String]) -> Result<()> {
             d.m.act(Act::Go(Page::Review));
         }
     }
-    let size = if has("small") { LEAST } else { SIZE };
+    let size = if has("small") { LEAST } else { size(SIZE) };
     image::save_png(args.first().map_or("debloat.png", |s| s.as_str()).as_ref(), &snapshot(&d, size, 2.0, !has("light"), 0.0)?)
 }

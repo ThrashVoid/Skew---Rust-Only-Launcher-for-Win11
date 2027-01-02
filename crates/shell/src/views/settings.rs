@@ -74,10 +74,26 @@ fn wanted(st: &State) -> Vec<String> {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
-    let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
     let searching = !wanted(ui.st).is_empty();
-    ui.field(nav.cut_top(38.0), Field::Settings, tr("Search the settings"), Some(g::SEARCH), 13.0);
-    nav.cut_top(8.0);
+    let classic = c.design.classic();
+    let nav = if classic {
+        let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
+        ui.field(nav.cut_top(38.0), Field::Settings, tr("Search the settings"), Some(g::SEARCH), 13.0);
+        nav.cut_top(8.0);
+        nav
+    } else {
+        // Like the windows of the themes: a head with the name, the search and the way out.
+        let mut head = a.cut_top(56.0).inset(20.0, 0.0);
+        ui.icon_button(head.cut_right(32.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+        head.cut_right(12.0);
+        ui.field(head.cut_right(260.0).center(260.0, 36.0), Field::Settings, tr("Search the settings"), Some(g::SEARCH), 13.0);
+        ui.text(tr("Settings"), head, 16.0, 600, c.text);
+        let mut nav = a.cut_left(NAV).inset(12.0, 0.0);
+        nav.cut_bottom(12.0);
+        nav
+    };
+    let mut nav = nav;
+    let round = if classic { 11.0 } else { c.design.kit().row.min(15.0) };
     let rows = Page::ALL.into_iter().filter(|x| there(ui.st, *x)).count();
     // On a low screen they move closer together.
     let high = ((nav.h - CAPTION * (groups().len() - 1) as f32) / rows as f32).min(34.0);
@@ -90,12 +106,25 @@ pub fn draw(ui: &mut Ui, p: Page) {
             let r = nav.cut_top(high).inset(0.0, 1.0);
             let on = x == p && !searching;
             let (gl, name) = page(x);
-            if on {
-                ui.out.ring = Some((r, 11.0));
+            if on && classic {
+                ui.out.ring = Some((r, round));
+            } else if on {
+                ui.p.fill(r, round, c.raised);
             }
-            ui.spot(r, name, 11.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
+            ui.spot(r, name, round, Act::Open(What::Settings(x))).role = Role::Radio(on);
             let mut q = r.inset(11.0, 0.0);
-            ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+            ui.p.icon(
+                gl,
+                q.cut_left(18.0),
+                15.0,
+                if !on {
+                    c.dim
+                } else if classic {
+                    c.accent
+                } else {
+                    c.text
+                },
+            );
             q.cut_left(11.0);
             ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
             if x == Page::About && ui.st.update.newer().is_some() {
@@ -103,11 +132,20 @@ pub fn draw(ui: &mut Ui, p: Page) {
             }
         }
     }
-    ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
-    let mut a = a.inset(26.0, 16.0);
-    let mut head = a.cut_top(42.0);
-    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
-    ui.text(if searching { tr("Search") } else { page(p).1 }, head, 20.0, 600, c.text);
+    let title = if searching { tr("Search") } else { page(p).1 };
+    let mut a = if classic {
+        ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
+        a = a.inset(26.0, 16.0);
+        let mut head = a.cut_top(42.0);
+        ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+        ui.text(title, head, 20.0, 600, c.text);
+        a
+    } else {
+        a = a.inset(22.0, 0.0);
+        a.cut_bottom(14.0);
+        ui.text(title, a.cut_top(36.0), 23.0, 600, c.text);
+        a
+    };
     a.cut_top(8.0);
     if p == Page::VoidPad && !searching {
         super::voidpad::top(ui, a.cut_top(super::voidpad::TOP));
@@ -126,6 +164,17 @@ pub fn draw(ui: &mut Ui, p: Page) {
 
 pub fn body(ui: &mut Ui, p: Page) {
     let a = ui.p.area();
+    if !ui.c.design.classic() {
+        // In the themes rows that follow each other share a card, so those come first.
+        let blocks = {
+            let mut l = List::new(ui, a, true);
+            l.fill(p);
+            l.blocks
+        };
+        for b in blocks {
+            ui.card(b);
+        }
+    }
     List::new(ui, a, false).fill(p);
 }
 
@@ -141,6 +190,8 @@ struct List<'u, 'a, 'p> {
     /// The name of a page of which nothing was found yet.
     head: &'static str,
     hits: usize,
+    /// Rows that follow each other, as far as they have come by.
+    blocks: Vec<Rect>,
 }
 
 type Pick<'x> = (&'x str, bool, Change);
@@ -148,7 +199,7 @@ type Pick<'x> = (&'x str, bool, Change);
 impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     fn new(ui: &'u mut Ui<'a, 'p>, a: Rect, dry: bool) -> Self {
         let find = wanted(ui.st);
-        List { ui, a, dry, find, of: String::new(), section: String::new(), head: "", hits: 0 }
+        List { ui, a, dry, find, of: String::new(), section: String::new(), head: "", hits: 0, blocks: Vec::new() }
     }
     /// The rows of a page, or what was found on all of them.
     fn fill(&mut self, p: Page) {
@@ -195,16 +246,37 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     fn row(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
+    /// The place of a row, with what is behind it.
+    fn place(&mut self, high: f32) -> Rect {
+        let c = self.ui.c;
+        if c.design.classic() {
+            let r = self.a.cut_top(high).inset(0.0, 3.0);
+            if !self.dry {
+                self.ui.p.fill(r, ROW_RADIUS, c.card);
+            }
+            return r;
+        }
+        let r = self.a.cut_top(high - 2.0);
+        match self.blocks.last_mut().filter(|b| (b.bottom() - r.y).abs() < 0.5) {
+            Some(b) => {
+                b.h += r.h;
+                if !self.dry {
+                    self.ui.p.fill(rect(r.x + ROW_PAD, r.y, r.w - 2.0 * ROW_PAD, 1.0), 0.0, c.line);
+                }
+            }
+            None => self.blocks.push(r),
+        }
+        r
+    }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
         if self.left_out(title, sub) {
             return None;
         }
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        let r = self.place(if sub.is_empty() { 50.0 } else { 62.0 });
         if self.dry {
             return None;
         }
         let c = self.ui.c;
-        self.ui.p.fill(r, ROW_RADIUS, c.card);
         let q = r.inset(ROW_PAD, 0.0);
         let w = q.w - ctl - 14.0;
         if sub.is_empty() {
@@ -220,7 +292,11 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     }
     fn switch(&mut self, title: &str, sub: &str, on: bool, act: Act) {
         if let Some(r) = self.card(title, sub, 44.0) {
-            self.ui.toggle(r, ROW_PAD, ROW_RADIUS, on, title, act);
+            let (r, pad, round) = match self.ui.c.design {
+                Design::Classic => (r, ROW_PAD, ROW_RADIUS),
+                d => (r.inset(4.0, 4.0), ROW_PAD - 4.0, (d.kit().card - 4.0).clamp(6.0, 18.0)),
+            };
+            self.ui.toggle(r, pad, round, on, title, act);
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
@@ -265,11 +341,10 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         if self.left_out(tr("Name"), "") {
             return;
         }
-        let r = self.a.cut_top(92.0).inset(0.0, 3.0);
+        let r = self.place(92.0);
         if self.dry {
             return;
         }
-        self.ui.p.fill(r, ROW_RADIUS, self.ui.c.card);
         let mut q = r.inset(ROW_PAD, 0.0);
         super::welcome::picture(self.ui, q.cut_left(56.0).center(56.0, 56.0));
         q.cut_left(16.0);
@@ -418,7 +493,9 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
-            l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            if cfg.look.design.classic() {
+                l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            }
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -446,12 +523,16 @@ fn rows(l: &mut List, p: Page) {
             if cfg.row().contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
-            l.pick(tr("Space between islands"), "", picks!(cfg.bar.gap, bar.gap; tr("Small") => Room::Small, tr("Normal") => Room::Normal, tr("Large") => Room::Large));
+            if matches!(cfg.look.design, Design::Classic | Design::Clear) {
+                l.pick(tr("Space between islands"), "", picks!(cfg.bar.gap, bar.gap; tr("Small") => Room::Small, tr("Normal") => Room::Normal, tr("Large") => Room::Large));
+            }
             l.section(tr("Clock"));
             l.pick(tr("Beside the time"), "", picks!(cfg.bar.beside, bar.beside; tr("Day") => Beside::Day, tr("Date") => Beside::Date, tr("Nothing") => Beside::Nothing));
             l.toggle(tr("Show seconds"), tr("Laptop mode with lighter effects leaves them out"), cfg.bar.seconds, |c| c.bar.seconds ^= true);
             l.section(tr("Apps"));
-            l.pick(tr("Mark of open apps"), "", picks!(cfg.bar.marks, bar.marks; tr("Lines") => Marks::Lines, tr("Dots") => Marks::Dots, tr("None") => Marks::Hidden));
+            if cfg.look.design != Design::Graphite {
+                l.pick(tr("Mark of open apps"), "", picks!(cfg.bar.marks, bar.marks; tr("Lines") => Marks::Lines, tr("Dots") => Marks::Dots, tr("None") => Marks::Hidden));
+            }
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;
@@ -461,9 +542,11 @@ fn rows(l: &mut List, p: Page) {
                 let color = l.ui.c.text;
                 l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
-            l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
-            if cfg.bar.magnify {
-                l.pick(tr("How much they grow"), "", picks!(cfg.bar.growth, bar.growth; tr("Little") => Room::Small, tr("Normal") => Room::Normal, tr("A lot") => Room::Large));
+            if cfg.look.design.classic() {
+                l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+                if cfg.bar.magnify {
+                    l.pick(tr("How much they grow"), "", picks!(cfg.bar.growth, bar.growth; tr("Little") => Room::Small, tr("Normal") => Room::Normal, tr("A lot") => Room::Large));
+                }
             }
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
@@ -493,16 +576,20 @@ fn rows(l: &mut List, p: Page) {
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
-            l.toggle(tr("Compact Start"), tr("A narrow list, with the pinned apps as icons above it"), cfg.search.compact, |c| c.search.compact ^= true);
-            if !cfg.search.compact {
-                l.pick(tr("Apps in a row"), "", picks!(cfg.search.columns, search.columns; "5" => 5, "6" => 6, "7" => 7, "8" => 8));
+            if cfg.look.design.classic() {
+                l.toggle(tr("Compact Start"), tr("A narrow list, with the pinned apps as icons above it"), cfg.search.compact, |c| c.search.compact ^= true);
+                if !cfg.search.compact {
+                    l.pick(tr("Apps in a row"), "", picks!(cfg.search.columns, search.columns; "5" => 5, "6" => 6, "7" => 7, "8" => 8));
+                }
             }
             l.toggle(tr("Tools of Skew"), tr("Files, video editor, task manager and more, in a row of their own"), cfg.search.tools, |c| c.search.tools ^= true);
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             if cfg.search.recent && !st.recent_kept {
                 l.button(tr("Windows keeps no list of recent files"), "", tr("Open settings"), Act::Url("ms-settings:personalization-start".into()));
             }
-            l.toggle(tr("Apps below the pins"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            if cfg.look.design.classic() {
+                l.toggle(tr("Apps below the pins"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            }
             l.toggle(tr("Show all apps"), tr("Also uninstallers, help files, tools of Windows and what you have hidden"), cfg.search.everything, |c| c.search.everything ^= true);
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
@@ -768,6 +855,16 @@ pub fn choose_theme(ui: &mut Ui, row: Rect) {
     let c = ui.c;
     for (d, q) in Design::ALL.into_iter().zip(row.columns(Design::ALL.len(), 8.0)) {
         let on = ui.st.cfg.look.design == d;
+        if !c.design.classic() {
+            let pic = rect(q.x + 4.0, q.y + 4.0, q.w - 8.0, q.h - 38.0);
+            sample(ui, d, pic);
+            if on {
+                ui.p.stroke(pic.inset(-4.0, -4.0), 12.0, 2.0, c.accent);
+            }
+            ui.center(d.name(), rect(q.x + 4.0, q.bottom() - 26.0, q.w - 8.0, 22.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+            ui.spot(q, d.name(), 12.0, Act::Set(Rc::new(move |c| c.look.design = d))).role = Role::Radio(on);
+            continue;
+        }
         ui.p.fill(q, ROW_RADIUS, if on { c.raised } else { c.card });
         sample(ui, d, rect(q.x + 7.0, q.y + 7.0, q.w - 14.0, q.h - 42.0));
         ui.center(d.name(), rect(q.x + 4.0, q.bottom() - 30.0, q.w - 8.0, 22.0), 12.0, if on { 600 } else { 400 }, c.text);

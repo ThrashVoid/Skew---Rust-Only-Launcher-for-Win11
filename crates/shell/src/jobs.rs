@@ -1,4 +1,5 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
+use skew_compose::Shape;
 use skew_core::agents::Agent;
 use skew_core::color::Color;
 use skew_core::date::{self, Date};
@@ -78,6 +79,8 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Color, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// The plates of the dock on a screen, and what each shows through its bent rim. Nothing if that cannot be known.
+    Bent(isize, Vec<Shape>, Vec<Vec<u8>>),
     /// A picture whose part is to be chosen, with its file and the part to begin with.
     Whole(Option<(String, Pixels, View)>),
     /// The part is cut: its file, the file of the whole, and which part it is.
@@ -635,6 +638,28 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, String, i32
             })
             .collect();
         link.send(Msg::Wallpaper(small, accent, blurred));
+    });
+}
+
+/// What thick glass shows of the wallpaper on the screen `name`, which is `w`×`h` at `x`, `y`.
+pub fn bend(link: &Link, m: &os::util::Monitor, scale: f32, plates: Vec<Shape>) {
+    let (link, m) = (link.clone(), m.clone());
+    thread("glass", move || {
+        use skew_core::lens::{bend, Lens, Picture};
+        let ours = Desktop::load(&Desktop::path(&data_dir()));
+        let behind = match ours.source(&m.name) {
+            Source::Windows if os::wallpaper::fills() => Some(os::wallpaper::current(m.x + m.w / 2, m.y + m.h / 2)),
+            Source::Picture(p) => Some(os::wallpaper::Picture::File(p)),
+            // What moves cannot be worked out beforehand.
+            _ => None,
+        };
+        // Half as fine as the screen: it is a little out of focus anyway.
+        let px = behind.map(|b| os::wallpaper::pixels(&b, (m.w / 2).max(1) as u32, (m.h / 2).max(1) as u32));
+        let whole = px.and_then(|p| Picture::new(p.w as usize, p.h as usize, &p.bgra)).map(|p| p.scaled(2.0));
+        let lens = Lens { band: 26.0 * scale, reach: 44.0 * scale, spread: 0.05 };
+        let sigma = 2.2 * scale;
+        let bent = whole.map_or(vec![], |w| plates.iter().map(|s| bend(&w.part(s.rect, lens.reach + 3.0 * sigma).soft(sigma), s.rect, s.radius, lens)).collect());
+        link.send(Msg::Bent(m.id, plates, bent));
     });
 }
 

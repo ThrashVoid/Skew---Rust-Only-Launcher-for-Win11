@@ -13,7 +13,7 @@ $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-switches-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
 $config = "$env:SKEW_HOME\profiles\main\config.toml"
-Set-Content $config "[general]`nwelcomed = true`nupdates = false"
+Set-Content $config "[general]`nwelcomed = true`nupdates = false`n[look]`ndesign = `"classic`""
 
 # A file, and after it more folders than Start used to look at.
 $track = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"

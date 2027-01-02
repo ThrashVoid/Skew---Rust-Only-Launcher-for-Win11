@@ -8,7 +8,7 @@ mod ui;
 mod uia;
 
 pub use host::{close_all, run, snapshot, Cx, Link};
-pub use ui::{Kind, Spot, Ui, TOP};
+pub use ui::{design, head, size, Kind, Spot, Ui};
 
 use std::fmt::Debug;
 
