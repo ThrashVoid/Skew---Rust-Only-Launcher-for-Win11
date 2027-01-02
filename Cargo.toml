@@ -69,6 +69,10 @@ opt-level = "s"
 panic = "unwind"
 strip = true
 
+# Works on pictures point by point.
+[profile.release.package.skew-shapes]
+opt-level = 3
+
 # Same speed class as release but builds in seconds; used for day-to-day work.
 [profile.fast]
 inherits = "release"
