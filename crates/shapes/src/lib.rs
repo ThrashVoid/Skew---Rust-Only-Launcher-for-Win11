@@ -2,6 +2,7 @@
 pub mod color;
 pub mod design;
 pub mod geom;
+pub mod lens;
 pub mod pixel;
 pub mod swirl;
 
