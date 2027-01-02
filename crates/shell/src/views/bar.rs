@@ -573,11 +573,41 @@ pub fn music_color(st: &State) -> Color {
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
     let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
-    Some(rect(SHOT_GAP, (Dims::of(st).pill - SHOT_H) / 2.0, w, SHOT_H))
+    let pill = Dims::of(st).pill;
+    let by = (pill - 8.0).min(SHOT_H) / SHOT_H;
+    Some(rect(SHOT_GAP, (pill - SHOT_H * by) / 2.0, (w * by).round(), SHOT_H * by))
+}
+
+/// A slim dock has one line for what stands in two lines elsewhere.
+fn slim(f: &Flow) -> bool {
+    f.h < 40.0
+}
+/// Something with a few words on it below, or behind it in a slim dock.
+fn words(f: &mut Flow, title: &str, sub: &str, (least, most): (f32, f32), (size, small): (f32, f32), colors: (Color, Color)) {
+    if slim(f) {
+        let a = f.sh.measure(title, 13.0, 600, None).0.ceil() + 2.0;
+        let b = f.sh.measure(sub, 12.5, 400, None).0.ceil() + 2.0;
+        // The title has the room first.
+        let a = a.min(most);
+        f.add(a, |ui, r| ui.text(title, r, 13.0, 600, colors.0));
+        let left = (most + 40.0 - a).min(b);
+        if !sub.is_empty() && left >= 40.0_f32.min(b) {
+            f.gap(8.0);
+            f.add(left, |ui, r| ui.text(sub, r, 12.5, 400, colors.1));
+        }
+        return;
+    }
+    let w = f.sh.measure(title, size, 600, None).0.max(f.sh.measure(sub, small, 400, None).0).ceil() + 2.0;
+    f.add(w.clamp(least, most), |ui, r| {
+        ui.text(title, rect(r.x, r.cy() - 17.0, r.w, 18.0), size, 600, colors.0);
+        ui.text(sub, rect(r.x, r.cy(), r.w, 16.0), small, 400, colors.1);
+    });
 }
 
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
+    // Pictures and buttons stay inside a slim dock.
+    let (pic, press) = ((f.h - 10.0).min(30.0), (f.h - 6.0).min(30.0));
     match st.pill() {
         // There is nothing to say, and the clock opens Home as well.
         Pill::Idle if !c.design.classic() => {}
@@ -594,7 +624,7 @@ fn pill(f: &mut Flow, st: &State) {
             let waits = a.phase.waits();
             f.gap(11.0);
             f.add(26.0, |ui, r| match st.t3() {
-                Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
+                Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(pic.min(26.0), pic.min(26.0))),
                 None => ui.p.icon(g::CODE, r, 16.0, c.dim),
             });
             f.gap(10.0);
@@ -605,8 +635,9 @@ fn pill(f: &mut Flow, st: &State) {
                 _ => plural(n, "agent at work", "agents at work"),
             };
             let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
+            let one = n > 1 || slim(f);
             f.add(w.clamp(60.0, 230.0), |ui, r| {
-                if n > 1 {
+                if one {
                     return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
                 }
                 ui.text(&title, rect(r.x, r.cy() - 17.0, r.w, 18.0), 13.0, 600, c.text);
@@ -618,18 +649,20 @@ fn pill(f: &mut Flow, st: &State) {
             let Some(t) = &st.track else { return };
             f.gap(8.0);
             f.add(30.0, |ui, r| {
-                let r = r.center(30.0, 30.0);
+                let r = r.center(pic, pic);
                 match &st.cover {
-                    Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+                    Some(k) => ui.p.image(&k.1, r, pic * 0.3, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
             });
             f.gap(12.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
+            let one = slim(f) || t.artist.is_empty();
+            let w = if one { f.sh.measure(&t.title, 13.0, 600, None).0.ceil() + 2.0 } else { w };
             let shown = w.clamp(60.0, 210.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, r.cy() - 17.0, r.w, 18.0), Some(rect(r.x, r.cy(), r.w, 16.0))) };
+                let (title, artist) = if one { (rect(r.x, r.cy() - 9.0, r.w, 18.0), None) } else { (rect(r.x, r.cy() - 17.0, r.w, 18.0), Some(rect(r.x, r.cy(), r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations && !st.laptop.light {
                     ui.out.marquee = Some((title, t.title.clone(), style));
@@ -647,9 +680,10 @@ fn pill(f: &mut Flow, st: &State) {
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
             let left = t.left().as_secs_f32();
+            let f_h = f.h;
             f.gap(10.0);
             f.add(28.0, |ui, r| {
-                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, left / t.total.max(1) as f32, c.accent, c.track);
+                ui.p.ring(r.cx(), r.cy(), (f_h / 2.0 - 5.0).min(12.0), 3.0, left / t.total.max(1) as f32, c.accent, c.track);
                 ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
             });
             f.gap(10.0);
@@ -669,7 +703,7 @@ fn pill(f: &mut Flow, st: &State) {
             );
             f.gap(10.0);
             f.add(30.0, |ui, r| {
-                let r = r.center(30.0, 30.0);
+                let r = r.center(press, press);
                 let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
                 ui.icon_button(r, gl, l, Act::TimerPause);
             });
@@ -679,21 +713,26 @@ fn pill(f: &mut Flow, st: &State) {
             let Some(Toast { note: n, .. }) = &st.toast else { return };
             f.gap(16.0);
             f.add(32.0, |ui, r| match skew_core::color::Color::parse(&n.body) {
-                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
-                Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(pic + 4.0, pic + 4.0)),
+                Some(picked) => ui.p.fill(r.center(pic, pic), pic * 0.3, picked),
                 None if n.app == skew_core::APP => mark(ui.p, &c, r.center(26.0, 26.0)),
                 None => ui.p.icon(g::BELL, r, 20.0, c.dim),
             });
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
             let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
-            f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, r.cy() - 20.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, r.cy(), r.w, 18.0), 12.5, 400, c.dim);
-            });
+            let (top, below) = (if n.title.is_empty() { &n.app } else { &n.title }, if body.is_empty() { &n.app } else { &body });
+            if slim(f) {
+                words(f, top, below, (60.0, 300.0), (13.5, 12.5), (c.text, c.dim));
+            } else {
+                f.add(w, |ui, r| {
+                    ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, r.cy() - 20.0, r.w, 20.0), 13.5, 600, c.text);
+                    ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, r.cy(), r.w, 18.0), 12.5, 400, c.dim);
+                });
+            }
             f.gap(8.0);
             f.add(30.0, |ui, r| {
-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+                ui.icon_button(r.center(press.min(28.0), press.min(28.0)), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
             });
             f.gap(12.0);
         }
@@ -714,10 +753,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(11.0);
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
-            f.add(w, |ui, r| {
-                ui.text(title, rect(r.x, r.cy() - 17.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, r.cy(), r.w, 16.0), 11.5, 400, c.dim);
-            });
+            words(f, title, sub, (w, w), (13.0, 11.5), (c.text, c.dim));
             f.gap(20.0);
         }
         Pill::Code => {
@@ -725,7 +761,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
             f.icon(g::KEY, 14.0, c.dim);
             f.gap(9.0);
-            f.text(&spaced(&k.digits), 16.0, 600, c.text);
+            f.text(&spaced(&k.digits), if slim(f) { 14.0 } else { 16.0 }, 600, c.text);
             f.gap(10.0);
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);

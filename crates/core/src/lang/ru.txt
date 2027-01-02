@@ -314,6 +314,7 @@ Magnify icons = Увеличивать значки
 Middle-click to close an app = Закрывать средней кнопкой мыши
 Closes all its windows instead of opening a new one = Закрывает все окна вместо открытия нового
 App icon size = Размер значков приложений
+Dock size = Размер панели
 Live pictures of open windows = Живые изображения открытых окон
 Show names while pointing = Показывать названия при наведении
 Hidden from the bar = Скрыто с панели

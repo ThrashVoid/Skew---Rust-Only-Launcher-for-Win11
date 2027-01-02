@@ -4,7 +4,7 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 
 ## 1.0.1
 
-- The dock is slim in every theme: 44 to 50 points high, where it was 54 to 80. "App icon size" in Settings, Bar makes the whole dock smaller or larger.
+- The dock is slim in every theme: 34 to 36 points high, where it was 54 to 80. "Dock size" in Settings, Bar makes all of it smaller or larger, from 24 to about 50.
 - The mark on Start keeps its size and place after the pointer was on it.
 - A long song title no longer touches the cover next to it.
 

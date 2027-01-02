@@ -315,6 +315,7 @@ Magnify icons = Agrandir les icônes
 Middle-click to close an app = Clic molette pour fermer une app
 Closes all its windows instead of opening a new one = Ferme toutes ses fenêtres au lieu d'en ouvrir une nouvelle
 App icon size = Taille des icônes d'apps
+Dock size = Taille de la barre
 Live pictures of open windows = Images en direct des fenêtres ouvertes
 Show names while pointing = Afficher les noms au survol
 Hidden from the bar = Masquées de la barre

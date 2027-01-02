@@ -482,6 +482,16 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Bar => {
             l.section(tr("Position"));
+            // In the themes the whole dock follows it.
+            let name = if cfg.look.design.classic() { tr("App icon size") } else { tr("Dock size") };
+            if let Some(q) = l.row(name, "", 250.0) {
+                let size = cfg.bar.icon_size;
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                let range = Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN;
+                l.ui.slider(slider, (size - Bar::ICON_SIZE_MIN) / range, None, name, Slide::IconSize);
+                let color = l.ui.c.text;
+                l.ui.right(&format!("{} px", if cfg.look.design.classic() { size } else { super::dock::Dims::of(l.ui.st).h } as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             l.pick(tr("Alignment"), "", picks!(cfg.bar.align, bar.align; tr("Left") => Align::Left, tr("Middle") => Align::Middle, tr("Right") => Align::Right));
             l.pick(tr("Distance from the edge"), "", picks!(cfg.bar.distance, bar.distance; tr("Small") => Room::Small, tr("Normal") => Room::Normal, tr("Large") => Room::Large));
@@ -537,14 +547,6 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Live pictures of open windows"), "", cfg.bar.previews, |c| c.bar.previews ^= true);
             }
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
-            if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
-                let size = cfg.bar.icon_size;
-                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
-                let range = Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN;
-                l.ui.slider(slider, (size - Bar::ICON_SIZE_MIN) / range, None, tr("App icon size"), Slide::IconSize);
-                let color = l.ui.c.text;
-                l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
-            }
             if cfg.look.design.classic() {
                 l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
                 if cfg.bar.magnify {

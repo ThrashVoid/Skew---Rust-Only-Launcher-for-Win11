@@ -32,22 +32,27 @@ impl Dims {
             return Dims { h: super::bar::H, pill: super::bar::PILL_H, slot: super::bar::SLOT, icon: bar.icon_size, pad: 5.0, gap: bar.gap.gap(), margin: bar.distance.margin() };
         }
         let k = design.kit();
-        // What was chosen for the size of icons and for distances counts here in proportion.
-        let f = (bar.icon_size / 26.0).clamp(0.7, 1.4);
+        // The size that was chosen counts for the whole dock, and distances count in proportion.
+        let f = grown(bar.icon_size);
         let icon = (k.icon * f).round();
-        // The dock grows and shrinks with its icons.
-        let h = k.dock + icon - k.icon;
+        let h = (k.dock * f).round();
         let room = |r: skew_core::config::Room| r.margin() / skew_core::config::Room::Normal.margin();
         Dims {
             h,
             pill: h,
-            slot: (k.slot + icon - k.icon).round(),
+            slot: (k.slot * f).round(),
             icon,
-            pad: k.pad,
+            pad: (k.pad * f).round(),
             gap: if design == Design::Clear { (8.0 * room(bar.gap)).clamp(4.0, 20.0) } else { 0.0 },
             margin: (k.edge * room(bar.distance).clamp(0.4, 1.8)).round(),
         }
     }
+}
+
+/// How large the dock is for a setting that stands in the middle at 26: from 24 to about 50 high.
+fn grown(size: f32) -> f32 {
+    let by = size - 26.0;
+    (1.0 + by * if by < 0.0 { 0.03 } else { 0.07 }).clamp(0.7, 1.42)
 }
 
 /// How round the plates of a theme are.
@@ -72,7 +77,7 @@ fn named(st: &State, sh: &Shared, t: &Task) -> Option<(String, f32)> {
     Some((name, w))
 }
 /// How large the sign of an app is next to the live picture of its window, and what is between them.
-const SIGN: f32 = 16.0;
+const SIGN: f32 = 14.0;
 const BY: f32 = 4.0;
 fn shot(d: Dims) -> (f32, f32) {
     ((d.icon * 1.45).round(), d.icon)
@@ -128,10 +133,10 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, d, sh) = (f.c, Dims::of(st), f.sh);
     let design = c.design;
     let (mark, button) = match design {
-        Design::Clear => (20.0, d.h),
+        Design::Clear => ((d.h * 0.46).round(), d.h),
         Design::Daylight => (d.icon, d.slot),
-        Design::Cove => (20.0, d.slot),
-        _ => (15.0, d.slot - 2.0),
+        Design::Cove => ((d.h * 0.46).round(), d.slot),
+        _ => ((d.h * 0.36).round(), d.slot - 2.0),
     };
     if design != Design::Clear {
         f.gap(d.pad);
@@ -156,7 +161,7 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let name = st.app_name(&t.id);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let place = if design == Design::Graphite { r.center(r.w - 2.0, d.h - 10.0) } else { r.center(r.w - 2.0, (d.h - 4.0).min(d.icon + 8.0)) };
+            let place = if design == Design::Graphite { r.center(r.w - 2.0, d.h - 8.0) } else { r.center(r.w - 2.0, (d.h - 4.0).min(d.icon + 6.0)) };
             let round = if design == Design::Graphite { place.h / 2.0 } else { place.h * 0.34 };
             let s = ui.spot(place, &format!("{name}{open}"), round, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
@@ -206,7 +211,7 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             if marked {
                 let (w, h) = if marks == Marks::Dots || t.windows.len() < 2 { (3.0, 3.0) } else { (8.0, 3.0) };
                 let y = if design == Design::Graphite { r.cy() + d.icon / 2.0 + 3.0 } else { (r.cy() + d.icon / 2.0 + r.bottom()) / 2.0 - h / 2.0 };
-                let (x, y) = if live.is_some() { (icon.cx(), icon.y - 7.0) } else { (r.cx(), y) };
+                let (x, y) = if live.is_some() { (icon.cx(), icon.y - 5.0) } else { (r.cx(), y) };
                 ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(x - w / 2.0, y, w, h), draw: Drawn::Dot(if alert { c.warn } else { c.text }), magnify: false });
             }
         });
@@ -215,7 +220,7 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(d.slot, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 18.0, if alert { c.warn } else { c.dim });
-            ui.spot(r.center(40.0, 40.0), tr("More apps"), 20.0, Act::Toggle(What::Widget(Island::Apps)));
+            ui.spot(r.center(d.slot, d.h - 6.0), tr("More apps"), d.h / 2.0 - 3.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
     f.gap(d.pad);
@@ -227,7 +232,7 @@ fn chunk(f: &mut Flow, label: &str, detail: String, act: Act, side: f32, draw: &
     f.gap(side);
     draw(f);
     f.gap(side);
-    let h = (f.h - 10.0).min(40.0);
+    let h = (f.h - 8.0).min(40.0);
     let r = rect(from, (f.h - h) / 2.0, f.x - from, h);
     if let Some(ui) = &mut f.ui {
         let s = ui.spot(r, label, h / 2.0, act);
@@ -242,11 +247,12 @@ pub(super) fn status(f: &mut Flow, st: &State) {
     let day = Date::of(st.now);
     // The signs, their distance, the clock.
     let (sign, side, clock) = match design {
-        Design::Clear => (18.0, 8.0, 16.0),
-        Design::Daylight => (17.0, 8.0, 15.5),
-        Design::Cove => (17.0, 8.0, 15.0),
-        _ => (17.0, 7.0, 13.5),
+        Design::Clear => (16.0, 7.0, 14.0),
+        Design::Graphite => (15.0, 6.0, 13.0),
+        _ => (16.0, 7.0, 13.5),
     };
+    // A dock that was made larger has the height for two lines.
+    let two = design == Design::Daylight && f.h >= 44.0 && st.cfg.bar.beside != Beside::Nothing;
     if design == Design::Clear {
         f.gap(8.0);
     } else {
@@ -295,19 +301,19 @@ pub(super) fn status(f: &mut Flow, st: &State) {
     };
     let now = skew_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
     chunk(f, tr("Home"), now, Act::Toggle(What::Home), side, &mut |f| {
-        // Daylight has the height for two lines; elsewhere the day stands there only if it was asked for.
-        if design == Design::Daylight && !beside.is_empty() {
+        if two {
             let w = f.sh.measure(&time(true), clock, 600, None).0.max(f.sh.measure(&beside, 11.0, 400, None).0).ceil() + 1.0;
             return f.add(w, |ui, r| {
                 ui.right(&time(false), rect(r.x, r.cy() - 17.0, r.w, 20.0), clock, 600, c.text);
                 ui.right(&beside, rect(r.x, r.cy() + 1.0, r.w, 15.0), 11.0, 400, c.dim);
             });
         }
-        if st.cfg.bar.beside == Beside::Date {
-            f.text(&beside, 13.5, 400, c.dim);
+        // Only Daylight has the day there without being asked for it.
+        if st.cfg.bar.beside == Beside::Date || design == Design::Daylight && st.cfg.bar.beside == Beside::Day {
+            f.text(&beside, 13.0, 400, c.dim);
             f.gap(8.0);
         }
         f.sized(&time(false), &time(true), clock, 600, c.text);
     });
-    f.gap(if design == Design::Clear { 8.0 } else { 6.0 });
+    f.gap(if design == Design::Clear { 7.0 } else { 5.0 });
 }
