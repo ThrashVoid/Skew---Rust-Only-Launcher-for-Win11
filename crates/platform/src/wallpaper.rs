@@ -65,6 +65,11 @@ fn plain() -> Picture {
     Picture::Colour(c as u8, (c >> 8) as u8, (c >> 16) as u8)
 }
 
+/// Whether pictures are as large as it takes to fill the screen, which is how `pixels` cuts them.
+pub fn fills() -> bool {
+    unsafe { desktop().and_then(|d| d.GetPosition()).is_ok_and(|p| p == DWPOS_FILL) }
+}
+
 /// Where on the disk it is and when it was last written, to tell whether it is another one. A slide show of Windows
 /// keeps writing to the same file.
 pub fn mark(p: &Picture) -> String {

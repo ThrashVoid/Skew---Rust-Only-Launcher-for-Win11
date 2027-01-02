@@ -163,6 +163,8 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// What is behind, as it looks through glass with a thick rim. It lies over the plain backdrop.
+    bent: RefCell<Option<SpriteVisual>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -240,6 +242,7 @@ impl Glass {
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            bent: RefCell::new(None),
         })
     }
 
@@ -264,6 +267,33 @@ impl Glass {
     pub fn set_bare(&self, bare: bool) {
         self.bare.set(bare);
     }
+    /// Raw blur washes colours out; put some life back.
+    fn lively(&self, behind: &CompositionBrush, p: &Palette) -> Result<CompositionBrush> {
+        let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+        let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+        let brush = self.gfx.compositor.CreateEffectFactory(&fx)?.CreateBrush()?;
+        brush.SetSourceParameter(h!("behind"), behind)?;
+        brush.cast()
+    }
+    /// Show a picture of what is behind, bent at the rim, in place of the plain backdrop. It is as large as the glass
+    /// was when it was asked for, so it has to go as soon as that changes.
+    pub fn bend(&self, picture: &CompositionBrush, p: &Palette, w: f32, h: f32) -> Result<()> {
+        self.unbend()?;
+        let v = self.gfx.compositor.CreateSpriteVisual()?;
+        v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(PLACE))?)?;
+        v.SetSize(Vector2 { X: w, Y: h })?;
+        v.SetBrush(&self.lively(picture, p)?)?;
+        self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
+        fade(&v, Some(0.0), 1.0, Duration::from_millis(140), Duration::ZERO)?;
+        self.bent.replace(Some(v));
+        Ok(())
+    }
+    pub fn unbend(&self) -> Result<()> {
+        if let Some(v) = self.bent.take() {
+            v.Parent()?.Children()?.Remove(&v)?;
+        }
+        Ok(())
+    }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
         for v in [&self.backdrop, &self.tint, &self.shadow] {
@@ -275,12 +305,7 @@ impl Glass {
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
-                    // Raw blur washes colours out; put some life back.
-                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                    brush.SetSourceParameter(h!("behind"), &behind)?;
-                    self.backdrop.SetBrush(&brush)?;
+                    self.backdrop.SetBrush(&self.lively(&behind.cast()?, p)?)?;
                 } else {
                     self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
                 }

@@ -159,6 +159,8 @@ pub struct Overlay {
     pub bar: Vec<(Island, Surface)>,
     /// What they lie on in the themes.
     plates: Vec<(Glass, Carrier)>,
+    /// The pictures they show through their rims, once those are there.
+    bent: Option<Vec<Layer>>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
     pop: Option<Surface>,
@@ -229,6 +231,7 @@ impl Overlay {
             strip_at: None,
             bar: vec![],
             plates: vec![],
+            bent: None,
             carriers: vec![],
             pop: None,
             sheet: None,
@@ -299,6 +302,7 @@ impl Overlay {
         for (g, _) in &self.plates {
             g.style(&self.style, &st.pal)?;
         }
+        self.unbend();
         self.target = None;
         Ok(())
     }
@@ -316,10 +320,13 @@ impl Overlay {
             if let Some((g, _)) = self.plates.get(i) {
                 let now = g.target();
                 if now != shape {
+                    let _ = g.unbend();
+                    self.bent = None;
                     g.move_to(shape, if at_once { None } else { motion.panel() })?;
                 }
                 continue;
             }
+            self.unbend();
             let g = Glass::new(&self.gfx, (self.m.w as f32, self.m.h as f32))?;
             g.style(&self.style, &st.pal)?;
             g.set_anchor(0.5, if st.cfg.bar.edge == Edge::Bottom { 1.0 } else { 0.0 })?;
@@ -333,6 +340,36 @@ impl Overlay {
             self.plates.push((g, c));
         }
         Ok(())
+    }
+
+    /// The plates whose rims should bend what is behind them and do not yet.
+    pub fn to_bend(&self) -> Option<Vec<Shape>> {
+        (self.bent.is_none() && !self.plates.is_empty()).then(|| self.plates.iter().map(|p| p.0.target()).collect())
+    }
+    /// `pictures` are what `plates` show, or nothing when that is unknown; then it stays at plain glass.
+    pub fn bend(&mut self, st: &State, plates: &[Shape], pictures: Vec<Vec<u8>>) -> Result<()> {
+        if self.to_bend().as_deref() != Some(plates) {
+            return Ok(());
+        }
+        let mut layers = vec![];
+        for ((g, _), bgra) in self.plates.iter().zip(pictures) {
+            let r = g.target().rect;
+            let (w, h) = (r.w.ceil(), r.h.ceil());
+            let b = Bitmap::new(w as u32, h as u32, bgra);
+            let l = self.gfx.layer()?;
+            l.paint(w, h, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
+            g.bend(&l.brush().cast()?, &st.pal, w, h)?;
+            layers.push(l);
+        }
+        self.bent = Some(layers);
+        Ok(())
+    }
+    pub fn unbend(&mut self) {
+        if self.bent.take().is_some() {
+            for (g, _) in &self.plates {
+                let _ = g.unbend();
+            }
+        }
     }
 
     /// Keep maximised windows off the bar.

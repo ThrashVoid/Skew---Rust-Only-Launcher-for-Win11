@@ -114,7 +114,8 @@ fn draw_two(ui: &mut Ui) {
         ui.p.icon(if on { g::MOON } else { g::BELL }, quiet.cut_left(20.0), 17.0, c.dim);
         quiet.cut_left(12.0);
         ui.text(tr("Quiet"), quiet, 13.5, 500, c.text);
-        let high = a.h - 46.0;
+        // Whole rows, so that none is cut in half.
+        let high = ((a.h - 46.0) / 46.0).floor() * 46.0;
         lists(ui, &mut a, high);
     }
 }

@@ -254,7 +254,7 @@ impl Palette {
                 card: rgb(0xf7f5f3),
                 track: rgb(0xe7e4df),
                 well: rgb(0xece9e4),
-                raised: Color::WHITE,
+                raised: rgb(0xf0ede9),
                 glow: Color::BLACK.alpha(0.045),
                 line: rgb(0xeceae6),
                 accent: rgb(0x121212),

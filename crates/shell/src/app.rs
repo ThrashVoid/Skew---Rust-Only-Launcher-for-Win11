@@ -39,6 +39,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// The dock has held still, so its glass can bend what is behind.
+    Bend,
     Minute,
     Second,
     /// The clock on the bar tells the seconds.
@@ -588,6 +590,7 @@ impl App {
         for s in &mut self.screens {
             failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
         }
+        self.soon_bend();
         self.took(t, Some("  of it, the pictures".into()));
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
@@ -808,6 +811,7 @@ impl App {
                     self.look_around();
                 }
             }
+            Tick::Bend => self.bend(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Lean => self.dirty |= topic::VIEW,
@@ -1410,7 +1414,16 @@ impl App {
                     self.look();
                     self.restyle();
                 }
+                self.screens.iter_mut().for_each(|s| s.unbend());
                 self.dirty |= topic::WALL;
+            }
+            Msg::Bent(id, plates, pictures) => {
+                if self.bends(id) {
+                    let st = &self.st;
+                    if let Some(s) = self.screens.iter_mut().find(|s| s.m.id == id) {
+                        let _ = s.bend(st, &plates, pictures);
+                    }
+                }
             }
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
@@ -1475,6 +1488,33 @@ impl App {
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
         !self.st.look.transparency || self.st.cfg.look.solid()
+    }
+    /// Whether the dock on this screen is glass whose rim bends the light, with only the wallpaper behind it.
+    fn bends(&self, id: isize) -> bool {
+        self.st.cfg.look.design == skew_core::design::Design::Clear && !self.solid() && !self.wallpaper_glass() && !self.reached.contains(&id) && !self.covered.contains(&id)
+    }
+    /// Bent glass lies still, so it waits until the dock does, and goes when a window comes behind it.
+    fn soon_bend(&mut self) {
+        let mut wanted = false;
+        for i in 0..self.screens.len() {
+            if self.bends(self.screens[i].m.id) {
+                wanted |= self.screens[i].to_bend().is_some();
+            } else {
+                self.screens[i].unbend();
+            }
+        }
+        if !wanted {
+            self.cancel(Tick::Bend);
+        } else if !self.waiting(Tick::Bend) {
+            self.after(Tick::Bend, 450);
+        }
+    }
+    fn bend(&mut self) {
+        for s in &self.screens {
+            if let Some(plates) = s.to_bend().filter(|_| self.bends(s.m.id)) {
+                jobs::bend(&self.link, &s.m, s.scale, plates);
+            }
+        }
     }
     fn wallpaper_glass(&self) -> bool {
         let look = &self.st.cfg.look;
@@ -1662,7 +1702,7 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.look.design == skew_core::design::Design::Clear, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -1786,7 +1826,7 @@ impl App {
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
+            if wins::FOLLOW.load(Relaxed) && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
@@ -1830,6 +1870,7 @@ impl App {
             }
         }
         self.covered = covered;
+        self.soon_bend();
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -1843,7 +1884,7 @@ impl App {
             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+            let away = full || self.st.cfg.bar.hide == Hide::Always || self.st.cfg.bar.hide == Hide::Covered && self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
