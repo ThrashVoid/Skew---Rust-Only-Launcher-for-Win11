@@ -318,7 +318,11 @@ pub(super) fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
         let r = a.cut_top(ROW);
         let q = r.inset(0.0, 1.5);
         if i == st.selected {
-            ui.out.ring = Some((q, 13.0));
+            if c.design.classic() {
+                ui.out.ring = Some((q, 13.0));
+            } else {
+                ui.p.fill(q, c.design.kit().row, c.raised);
+            }
         }
         let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
         s.role = Role::Radio(i == st.selected);

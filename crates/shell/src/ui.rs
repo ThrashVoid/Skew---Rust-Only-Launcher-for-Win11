@@ -365,7 +365,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         h
     }
     pub fn card(&self, r: Rect) {
-        self.p.fill(r, 16.0, self.c.card);
+        self.p.fill(r, if self.c.design.classic() { 16.0 } else { self.c.design.kit().card }, self.c.card);
     }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
@@ -395,7 +395,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             Kind::Normal => (self.c.track, self.c.text),
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
-        let q = (r.h / 2.0).min(14.0);
+        let q = if self.c.design.classic() { (r.h / 2.0).min(14.0) } else { r.h / 2.0 };
         self.p.fill(r, q, bg);
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
@@ -437,14 +437,18 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.value = v;
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
-        self.p.fill(r, 12.0, self.c.well);
+        // Round at the ends in the themes, and in the theme's strongest colour.
+        let themed = !self.c.design.classic();
+        let (out, q) = if themed { (r.h / 2.0, r.h / 2.0 - 3.0) } else { (12.0, 9.5) };
+        let (front, ink) = if themed { (self.c.accent, self.c.on_accent) } else { (self.c.raised, self.c.text) };
+        self.p.fill(r, out, self.c.well);
         let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
-                self.p.fill(cell, 9.5, self.c.raised);
+                self.p.fill(cell, q, front);
             }
-            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { self.c.text } else { self.c.dim });
-            let s = self.spot(cell, label, 9.5, act.clone());
+            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { ink } else { self.c.dim });
+            let s = self.spot(cell, label, q, act.clone());
             s.role = Role::Radio(*on);
         }
     }
@@ -540,10 +544,11 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// The picture of the profile, or the first letter of the name.
     pub fn me(&self, r: Rect) {
+        let q = r.h * if self.c.design == Design::Cove { 0.5 } else { 0.3 };
         match self.st.picture() {
-            Some(b) => self.p.image(&b, r, r.h * 0.3, 1.0),
+            Some(b) => self.p.image(&b, r, q, 1.0),
             None => {
-                self.p.fill(r, r.h * 0.3, self.c.accent);
+                self.p.fill(r, q, self.c.accent);
                 let initial: String = self.st.name().chars().next().unwrap_or('S').to_uppercase().collect();
                 self.center(&initial, r, r.h * 0.45, 600, self.c.on_accent);
             }

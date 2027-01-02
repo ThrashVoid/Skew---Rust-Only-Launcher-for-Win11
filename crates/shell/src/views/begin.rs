@@ -65,12 +65,17 @@ fn cap(ui: &Ui, right: f32, y: f32, key: &str) {
     ui.p.stroke(k, 7.0, 1.0, ui.c.line.mix(ui.c.faint, 0.25));
     ui.center(key, k, 11.5, 500, ui.c.dim);
 }
+fn sign(ui: &mut Ui, r: Rect, glyph: char, label: &str, act: Act) {
+    let c = ui.c;
+    ui.p.icon(glyph, r, if c.design == Design::Graphite { 16.0 } else { 19.0 }, if c.design == Design::Graphite { c.dim } else { c.text });
+    ui.spot(r, label, r.h / 2.0, act).tip = Some(label.into());
+}
 fn power(ui: &mut Ui, r: Rect) {
     // Behind a menu, so that no single click turns the computer off.
-    ui.icon_button(r, g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))).tip = Some(tr("Power").into());
+    sign(ui, r, g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
 }
 fn settings(ui: &mut Ui, r: Rect) {
-    ui.icon_button(r, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))).tip = Some(tr("Settings").into());
+    sign(ui, r, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
 }
 /// The list, or what was found.
 fn middle(ui: &mut Ui, a: Rect, foot: Rect) {
@@ -102,7 +107,7 @@ fn graphite(ui: &mut Ui) {
     ui.spot(r, &label, 10.0, Act::Show(if all { Show::Pins } else { Show::Apps }));
     let y = foot.cy() - 17.0;
     power(ui, rect(foot.right() - 48.0, y, 34.0, 34.0));
-    ui.icon_button(rect(foot.right() - 83.0, y, 34.0, 34.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock)).tip = Some(tr("Lock").into());
+    sign(ui, rect(foot.right() - 83.0, y, 34.0, 34.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
 }
 
 fn clear(ui: &mut Ui) {
@@ -227,7 +232,7 @@ fn cove(ui: &mut Ui) {
     a.cut_bottom(12.0);
     power(ui, foot.cut_right(40.0).center(38.0, 38.0));
     let b = foot.cut_right(40.0).center(38.0, 38.0);
-    ui.icon_button(b, g::STORE, tr("Store"), Act::Open(What::Market)).tip = Some(tr("Store").into());
+    sign(ui, b, g::STORE, tr("Store"), Act::Open(What::Market));
     settings(ui, foot.cut_right(40.0).center(38.0, 38.0));
     foot.cut_right(8.0);
     ui.p.fill(foot, 23.0, c.well);
@@ -351,6 +356,8 @@ fn tools(st: &State) -> Vec<Item> {
     if !st.cfg.search.tools {
         return vec![];
     }
+    // Pinned already, if it opens ours.
+    let files = st.folders && pinned(st).iter().any(|p| p.eq_ignore_ascii_case(skew_core::tasks::EXPLORER));
     let all = [
         (Sort::Files, tr("Files"), Act::Files),
         (Sort::Tasks, tr("Task Manager"), Act::Tasks),
@@ -360,7 +367,7 @@ fn tools(st: &State) -> Vec<Item> {
         (Sort::Shield, tr("Debloat"), Act::Debloat),
         (Sort::Settings, tr("Settings"), Act::Open(What::Settings(Page::General))),
     ];
-    all.into_iter().map(|(k, name, act)| Item { pic: Pic::Kind(k), name: name.into(), note: String::new(), act, alt: Act::None }).collect()
+    all.into_iter().skip(files as usize).map(|(k, name, act)| Item { pic: Pic::Kind(k), name: name.into(), note: String::new(), act, alt: Act::None }).collect()
 }
 
 /// What the list in the middle holds.
@@ -509,7 +516,7 @@ fn tile_of(ui: &mut Ui, r: Rect, i: &Item, named: bool) {
     }
     pic(ui, i, p);
     if named {
-        ui.center(&i.name, rect(r.x + 6.0, p.bottom() + 6.0, r.w - 12.0, 20.0), 13.0, 500, c.text);
+        ui.center(&i.name, rect(r.x + 2.0, p.bottom() + 6.0, r.w - 4.0, 20.0), 13.0, 500, c.text);
     }
 }
 
