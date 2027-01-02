@@ -627,6 +627,9 @@ impl App for Studio {
         self.side(ui, side.inset(22.0, if head() == 52.0 && !ui.classic() { 14.0 } else { 6.0 }));
         a.cut_left(12.0);
         a.cut_right(8.0);
+        if !ui.classic() && head() == 52.0 {
+            a.cut_top(8.0);
+        }
         let (list, n) = match self.page {
             Page::Walls => ("walls", self.choices().len() + 1),
             Page::Widgets => ("kinds", Kind::ALL.len()),

@@ -8,6 +8,7 @@ use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
 use skew_core::color::{Color, Palette};
 use skew_core::config::{Config, MotionSpeed, MotionStyle, Skin};
+use skew_core::design::Design;
 use skew_core::edit::{Move, TextBox};
 use skew_core::pixel;
 use skew_core::{i18n, profile, rect, Rect};
@@ -576,15 +577,17 @@ impl<A: App> Host<A> {
         self.glass &= set(DWMWA_SYSTEMBACKDROP_TYPE, kind.0).is_ok();
         let _ = set(DWMWA_USE_HOSTBACKDROPBRUSH, (self.glass && own) as i32);
         let _ = set(DWMWA_BORDER_COLOR, if own { DWMWA_COLOR_NONE } else { DWMWA_COLOR_DEFAULT } as i32);
-        let v = std::env::var("SKEW_FRAME").unwrap_or_default();
-        let side = if own && v != "wide" { 0 } else { -1 };
-        let _ = set(DWMWA_NCRENDERING_POLICY, if own && v == "none" { DWMNCRP_DISABLED.0 } else { DWMNCRP_USEWINDOWSTYLE.0 });
+        let side = if own { 0 } else { -1 };
+        // Windows would draw a line along the whole upper edge, past the round corners, and a shadow with square ones.
+        let _ = set(DWMWA_NCRENDERING_POLICY, if own { DWMNCRP_DISABLED.0 } else { DWMNCRP_USEWINDOWSTYLE.0 });
         let _ = unsafe { DwmExtendFrameIntoClientArea(hwnd(self.window), &MARGINS { cxLeftWidth: side, cxRightWidth: side, cyTopHeight: side, cyBottomHeight: side }) };
         if self.glass && own {
             self.behind.SetBrush(&self.gfx.compositor.CreateHostBackdropBrush()?)?;
         }
         self.behind.SetIsVisible(self.glass && own)?;
-        self.rim.color(&self.gfx, self.c.rim)?;
+        // Without a shadow a white window needs a line that can be seen on white.
+        let rim = if self.c.design == Design::Daylight { Color::BLACK.alpha(0.14) } else { self.c.rim };
+        self.rim.color(&self.gfx, rim)?;
         // With "Show accent color on title bars" Windows paints a strip in that colour where its own caption would be,
         // under what we draw. The documentation names this value only for borders; scripts/top-test.ps1 shows that it works here.
         let _ = set(DWMWA_CAPTION_COLOR, DWMWA_COLOR_NONE as i32);
