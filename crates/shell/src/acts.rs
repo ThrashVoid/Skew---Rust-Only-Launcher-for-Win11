@@ -293,6 +293,10 @@ impl App {
                 self.st.day = d;
                 self.dirty |= topic::VIEW;
             }
+            Act::Words => {
+                self.st.reading ^= true;
+                self.dirty |= topic::VIEW;
+            }
             Act::Month => {
                 self.st.month ^= true;
                 self.dirty |= topic::VIEW;

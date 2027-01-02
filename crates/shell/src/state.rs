@@ -252,6 +252,8 @@ pub enum Act {
     CopyCode,
     Day(Date),
     Month,
+    /// The words of the song, or its cover.
+    Words,
     EventDelete(usize),
     Field(Field),
     Submit(Field),
@@ -481,6 +483,8 @@ pub struct State {
     /// The words of a song, and which one it is.
     pub words: Vec<Line>,
     pub words_for: Option<Song>,
+    /// The music panel of a theme shows them instead of the cover.
+    pub reading: bool,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -611,6 +615,7 @@ impl State {
             track: None,
             words: vec![],
             words_for: None,
+            reading: false,
             players: vec![],
             cover: None,
             levels: Default::default(),

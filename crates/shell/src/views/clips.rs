@@ -148,8 +148,10 @@ fn actions(ui: &mut Ui, i: &StashItem, q: Rect) {
 /// Makes a place in the list behave: choose, paste, menu, drag.
 fn choice(ui: &mut Ui, i: &StashItem, q: Rect, radius: f32, n: usize) {
     let on = n == ui.st.selected;
-    if on {
+    if on && ui.c.design.classic() || on && grid(ui.st) {
         ui.out.ring = Some((q, radius));
+    } else if on {
+        ui.p.fill(q, radius, ui.c.raised);
     }
     let label = format!("{}, {}", title(i), ago(ui.st, i.at));
     let s = ui.spot(q, &label, radius, Act::Paste(i.id));

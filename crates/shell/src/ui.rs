@@ -429,7 +429,12 @@ impl<'a, 'p> Ui<'a, 'p> {
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
         self.p.fill(fill, q, self.c.accent);
         if let Some(gl) = glyph {
-            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
+            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(if self.c.design.classic() { 17.0 } else { 20.0 }), self.c.on_accent);
+        }
+        if !self.c.design.classic() && r.h > 30.0 && r.w > 160.0 {
+            // The number lies on the filled part as soon as that reaches it.
+            let ink = if fill.right() > r.right() - 24.0 { self.c.on_accent } else { self.c.dim };
+            self.right(&format!("{:.0}", v * 100.0), r.inset(16.0, 0.0), 13.0, 500, ink);
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;

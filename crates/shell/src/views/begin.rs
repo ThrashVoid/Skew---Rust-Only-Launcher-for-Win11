@@ -270,7 +270,7 @@ fn two(ui: &Ui, r: Rect, title: &str, sub: &str) {
     ui.text(sub, rect(r.x, r.cy(), r.w, 19.0), 13.0, 400, ui.c.dim);
 }
 /// The song with its cover and one button.
-fn player(ui: &mut Ui, r: Rect, round: f32) {
+pub(super) fn player(ui: &mut Ui, r: Rect, round: f32) {
     let st = ui.st;
     let Some(t) = &st.track else { return };
     let mut a = r;
@@ -282,7 +282,7 @@ fn player(ui: &mut Ui, r: Rect, round: f32) {
     a.cut_left(14.0);
     let b = a.cut_right(40.0).center(40.0, 40.0);
     two(ui, a, &t.title, if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist });
-    ui.spot(rect(r.x, r.y, r.w - 44.0, r.h), &t.title, round, Act::Open(What::Home));
+    ui.spot(rect(r.x, r.y, r.w - 44.0, r.h), &t.title, round, Act::Open(What::Lyrics));
     ui.p.icon(if t.playing { g::PAUSE } else { g::PLAY }, b, 18.0, ui.c.text);
     ui.spot(b, if t.playing { tr("Pause") } else { tr("Play") }, 20.0, Act::Media(Cmd::Toggle));
 }
@@ -400,7 +400,7 @@ fn blocks(st: &State) -> Vec<Block> {
                 if let Some(t) = &st.track {
                     let secs = t.now() as i64;
                     let note = if t.playing { format!("{}:{:02}", secs / 60, secs % 60) } else { tr("Paused").into() };
-                    rows.push(Item { pic: Pic::Sign(g::MUSIC), name: t.title.clone(), note, act: Act::Open(What::Home), alt: Act::None });
+                    rows.push(Item { pic: Pic::Sign(g::MUSIC), name: t.title.clone(), note, act: Act::Open(What::Lyrics), alt: Act::None });
                 }
                 if let Some((at, title)) = upcoming(st) {
                     let note = format!("{}, {}", st.clock(minutes(at)), within(st, at));
