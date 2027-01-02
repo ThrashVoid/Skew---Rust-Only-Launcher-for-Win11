@@ -4,9 +4,9 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
 use crate::gfx::Gfx;
-use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Palette};
-use smooth_shapes::{rect, Rect};
+use skew_motion::{Animated, Spring};
+use skew_shapes::color::{Color, Palette};
+use skew_shapes::{pixel, rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -41,6 +41,16 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    blocks: Option<Blocks>,
+}
+
+/// What a piece is covered with in the blocky look, instead of glass.
+struct Blocks {
+    ground: CompositionBrush,
+    turf: CompositionBrush,
+    /// Height of the grass, and of a piece too low for it.
+    high: (f32, f32),
+    rim: CompositionNineGridBrush,
 }
 
 impl GlassStyle {
@@ -48,15 +58,57 @@ impl GlassStyle {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
-        let px = shadow_pixels(n, reach, corner, strength);
+        let blocky = gfx.shared.blocky();
+        let px = if blocky.is_some() { hard_shadow(n, reach, (4.0 * scale).round(), strength) } else { shadow_pixels(n, reach, corner, strength) };
         let layer = gfx.layer()?;
         layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
         layer.stretch()?;
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        let blocks = blocky.map(|p| Blocks::new(gfx, &p, scale)).transpose()?;
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, blocks })
     }
+}
+
+impl Blocks {
+    fn new(gfx: &Rc<Gfx>, p: &Palette, scale: f32) -> Result<Blocks> {
+        let c = &gfx.compositor;
+        let k = (pixel::CELL * scale).round().max(1.0);
+        let rim = gfx.layer()?;
+        let n = k * 8.0;
+        rim.paint(n / scale, n / scale, scale, |q| q.rim(q.area(), p))?;
+        rim.stretch()?;
+        let nine = c.CreateNineGridBrush()?;
+        nine.SetInsets(k * 3.0)?;
+        nine.SetIsCenterHollow(true)?;
+        nine.SetSource(rim.brush())?;
+        Ok(Blocks { ground: tiles(gfx, &pixel::ground(p), pixel::TILE, k)?, turf: tiles(gfx, &pixel::turf(p), pixel::TURF, k)?, high: (pixel::TURF as f32 * k, crate::pixel::LOW * scale), rim: nine })
+    }
+}
+/// A brush that repeats a picture `TILE` cells wide and `high` cells high, each cell `k` points large.
+pub fn tiles(gfx: &Rc<Gfx>, bgra: &[u8], high: usize, k: f32) -> Result<CompositionBrush> {
+    let c = &gfx.compositor;
+    let n = k as usize;
+    let mut px = Vec::with_capacity(bgra.len() * n * n);
+    for row in bgra.chunks(pixel::TILE * 4) {
+        let wide: Vec<u8> = row.as_chunks::<4>().0.iter().flat_map(|p| std::iter::repeat_n(*p, n).flatten()).collect();
+        (0..n).for_each(|_| px.extend_from_slice(&wide));
+    }
+    let (w, h) = (pixel::TILE * n, high * n);
+    let l = gfx.layer()?;
+    l.paint(w as f32, h as f32, 1.0, |p| p.raw(w as u32, h as u32, &px))?;
+    let src = CompositionEffectSourceParameter::Create(h!("tile"))?;
+    let brush = c.CreateEffectFactory(&Effect::tiled(src.cast::<IGraphicsEffectSource>()?))?.CreateBrush()?;
+    brush.SetSourceParameter(h!("tile"), l.brush())?;
+    brush.cast()
+}
+
+/// A shadow with an edge, like that of a block.
+fn hard_shadow(n: u32, reach: f32, out: f32, strength: f32) -> Vec<u8> {
+    let inside = |v: u32| (reach - out..n as f32 - reach + out).contains(&(v as f32 + 0.5));
+    let a = (strength * 0.34 * 255.0) as u8;
+    (0..n * n).flat_map(|i| [0, 0, 0, if inside(i % n) && inside(i / n) { a } else { 0 }]).collect()
 }
 
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
@@ -86,7 +138,12 @@ pub struct Shape {
     pub radius: f32,
 }
 
+const PLACE: &str = "Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)";
+const EXTENT: &str = "Vector2(g.w, g.h)";
+
 pub struct Glass {
+    /// It lies on other glass and only holds what is in it: no backdrop, no tint, no rim and no shadow.
+    bare: Cell<bool>,
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,
     props: CompositionPropertySet,
@@ -106,6 +163,8 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// What is behind, as it looks through glass with a thick rim. It lies over the plain backdrop.
+    bent: RefCell<Option<SpriteVisual>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -124,13 +183,12 @@ impl Glass {
         };
         const POS: &str = "Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)";
         let pos2 = expr(&HSTRING::from(POS))?;
-        let pos3 = expr(&HSTRING::from("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?;
-        let size = expr(h!("Vector2(g.w, g.h)"))?;
+        let (place, extent) = (expr(&HSTRING::from(PLACE))?, expr(&HSTRING::from(EXTENT))?);
         let radius = expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?;
 
         let geo = c.CreateRoundedRectangleGeometry()?;
         geo.StartAnimation(h!("Offset"), &pos2)?;
-        geo.StartAnimation(h!("Size"), &size)?;
+        geo.StartAnimation(h!("Size"), &extent)?;
         geo.StartAnimation(h!("CornerRadius"), &radius)?;
 
         let root = c.CreateContainerVisual()?;
@@ -138,10 +196,12 @@ impl Glass {
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+        // Otherwise a point of the screen is either inside or outside the round corners, and they get steps.
+        body.SetBorderMode(CompositionBorderMode::Soft)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
-            v.StartAnimation(h!("Offset"), &pos3)?;
-            v.StartAnimation(h!("Size"), &size)?;
+            v.StartAnimation(h!("Offset"), &place)?;
+            v.StartAnimation(h!("Size"), &extent)?;
             body.Children()?.InsertAtTop(v)?;
         }
         let content = c.CreateContainerVisual()?;
@@ -165,6 +225,7 @@ impl Glass {
         kids.InsertAtTop(&above)?;
         root.SetIsVisible(false)?;
         Ok(Glass {
+            bare: Cell::new(false),
             gfx: gfx.clone(),
             root,
             props,
@@ -181,6 +242,7 @@ impl Glass {
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            bent: RefCell::new(None),
         })
     }
 
@@ -188,8 +250,8 @@ impl Glass {
     /// without this the text underneath would shine through. Call it before `style`.
     pub fn over(&self) -> Result<()> {
         let v = self.gfx.compositor.CreateSpriteVisual()?;
-        v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-        v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(PLACE))?)?;
+        v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(EXTENT))?)?;
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
         Ok(())
@@ -201,17 +263,49 @@ impl Glass {
         Ok(x)
     }
 
+    /// Whether only the content shows. Call it before `style`.
+    pub fn set_bare(&self, bare: bool) {
+        self.bare.set(bare);
+    }
+    /// Raw blur washes colours out; put some life back.
+    fn lively(&self, behind: &CompositionBrush, p: &Palette) -> Result<CompositionBrush> {
+        let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+        let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+        let brush = self.gfx.compositor.CreateEffectFactory(&fx)?.CreateBrush()?;
+        brush.SetSourceParameter(h!("behind"), behind)?;
+        brush.cast()
+    }
+    /// Show a picture of what is behind, bent at the rim, in place of the plain backdrop. It is as large as the glass
+    /// was when it was asked for, so it has to go as soon as that changes.
+    pub fn bend(&self, picture: &CompositionBrush, p: &Palette, w: f32, h: f32) -> Result<()> {
+        self.unbend()?;
+        let v = self.gfx.compositor.CreateSpriteVisual()?;
+        v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(PLACE))?)?;
+        v.SetSize(Vector2 { X: w, Y: h })?;
+        v.SetBrush(&self.lively(picture, p)?)?;
+        self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
+        fade(&v, Some(0.0), 1.0, Duration::from_millis(140), Duration::ZERO)?;
+        self.bent.replace(Some(v));
+        Ok(())
+    }
+    pub fn unbend(&self) -> Result<()> {
+        if let Some(v) = self.bent.take() {
+            v.Parent()?.Children()?.Remove(&v)?;
+        }
+        Ok(())
+    }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        for v in [&self.backdrop, &self.tint, &self.shadow] {
+            v.SetIsVisible(!self.bare.get())?;
+        }
+        if self.bare.get() {
+            return self.rim.SetIsVisible(false);
+        }
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
-                    // Raw blur washes colours out; put some life back.
-                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                    brush.SetSourceParameter(h!("behind"), &behind)?;
-                    self.backdrop.SetBrush(&brush)?;
+                    self.backdrop.SetBrush(&self.lively(&behind.cast()?, p)?)?;
                 } else {
                     self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
                 }
@@ -237,8 +331,8 @@ impl Glass {
             self.backdrop.SetOffset(Vector3::default())?;
             self.backdrop.SetSize(self.rim.Size()?)?;
         } else {
-            self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-            self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+            self.backdrop.StartAnimation(h!("Offset"), &expr(&HSTRING::from(PLACE))?)?;
+            self.backdrop.StartAnimation(h!("Size"), &expr(&HSTRING::from(EXTENT))?)?;
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
@@ -247,11 +341,28 @@ impl Glass {
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
         self.tint.SetBrush(&tint)?;
 
+        // They lie on the tint, so whatever happens to it happens to them.
+        let on = self.tint.Children()?;
+        on.RemoveAll()?;
+        self.rim.SetIsVisible(s.blocks.is_none())?;
+        if let Some(b) = &s.blocks {
+            self.tint.SetBrush(&b.ground)?;
+            let (high, low) = b.high;
+            for (brush, size) in [(&b.rim.cast::<CompositionBrush>()?, EXTENT.to_string()), (&b.turf, format!("Vector2(g.w, g.h < {low} ? 0 : {high})"))] {
+                let v = c.CreateSpriteVisual()?;
+                v.SetBrush(brush)?;
+                v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(size))?)?;
+                on.InsertAtTop(&v)?;
+            }
+        }
+
+        // Light falls on glass from above. What is not glass has a plain line around it.
+        let low = if p.design.glass() { 0.3 } else { 1.0 };
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
+        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * low)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
         self.shadow.SetBrush(&s.shadow)?;
@@ -277,7 +388,7 @@ impl Glass {
 
     fn numbers(&self, s: Shape) -> [f32; 5] {
         let (ax, ay) = self.anchor.get();
-        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
+        [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, if self.gfx.shared.blocky().is_some() { 0.0 } else { s.radius }]
     }
 
     /// Change the resting point without moving anything.
@@ -384,6 +495,20 @@ impl Glass {
         self.fade_until.set(Some(Instant::now() + time));
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
         zoom(&self.root, None, 0.96, time)
+    }
+    /// Go while it is still on its way somewhere: solid for the better part of the time.
+    pub fn fade_out(&self, time: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + time));
+        let c = &self.gfx.compositor;
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        a.InsertKeyFrame(0.6, 1.0)?;
+        a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease(c)?)?;
+        a.SetDuration(span(time))?;
+        self.root.StartAnimation(h!("Opacity"), &a)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {

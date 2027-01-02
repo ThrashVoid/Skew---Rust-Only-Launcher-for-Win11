@@ -1,14 +1,16 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -19,7 +21,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
       - uses: actions/cache@v4
         with:
           path: |
@@ -28,17 +30,558 @@ jobs:
             target
           key: check-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --all --check
+      - run: python scripts/licenses.py --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
+      # How long Windows takes to pack what an exact cut needs.
+      - run: cargo test --locked -p skew-play --lib -- --nocapture
+      - run: cargo test --locked -p skew-platform the_first_request -- --ignored --nocapture
+      - run: cargo test --locked -p skew-platform a_hook_that_was_taken_away -- --ignored --nocapture
 
-  release:
+  # The file explorer, a workspace of its own. Building it takes half an hour, so it is only built when something in it has changed.
+  skewfiles:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell
-      - run: target\release\smooth.exe --version
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: skewfiles.exe
+          key: skewfiles-${{ hashFiles('explorer/**') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        working-directory: explorer
+        # RUSTFLAGS would replace the flags in explorer/.cargo/config.toml, which build the C runtime in.
+        run: |
+          Remove-Item Env:RUSTFLAGS
+          rustup toolchain install --no-self-update
+          cargo build --release --locked -p rf-app
+          Copy-Item target\release\skewfiles.exe ..
+      - run: |
+          $v = .\skewfiles.exe --version | Out-String
+          "$v $((Get-Item skewfiles.exe).Length) bytes, $((Get-FileHash skewfiles.exe).Hash)"
+          if ($v -notmatch "^Skew Files \d") { throw "it does not start" }
       - uses: actions/upload-artifact@v4
         with:
-          name: smooth-x64
-          path: target/release/smooth.exe
+          name: skewfiles-x64
+          path: skewfiles.exe
+          if-no-files-found: error
+
+  # Its own tests, also only when something in it has changed.
+  skewfiles-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: tested
+        with:
+          path: tested.txt
+          key: skewfiles-tested-${{ hashFiles('explorer/**') }}
+      - if: steps.tested.outputs.cache-hit != 'true'
+        working-directory: explorer
+        run: |
+          Remove-Item Env:RUSTFLAGS
+          rustup toolchain install --no-self-update
+          cargo test --workspace --locked --no-fail-fast
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Content ..\tested.txt "$(Get-Date)"
+
+  build:
+    needs: skewfiles
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skewfiles-x64
+          path: files
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
+      # After an update Skew puts only the explorer with exactly this checksum in place.
+      - run: |
+          $env:SKEW_FILES_SUM = (Get-FileHash files\skewfiles.exe).Hash.ToLower()
+          cargo build --release --locked -p skew-shell
+          if (-not (Select-String -Path target\release\skew.exe -Pattern $env:SKEW_FILES_SUM -SimpleMatch -Quiet)) { throw "the checksum is not in it" }
+      - run: target\release\skew.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skew-x64
+          path: target/release/skew.exe
+          if-no-files-found: error
+      # The window the bigger parts share, with nothing behind it. Tried on a real desktop like Skew itself.
+      - run: cargo build --profile fast --locked -p skew-window --example gallery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery
+          path: target/fast/examples/gallery.exe
+      # Says that a song is playing, for the test of the lyrics.
+      - run: cargo build --profile fast --locked -p skew-platform --example player
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player
+          path: target/fast/examples/player.exe
+      - run: cargo build --profile fast --locked -p skew-tasks --example tasks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tasks
+          path: target/fast/examples/tasks.exe
+      - run: cargo build --profile fast --locked -p skew-video --example video
+      - run: cargo build --profile fast --locked -p skew-cut --example cut
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: |
+            target/fast/examples/video.exe
+            target/fast/examples/cut.exe
+      - run: cargo build --profile fast --locked -p skew-view --example view
+      - uses: actions/upload-artifact@v4
+        with:
+          name: view
+          path: target/fast/examples/view.exe
+      - run: cargo build --profile fast --locked -p skew-debloat --example debloat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debloat
+          path: target/fast/examples/debloat.exe
+      - run: cargo build --profile fast --locked -p skew-desktop --example desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wallpaper
+          path: target/fast/examples/desktop.exe
+      - name: Draw every view
+        run: |
+          mkdir views | Out-Null
+          foreach ($v in "scene","bar","bar-full","home","home-lyrics","lyrics","start","start-compact","search","search-compact","market","market-app","market-shot","market-busy","quick","settings-general","settings-windows","settings-found","settings-look","settings-bar","settings-laptop","settings-voidpad","voidpad-held","voidpad-app","voidpad-mouse","pill-next","settings-search","settings-keys","crop","settings-about","power","welcome0","welcome1","welcome2","welcome3") {
+            foreach ($t in "dark","light") { .\target\release\skew.exe --render $v "views\$v-$t.png" $t scale=2 2>&1 | Write-Host }
+          }
+          foreach ($t in "dark","light") { foreach ($l in "clear","colourful","plain") { .\target\release\skew.exe --render scene "views\scene-$l-$t.png" $t look=$l 2>&1 | Write-Host } }
+          foreach ($l in "de","ru") { foreach ($v in "look","bar","windows") { .\target\release\skew.exe --render settings-$v "views\settings-$v-$l.png" dark $l 2>&1 | Write-Host } }
+          foreach ($t in "dark","light") { .\target\fast\examples\gallery.exe "views\gallery-$t.png" $t 2>&1 | Write-Host }
+          .\target\fast\examples\gallery.exe "views\gallery-asks.png" dark ask 2>&1 | Write-Host
+          foreach ($t in "dark","light") { foreach ($v in "main","open","warn") { .\target\fast\examples\tasks.exe --picture "views\tasks-$v-$t.png" $t $v 2>&1 | Write-Host } }
+          foreach ($l in "de","ru") { .\target\fast\examples\tasks.exe --picture "views\tasks-warn-$l.png" $l warn small 2>&1 | Write-Host }
+          foreach ($t in "dark","light") { .\target\fast\examples\video.exe --picture "views\video-$t.png" crates\video\tests\valley.mp4 $t saved 2>&1 | Write-Host }
+          .\target\fast\examples\video.exe --picture "views\video-empty-dark.png" none empty 2>&1 | Write-Host
+          foreach ($l in "de","ru") { .\target\fast\examples\video.exe --picture "views\video-small-$l.png" crates\video\tests\valley.mp4 $l small 2>&1 | Write-Host }
+          foreach ($t in "dark","light") { foreach ($v in "photo","film") { .\target\fast\examples\view.exe --picture "views\view-$v-$t.png" crates\video\tests\valley.mp4 $v $t 2>&1 | Write-Host } }
+          foreach ($v in "empty","bad") { .\target\fast\examples\view.exe --picture "views\view-$v-de.png" none $v de 2>&1 | Write-Host }
+          foreach ($v in "photo","film") { .\target\fast\examples\view.exe --picture "views\view-$v-small-ru.png" crates\video\tests\valley.mp4 $v ru small 2>&1 | Write-Host }
+          foreach ($t in "dark","light") { foreach ($v in "main","review","apps","undo") { .\target\fast\examples\debloat.exe --picture "views\debloat-$v-$t.png" $t $v 2>&1 | Write-Host } }
+          foreach ($l in "de","ru") { .\target\fast\examples\debloat.exe --picture "views\debloat-main-$l.png" $l small 2>&1 | Write-Host }
+          .\target\fast\examples\desktop.exe --picture "views\desktop-skin.png" skin (Resolve-Path crates\desktop\examples\skins).Path "Tryout\Tryout.ini" 2>&1 | Write-Host
+          foreach ($v in "folds","ridges","snow","ink","choose","sound","turns","pauses","widgets","skins","sheet") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v.png" $v 2>&1 | Write-Host }
+          .\target\fast\examples\desktop.exe --picture "views\desktop-choose-light-de.png" choose light de 2>&1 | Write-Host
+          foreach ($v in "sound","turns","pauses","skins") { .\target\fast\examples\desktop.exe --picture "views\desktop-$v-light-ru.png" $v light ru 2>&1 | Write-Host }
+          .\target\fast\examples\desktop.exe --picture "views\desktop-sheet-light.png" sheet light 2>&1 | Write-Host
+          # The blocky look.
+          foreach ($v in "scene","home","start","quick","settings-look","settings-bar","market","welcome1") {
+            .\target\release\skew.exe --render $v "views\$v-pixel.png" dark pixel scale=2 2>&1 | Write-Host
+          }
+          foreach ($v in "scene","home","quick") { .\target\release\skew.exe --render $v "views\$v-pixel-light.png" light pixel scale=2 2>&1 | Write-Host }
+          .\target\release\skew.exe --render scene "views\scene-pixel-small.png" dark pixel 2>&1 | Write-Host
+          $env:SKEW_SKIN = "pixel"
+          .\target\fast\examples\tasks.exe --picture "views\tasks-main-pixel.png" dark main 2>&1 | Write-Host
+          .\target\fast\examples\video.exe --picture "views\video-pixel.png" crates\video\tests\valley.mp4 dark saved 2>&1 | Write-Host
+          .\target\fast\examples\view.exe --picture "views\view-film-pixel.png" crates\video\tests\valley.mp4 film dark 2>&1 | Write-Host
+          .\target\fast\examples\debloat.exe --picture "views\debloat-main-pixel.png" dark main 2>&1 | Write-Host
+          exit 0
+      - run: .\scripts\show-pictures.ps1 views *pixel*.png
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 views view-*.png
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 views desktop-skin*.png
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 views settings-*.png
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 views scene-*.png
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: views
+          path: views
+
+  # The very file people will get, on a real desktop. GitHub has Windows 11 only on ARM, where it runs x64 programs
+  # through emulation, so times measured there are longer than on a normal computer.
+  desktop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        part: [basics, blocks, shortcuts, lyrics, kill, laptop, install]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: gallery
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
+          path: bin
+      - run: .\scripts\desktop-test.ps1 -Exe bin\skew.exe -Out desktop -Part ${{ matrix.part }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: ${{ always() && contains(fromJSON('["basics", "blocks", "shortcuts", "lyrics"]'), matrix.part) }}
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-${{ matrix.part }}
+          path: desktop
+
+  # What people download: the same skew.exe inside a setup.
+  setup:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
+          path: bin
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+      - run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          makensis -V2 -WX -DEXE="$PWD/bin/skew.exe" -DFILES="$PWD/bin/skewfiles.exe" -DVERSION="$version" -DOUTFILE="$PWD/Skew-Setup.exe" installer/skew.nsi
+          ls -l Skew-Setup.exe bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skew-setup
+          path: Skew-Setup.exe
+          if-no-files-found: error
+
+  # Installing, updating, moving and removing.
+  installer:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: skew-setup
+          path: bin
+      - run: New-Item -ItemType Directory alone; Copy-Item bin\skew.exe alone
+        shell: pwsh
+      - run: .\scripts\setup-test.ps1 -Setup bin\Skew-Setup.exe -Exe alone\skew.exe -Files bin\skewfiles.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # An installed Skew updates itself with this setup, from a GitHub that the test plays.
+  update:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files-x64,-setup}"
+          merge-multiple: true
+          path: bin
+      - run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          .\scripts\update-test.ps1 -Setup bin\Skew-Setup.exe -Files bin\skewfiles.exe -Version $version -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # Everything with the real mouse, on screens of different scales. With a hand on the mouse is how people use it.
+  mouse:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        scale: [100, 150]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
+          path: bin
+      - run: .\scripts\mouse-test.ps1 -Exe bin\skew.exe -Out desktop -Scale ${{ matrix.scale }}
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # The top of every window with coloured title bars turned on in Windows, at three sizes; every switch in the settings; and that all follows the wallpaper.
+  looks:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        test: [start, themes, apps, top, switches, music, memory, colour]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
+          path: bin
+      - run: .\scripts\${{ matrix.test }}-test.ps1 -Exe bin\skew.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # The task manager, among other things on a computer that has far too much to do.
+  tasks:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tasks
+          path: bin
+      - run: .\scripts\tasks-test.ps1 -Exe bin\tasks.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-tasks
+          path: desktop
+
+  # The video editor: opens, plays, cuts and saves a real video with the keyboard.
+  video:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: video
+          path: bin
+      - run: .\scripts\video-test.ps1 -Exe bin\video.exe -Cut bin\cut.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-video
+          path: desktop
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # With [cold] in the message of a commit: the first video ever on a computer, on eight of them each. What takes long
+  # there is rare, so that one run says little.
+  cold-build:
+    if: contains(github.event.head_commit.message, '[cold]')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update
+      - run: cargo build --profile fast --locked -p skew-video --example video
+      - run: cargo build --profile fast --locked -p skew-cut --example cut
+      - run: cargo build --profile fast --locked -p skew-view --example view
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cold
+          path: |
+            target/fast/examples/video.exe
+            target/fast/examples/cut.exe
+            target/fast/examples/view.exe
+  cold:
+    needs: cold-build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [video, view]
+        run: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cold
+          path: bin
+      - run: |
+          if ("${{ matrix.part }}" -eq "video") { .\scripts\video-test.ps1 -Exe bin\video.exe -Cut bin\cut.exe -Out desktop }
+          else { .\scripts\view-test.ps1 -Exe bin\view.exe -Out desktop }
+        shell: pwsh
+
+  # The viewer: goes through a folder of pictures, zooms, deletes and brings back, and plays a film with subtitles.
+  view:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: view
+          path: bin
+      - run: .\scripts\view-test.ps1 -Exe bin\view.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-view
+          path: desktop
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh
+
+  # Videos of many kinds, cut by us and unpacked by FFmpeg, picture by picture.
+  cut:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
+      - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
+      - run: cargo test -p skew-cut --locked -- --include-ignored
+
+  # Changes nearly everything the debloat tools can change on a real Windows, ends them halfway, and looks whether all of it comes back.
+  debloat:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: debloat
+          path: bin
+      - run: .\scripts\debloat-test.ps1 -Exe bin\debloat.exe -Out desktop
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-debloat
+          path: desktop
+
+  # What lies behind the icons: that it stays there, stops when nobody can see it, and leaves no trace.
+  wallpaper:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wallpaper
+          path: bin
+      - run: .\scripts\wallpaper-test.ps1 -Exe bin\desktop.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop 9-wallpaper-skin*.png
+        if: always()
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}-wallpaper
+          path: desktop
+
+  # Pictures for the README and for whoever reviews a change. Only when the commit asks for it with [pictures].
+  pictures:
+    needs: [build, desktop, tasks, video, view, debloat, wallpaper]
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pictures]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The newest state: run again, this job may find its own pictures there already.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: views
+          path: new/views
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: new/desktop
+      - name: Make them small and commit them
+        run: |
+          command -v convert || { sudo apt-get update -q && sudo apt-get install -qy imagemagick; }
+          rm -rf docs/images && mkdir -p docs/images
+          for d in new/desktop/desktop-*; do for f in "$d"/*.png; do mv "$f" "new/desktop/${d##*/}-$(basename "$f")"; done; done
+          rm -f new/desktop/*-0-before.png new/desktop/*-kill-*.png new/desktop/*-5-after.png
+          for f in new/*/*.png; do
+            convert "$f" -background '#26242e' -flatten -quality 82 "docs/images/$(basename "$f" .png).jpg"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images
+          git diff --cached --quiet || { git commit -qm "Update the pictures"; git push; }
+
+  # The file explorer on a real desktop, by itself and opened by Skew.
+  explorer:
+    needs: [skewfiles, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "skew{files,}-x64"
+          merge-multiple: true
+          path: bin
+      - run: .\scripts\explorer-test.ps1 -Bin bin -Out desktop
+        shell: pwsh
+      - if: always()
+        run: .\scripts\show-pictures.ps1 desktop
+        shell: pwsh

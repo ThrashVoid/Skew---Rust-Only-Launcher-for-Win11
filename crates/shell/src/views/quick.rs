@@ -2,13 +2,21 @@
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::i18n::tr;
-use smooth_core::{rect, Rect};
-use smooth_platform::power::Mode;
+use skew_core::i18n::tr;
+use skew_core::{rect, Rect};
+use skew_platform::power::Mode;
 use std::rc::Rc;
 
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
+/// How high a wide tile and a slider are.
+fn heights(st: &State) -> (f32, f32) {
+    if st.pal.design.classic() {
+        (62.0, 38.0)
+    } else {
+        (64.0, 44.0)
+    }
+}
 const TRAY_COLS: usize = 8;
 
 fn tray(st: &State) -> Vec<usize> {
@@ -35,18 +43,18 @@ pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     s.tip = Some(tip);
     ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
 }
-fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
+fn brightness(st: &State, ctx: Ctx) -> Option<&skew_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
 }
 
 #[test]
 fn brightness_never_controls_a_different_screen() {
-    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+    let look = skew_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
     let mut st = State::new(Default::default(), look);
     let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
-    st.screens.push(smooth_platform::power::Screen { monitor: 2, level: 0.5 });
+    st.screens.push(skew_platform::power::Screen { monitor: 2, level: 0.5 });
     assert!(brightness(&st, ctx).is_none());
-    st.screens.push(smooth_platform::power::Screen { monitor: 1, level: 0.3 });
+    st.screens.push(skew_platform::power::Screen { monitor: 1, level: 0.3 });
     assert_eq!(brightness(&st, ctx).unwrap().level, 0.3);
 }
 
@@ -55,12 +63,21 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * heights(st).0 + 8.0 + 12.0 + sliders * (heights(st).1 + 10.0) + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
-        Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
+        Quick::Power => {
+            PAD * 2.0
+                + 48.0
+                + if st.battery.is_some() { 76.0 + 58.0 } else { 0.0 }
+                + if brightness(st, ctx).is_some() { 50.0 } else { 0.0 }
+                + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 }
+                + 28.0
+                + st.plans.len() as f32 * 42.0
+                + 44.0
+        }
     };
     (W, h.min(ctx.h - 24.0))
 }
@@ -106,6 +123,9 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
 #[allow(clippy::too_many_arguments)]
 fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
     let c = ui.c;
+    if !c.design.classic() {
+        return wide_themed(ui, r, glyph, title, sub, on, act, more);
+    }
     ui.p.fill(r, 17.0, if on { c.accent.alpha(0.24) } else { c.card });
     let s = ui.spot(r, &format!("{title}: {sub}"), 17.0, act);
     s.role = Role::Toggle(on);
@@ -123,13 +143,33 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
     ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
 }
 
+/// In the themes the whole tile lights up.
+#[allow(clippy::too_many_arguments)]
+fn wide_themed(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
+    let (c, q) = (ui.c, ui.c.design.kit().card);
+    ui.p.fill(r, q, if on { c.accent } else { c.card });
+    let (ink, soft) = if on { (c.on_accent, c.on_accent.alpha(0.68)) } else { (c.text, c.dim) };
+    ui.spot(r, &format!("{title}: {sub}"), q, act).role = Role::Toggle(on);
+    let mut a = r.inset(14.0, 0.0);
+    ui.p.icon(glyph, a.cut_left(20.0), 19.0, ink);
+    a.cut_left(13.0);
+    if let Some(m) = more {
+        let b = a.cut_right(16.0);
+        ui.p.icon(g::RIGHT, b, 11.0, soft);
+        ui.spot(rect(b.x - 8.0, r.y, r.right() - b.x + 8.0, r.h), &format!("{title}: {}", tr("more")), q, m);
+    }
+    ui.text(title, rect(a.x, a.cy() - 18.0, a.w, 18.0), 13.5, 600, ink);
+    ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 17.0), 12.0, 400, soft);
+}
+
 fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
     let c = ui.c;
     let lit = on == Some(true);
-    ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
+    let round = if c.design.classic() { 15.0 } else { c.design.kit().card.min(22.0) };
+    ui.p.fill(r, round, if lit { c.accent } else { c.card });
     ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, if lit { c.on_accent } else { c.text });
     ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
-    let s = ui.spot(r, label, 15.0, act);
+    let s = ui.spot(r, label, round, act);
     if let Some(v) = on {
         s.role = Role::Toggle(v);
     }
@@ -146,7 +186,8 @@ pub fn mode_name(m: Mode) -> &'static str {
 fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let n = &st.net;
-    let row = a.cut_top(62.0).columns(2, 8.0);
+    let (tile, bar) = heights(st);
+    let row = a.cut_top(tile).columns(2, 8.0);
     let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
     match n.wifi {
         Some(on) if n.wireless || n.name.is_empty() => {
@@ -172,7 +213,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     };
     wide(ui, row[1], g::BLUETOOTH, "Bluetooth", sub, bt, Act::Bluetooth(!bt), n.bluetooth.map(|_| Act::Open(What::Quick(Quick::Bluetooth))));
     a.cut_top(8.0);
-    let row = a.cut_top(62.0).columns(2, 8.0);
+    let row = a.cut_top(tile).columns(2, 8.0);
     let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
     wide(
         ui,
@@ -189,11 +230,11 @@ fn main(ui: &mut Ui, mut a: Rect) {
     wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
     a.cut_top(12.0);
     if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        ui.slider(a.cut_top(bar), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
         a.cut_top(10.0);
     }
-    let mut volume = a.cut_top(38.0);
-    let button = volume.cut_right(38.0);
+    let mut volume = a.cut_top(bar);
+    let button = volume.cut_right(bar);
     volume.cut_right(6.0);
     ui.slider(volume, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);
@@ -233,8 +274,8 @@ fn main(ui: &mut Ui, mut a: Rect) {
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
         foot.cut_left(6.0);
-        let left = b.minutes.map(|m| format!(" · {}", smooth_core::i18n::span(m as i64 * 60))).unwrap_or_default();
-        ui.text(&(smooth_core::i18n::percent(b.percent) + &left), foot, 12.5, 400, c.dim);
+        let left = b.minutes.map(|m| format!(" · {}", skew_core::i18n::span(m as i64 * 60))).unwrap_or_default();
+        ui.text(&(skew_core::i18n::percent(b.percent) + &left), foot, 12.5, 400, c.dim);
     } else if let Some(m) = st.in_use.microphone.first() {
         ui.p.icon(g::MIC, foot.cut_left(20.0), 14.0, c.warn);
         foot.cut_left(6.0);
@@ -248,10 +289,13 @@ fn shortcuts(ui: &mut Ui, mut a: Rect) {
     let tiles: [(char, &str, Option<bool>, Act); 8] = [
         (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
         (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
-        (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
+        if st.cfg.look.design.dark().is_some() {
+            (g::BRUSH, tr("Theme"), None, Act::Open(What::Settings(Page::Look)))
+        } else {
             let dark = c.dark;
-            Act::Set(Rc::new(move |c| c.look.theme = if dark { smooth_core::config::Theme::Light } else { smooth_core::config::Theme::Dark }))
-        }),
+            let turned = if dark { skew_core::config::Theme::Light } else { skew_core::config::Theme::Dark };
+            (g::BRUSH, if dark { tr("Dark") } else { tr("Light") }, Some(dark), Act::Set(Rc::new(move |c| c.look.theme = turned)))
+        },
         (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
         (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
         (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
@@ -326,15 +370,21 @@ fn power(ui: &mut Ui, mut a: Rect) {
         let col = if b.percent <= 15 && !b.plugged { c.bad } else { c.good };
         ui.p.ring(ring.cx(), ring.cy(), 18.0, 4.5, b.percent as f32 / 100.0, col, c.track);
         r.cut_left(12.0);
-        ui.text(&smooth_core::i18n::percent(b.percent), rect(r.x, r.cy() - 21.0, r.w, 22.0), 17.0, 600, c.text);
+        ui.text(&skew_core::i18n::percent(b.percent), rect(r.x, r.cy() - 21.0, r.w, 22.0), 17.0, 600, c.text);
         let sub = if b.charging {
             tr("Charging").to_string()
         } else if b.plugged {
             tr("Plugged in").to_string()
         } else {
-            b.minutes.map_or(tr("On battery").to_string(), |m| tr("{} left").replace("{}", &smooth_core::i18n::span(m as i64 * 60)))
+            b.minutes.map_or(tr("On battery").to_string(), |m| tr("{} left").replace("{}", &skew_core::i18n::span(m as i64 * 60)))
         };
         ui.text(&sub, rect(r.x, r.cy() + 2.0, r.w, 18.0), 12.5, 400, c.dim);
+        laptop(ui, a.cut_top(46.0));
+        a.cut_top(12.0);
+    }
+    if let Some(s) = brightness(st, ui.ctx) {
+        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        a.cut_top(12.0);
     }
     if let Some(m) = st.mode {
         ui.text(tr("Mode"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
@@ -349,6 +399,28 @@ fn power(ui: &mut Ui, mut a: Rect) {
     }
     a.cut_top(8.0);
     ui.button(a.cut_top(36.0), None, tr("Power settings"), Kind::Normal, Act::Url("ms-settings:powersleep".into()));
+}
+
+/// The switch turns laptop mode off, or on by the rule: on battery, or always if the plug is in right now.
+fn laptop(ui: &mut Ui, r: Rect) {
+    use skew_core::config::When;
+    let (on, plugged) = (ui.st.laptop.on, ui.st.battery.is_some_and(|b| b.plugged));
+    let act = Act::Set(Rc::new(move |c| {
+        c.laptop.when = if on {
+            When::Never
+        } else if plugged {
+            When::Always
+        } else {
+            When::OnBattery
+        }
+    }));
+    ui.p.fill(r, 13.0, ui.c.card);
+    ui.toggle(r, 12.0, 13.0, on, tr("Laptop mode"), act);
+    let mut row = r.inset(16.0, 0.0);
+    ui.p.icon(g::LEAF, row.cut_left(20.0), 15.0, if on { ui.c.accent } else { ui.c.dim });
+    row.cut_left(10.0);
+    row.cut_right(54.0);
+    ui.text(tr("Laptop mode"), row, 13.0, 500, ui.c.text);
 }
 
 fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
@@ -415,7 +487,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);
                 if let Some(b) = d.battery {
-                    ui.right(&smooth_core::i18n::percent(b), r.cut_right(44.0), 12.5, 600, c.dim);
+                    ui.right(&skew_core::i18n::percent(b), r.cut_right(44.0), 12.5, 600, c.dim);
                 }
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
                 ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
@@ -479,14 +551,14 @@ mod tests {
 
     #[test]
     fn mixer_keeps_volume_and_tray_in_place() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let look = skew_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
         let closed = size(&st, ctx, Quick::Main);
         st.mixer = true;
         assert_eq!(size(&st, ctx, Quick::Main), closed);
         assert_eq!(session_height(&st), 56.0);
-        st.sound.sessions = vec![smooth_platform::audio::Session { exe: String::new(), volume: 0.5, muted: false, playing: true }; 10];
+        st.sound.sessions = vec![skew_platform::audio::Session { exe: String::new(), volume: 0.5, muted: false, playing: true }; 10];
         assert_eq!(size(&st, ctx, Quick::Main), closed);
         assert_eq!(session_height(&st), 560.0);
     }

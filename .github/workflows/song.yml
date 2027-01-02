@@ -1,0 +1,70 @@
+# SkewPlay's picture as a wallpaper, with the real SkewPlay: scripts/song-test.ps1.
+name: song
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [Cargo.lock, scripts/song-test.ps1, .github/workflows/song.yml, crates/desktop/src/guest.rs, crates/desktop/src/behind.rs]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: song-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: song-${{ hashFiles('Cargo.lock', 'crates/**') }}
+          restore-keys: song-
+      - run: cargo build --profile fast --locked -p skew-desktop --example desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: target/fast/examples/desktop.exe
+          if-no-files-found: error
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      # 5.4.0, before it was published.
+      SETUP: https://raw.githubusercontent.com/ThrashVoid/NIGTUBE-Downloads/87e069fe3590bffb27b158b3ee34d1f657ef5084/site/download/SkewPlay-Setup.exe
+      # Mesa draws with the processor; its Direct3D driver ends programs that draw inside another window. On ARM, where x64
+      # is translated, it must not use instructions that are missing there.
+      GALLIUM_DRIVER: llvmpipe
+      GALLIUM_OVERRIDE_CPU_CAPS: ${{ matrix.os == 'windows-11-arm' && 'sse4.1' || '' }}
+      LP_NATIVE_VECTOR_WIDTH: 128
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: bin
+      - name: Install SkewPlay, and OpenGL without a graphics card
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download --repo pal1000/mesa-dist-win --pattern "mesa3d-*-release-msvc.7z" --output mesa.7z
+          7z x mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll | Select-Object -Last 3
+          Invoke-WebRequest $env:SETUP -OutFile setup.exe
+          $s = Start-Process .\setup.exe /S -PassThru; $null = $s.WaitForExit(180000); Start-Sleep 4
+          Get-Process SkewPlay -ErrorAction SilentlyContinue | Stop-Process -Force
+          Copy-Item mesa\x64\*.dll "$env:LOCALAPPDATA\Programs\SkewPlay"
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SkewPlay | Select-Object DisplayVersion, InstallLocation | Format-List
+      - run: .\scripts\song-test.ps1 -Exe bin\desktop.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh

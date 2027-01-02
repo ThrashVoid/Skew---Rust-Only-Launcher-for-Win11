@@ -2,15 +2,21 @@
 use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
-use smooth_compose::Align;
-use smooth_core::date::{clock, countdown, minutes};
-use smooth_core::i18n::{capital, long_date, tr, weekday_short};
-use smooth_core::stash::StashKind;
-use smooth_core::{rect, Rect};
+use skew_compose::{Align, Rippled};
+use skew_core::color::Color;
+use skew_core::config::Skin;
+use skew_core::date::{clock, countdown, minutes};
+use skew_core::i18n::{capital, long_date, tr, weekday_short};
+use skew_core::stash::StashKind;
+use skew_core::{rect, Rect};
 
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// The line that is sung and the one after it.
+const WORDS: f32 = 44.0;
+/// From one crest of the progress to the next, how far it swings, and how thick it is.
+const WAVE: (f32, f32, f32) = (26.0, 2.6, 4.0);
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -21,11 +27,15 @@ fn tab(st: &State) -> Option<Tab> {
     let t = tabs(st);
     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
 }
+/// The themes always show the whole month.
+fn whole(st: &State) -> bool {
+    st.month || !st.pal.design.classic()
+}
 fn weeks(st: &State) -> usize {
-    if !st.month {
+    if !whole(st) {
         return 1;
     }
-    let first = smooth_core::date::Date::new(st.day.y, st.day.m, 1);
+    let first = skew_core::date::Date::new(st.day.y, st.day.m, 1);
     let start = first.week_start(st.cfg.general.week_starts_monday);
     ((first.days() - start.days()) as usize + first.month_len() as usize).div_ceil(7)
 }
@@ -38,11 +48,89 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
+/// In the themes the day is on the left and everything that waits on the right.
+const DAY: f32 = 332.0;
+const WAITS: f32 = 392.0;
+fn calendar_height(st: &State) -> f32 {
+    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0
+}
+fn song_here(st: &State) -> bool {
+    st.cfg.home.media && st.track.is_some()
+}
+fn two_columns(st: &State, ctx: Ctx) -> (f32, f32) {
+    let h = &st.cfg.home;
+    let pad = st.pal.design.kit().inner + 4.0;
+    let mut y = if h.timer { 62.0 } else { 0.0 };
+    if song_here(st) {
+        y += 74.0;
+    }
+    if st.update.newer().is_some() {
+        y += 46.0;
+    }
+    if tab(st).is_some() {
+        y += 46.0 + LIST + 54.0;
+    }
+    let (left, right) = (if h.calendar { calendar_height(st) } else { 0.0 }, y);
+    let w = match (left > 0.0, right > 0.0) {
+        (true, true) => DAY + 24.0 + WAITS,
+        (false, _) => WAITS,
+        _ => DAY,
+    };
+    (w + 2.0 * pad, (left.max(right) + 2.0 * pad).min(ctx.h - 24.0))
+}
+fn draw_two(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let h = &st.cfg.home;
+    let pad = c.design.kit().inner + 4.0;
+    let mut a = ui.p.area().inset(pad, pad);
+    if h.calendar {
+        let day = a.cut_left(DAY.min(a.w));
+        calendar(ui, day);
+        a.cut_left(24.0);
+    }
+    if a.w < 200.0 {
+        return;
+    }
+    if let Some(r) = st.update.newer() {
+        ui.button(a.cut_top(36.0), Some(g::DOWNLOAD), &tr("Update to {}").replace("{}", &r.version.to_string()), Kind::Primary, Act::Open(What::Update));
+        a.cut_top(10.0);
+    }
+    if song_here(st) {
+        let r = a.cut_top(64.0);
+        ui.card(r);
+        super::begin::player(ui, r.inset(10.0, 10.0), c.design.kit().row.min(22.0));
+        a.cut_top(10.0);
+    }
+    if h.timer {
+        timer(ui, a.cut_top(52.0));
+        a.cut_top(10.0);
+    }
+    if tab(st).is_some() {
+        let mut quiet = a.cut_bottom(44.0);
+        a.cut_bottom(8.0);
+        let on = st.cfg.alerts.do_not_disturb;
+        ui.toggle(quiet, 12.0, c.design.kit().row, on, tr("Quiet"), Act::Set(std::rc::Rc::new(|c| c.alerts.do_not_disturb ^= true)));
+        quiet.cut_left(12.0);
+        ui.p.icon(if on { g::MOON } else { g::BELL }, quiet.cut_left(20.0), 17.0, c.dim);
+        quiet.cut_left(12.0);
+        ui.text(tr("Quiet"), quiet, 13.5, 500, c.text);
+        // Whole rows, so that none is cut in half.
+        let high = ((a.h - 46.0) / 46.0).floor() * 46.0;
+        lists(ui, &mut a, high);
+    }
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if !st.pal.design.classic() {
+        return two_columns(st, ctx);
+    }
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
         y += 116.0 + 10.0;
+        if !st.words().is_empty() {
+            y += WORDS + 10.0;
+        }
     }
     if h.timer {
         y += 52.0 + 10.0;
@@ -51,13 +139,16 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
     if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+        y += calendar_height(st) + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if !c.design.classic() {
+        return draw_two(ui);
+    }
     let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut head = a.cut_top(50.0);
@@ -81,11 +172,27 @@ pub fn draw(ui: &mut Ui) {
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
+        if !st.words().is_empty() {
+            words(ui, a.cut_top(WORDS).inset(12.0, 0.0));
+            a.cut_top(10.0);
+        }
     }
     if h.timer {
         timer(ui, a.cut_top(52.0));
         a.cut_top(10.0);
     }
+    if tab(st).is_some() {
+        lists(ui, &mut a, LIST);
+        a.cut_top(10.0);
+    }
+    if h.calendar {
+        calendar(ui, a);
+    }
+}
+
+/// What was copied, what is to be done and what has arrived.
+fn lists(ui: &mut Ui, a: &mut Rect, high: f32) {
+    let st = ui.st;
     if let Some(on) = tab(st) {
         let items: Vec<_> = tabs(st)
             .into_iter()
@@ -100,8 +207,7 @@ pub fn draw(ui: &mut Ui) {
             .collect();
         ui.segments(a.cut_top(36.0), &items);
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
-        a.cut_top(10.0);
+        let mut list = a.cut_top(high);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
             list.cut_bottom(6.0);
@@ -123,22 +229,44 @@ pub fn draw(ui: &mut Ui) {
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
-    if h.calendar {
-        calendar(ui, a);
-    }
 }
 
-fn player_target(st: &State, source: &str) -> Option<Act> {
+pub(super) fn player_target(st: &State, source: &str) -> Option<Act> {
     if source.is_empty() {
         return None;
     }
     let windows = st.wins.iter().filter_map(|w| Some((st.owner.get(&w.hwnd)?.as_str(), w.aumid.as_str(), w.exe.as_str())));
-    if let Some(id) = smooth_core::tasks::media_owner(source, windows) {
+    if let Some(id) = skew_core::tasks::media_owner(source, windows) {
         return Some(Act::App(id.to_owned()));
     }
     let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
-    let idx = smooth_core::tasks::match_app(source, source, &apps)?;
+    let idx = skew_core::tasks::match_app(source, source, &apps)?;
     Some(Act::Launch(st.apps[idx].id.clone()))
+}
+
+/// How far the song is: a wave while it plays, and a line when it rests. A click goes there.
+pub(super) fn position(ui: &mut Ui, line: Rect, tint: Color) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = st.track.as_ref().filter(|t| t.duration > 0.0) else { return };
+    let now = t.now();
+    let v = (now / t.duration) as f32;
+    let thumb = tint.mix(c.text, 0.3);
+    if st.pal.skin == Skin::Pixel {
+        let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+        ui.p.fill(bar, 2.0, c.track);
+        ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
+        if t.can_seek {
+            ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, thumb);
+        }
+    } else {
+        let left = t.playing.then(|| (t.duration - now).max(0.0) as f32);
+        let (length, swing, thick) = WAVE;
+        ui.out.ripple = Some(Rippled { r: line, value: v, left, calm: st.laptop.light, length, swing, thick, colors: [tint, c.track, if t.can_seek { thumb } else { Color::WHITE.alpha(0.0) }] });
+    }
+    if t.can_seek {
+        let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
+        (s.role, s.glow, s.value) = (Role::Slider, None, v);
+    }
 }
 
 fn media(ui: &mut Ui, r: Rect) {
@@ -164,7 +292,7 @@ fn media(ui: &mut Ui, r: Rect) {
     let mut top = a.cut_top(40.0);
     if t.sources > 1 {
         let b = top.cut_right(30.0);
-        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
+        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(skew_platform::media::Cmd::Other));
     }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
@@ -178,34 +306,26 @@ fn media(ui: &mut Ui, r: Rect) {
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
     if t.duration > 0.0 {
-        let line = rect(a.x, a.y + 3.0, a.w, 14.0);
-        let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
-        let v = (now / t.duration) as f32;
-        ui.p.fill(bar, 2.0, c.track);
-        ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
-        if t.can_seek {
-            ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, tint.mix(c.text, 0.3));
-            let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
-            s.role = Role::Slider;
-            s.glow = None;
-            s.value = v;
-        }
+        position(ui, rect(a.x, a.y + 3.0, a.w, 14.0), tint);
         let w = 56.0;
         ui.text(&countdown(now as i64), keys.cut_left(w), 11.5, 400, c.dim);
         ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);
     }
-    use smooth_platform::media::Cmd;
+    use skew_platform::media::Cmd;
     transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
 }
 
-pub(super) fn transport_keys(
-    ui: &mut Ui,
-    keys: Rect,
-    playing: bool,
-    prev: Option<smooth_platform::media::Cmd>,
-    toggle: Option<smooth_platform::media::Cmd>,
-    next: Option<smooth_platform::media::Cmd>,
-) {
+fn words(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let (lines, now) = (st.words(), st.track.as_ref().map_or(0.0, |t| t.now()));
+    let i = skew_core::lyrics::current(lines, now);
+    let at = |i: usize| lines.get(i).map_or("", |l| super::lyrics::shown(&l.text));
+    ui.spot(r.inset(-8.0, -3.0), tr("Lyrics"), 12.0, Act::Open(What::Lyrics));
+    ui.text(i.map_or(super::lyrics::BREAK, at), rect(r.x, r.y, r.w, 24.0), 15.0, 600, c.text);
+    ui.text(at(i.map_or(0, |i| i + 1)), rect(r.x, r.y + 24.0, r.w, 20.0), 12.5, 400, c.dim);
+}
+
+pub(super) fn transport_keys(ui: &mut Ui, keys: Rect, playing: bool, prev: Option<skew_platform::media::Cmd>, toggle: Option<skew_platform::media::Cmd>, next: Option<skew_platform::media::Cmd>) {
     let c = ui.c;
     let m = keys.center(128.0, 32.0);
     let [p, k, n] = [0.0, 48.0, 96.0].map(|x| rect(m.x + x, m.y, 32.0, 32.0));
@@ -214,7 +334,7 @@ pub(super) fn transport_keys(
     }
     if let Some(cmd) = toggle {
         ui.p.circle(k.cx(), k.cy(), 16.0, c.text);
-        let ink = if c.dark { smooth_core::color::rgb(0x111114) } else { smooth_core::color::Color::WHITE };
+        let ink = if c.dark { skew_core::color::rgb(0x111114) } else { skew_core::color::Color::WHITE };
         ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, k, 14.0, ink);
         ui.spot(k, if playing { tr("Pause") } else { tr("Play") }, 16.0, Act::Media(cmd));
     }
@@ -274,7 +394,7 @@ pub fn ago(st: &State, utc: i64) -> String {
         0..=59 => tr("now").into(),
         60..=3599 => format!("{} {}", s / 60, tr("min")),
         3600..=86399 => format!("{} {}", s / 3600, tr("h")),
-        _ => smooth_core::i18n::plural((s / 86400) as u64, "day", "days"),
+        _ => skew_core::i18n::plural((s / 86400) as u64, "day", "days"),
     }
 }
 
@@ -344,7 +464,7 @@ pub fn body(ui: &mut Ui) {
                 ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
                 ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
-                ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
+                ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), skew_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
@@ -356,20 +476,26 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
-    let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
+    let step = |n: i64| Act::Day(if whole(st) { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
     if st.day != today {
         ui.button(head.cut_right(68.0).inset(2.0, 3.0), None, tr("Today"), Kind::Normal, Act::Day(today));
     }
-    let title = smooth_core::i18n::month_year(st.day);
-    let w = ui.p.measure(&title, 14.0, 600) + 34.0;
-    let mut t = head.cut_left(w);
-    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
-    ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
-    ui.text(&title, t, 14.0, 600, c.text);
+    let title = skew_core::i18n::month_year(st.day);
+    if c.design.classic() {
+        let w = ui.p.measure(&title, 14.0, 600) + 34.0;
+        let mut t = head.cut_left(w);
+        ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+        ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
+        ui.text(&title, t, 14.0, 600, c.text);
+    } else {
+        head.cut_left(8.0);
+        ui.text(&title, head, 18.0, 600, c.text);
+    }
+    let round = if c.design.classic() { 12.0 } else { 18.0 };
 
-    let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
+    let first = if whole(st) { skew_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
@@ -380,13 +506,13 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
             if on {
-                ui.p.fill(q, 12.0, c.accent);
+                ui.p.fill(q, round, c.accent);
             } else if d == today {
-                ui.p.stroke(q, 12.0, 1.5, c.accent);
+                ui.p.stroke(q, round, 1.5, c.accent);
             }
             let col = if on {
                 c.on_accent
-            } else if st.month && d.m != st.day.m {
+            } else if whole(st) && d.m != st.day.m {
                 c.faint
             } else {
                 c.text
@@ -396,7 +522,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
                 let n = st.agenda(d).len().min(3) as f32;
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
             }
-            ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
+            ui.spot(q, &long_date(d), round, Act::Day(d)).role = Role::Radio(on);
         }
     }
     a.cut_top(8.0);

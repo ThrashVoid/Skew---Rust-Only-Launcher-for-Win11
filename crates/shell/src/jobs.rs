@@ -1,17 +1,21 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
-use smooth_core::agents::Agent;
-use smooth_core::color::Color;
-use smooth_core::date::{self, Date};
-use smooth_core::feeds::{self, Town, Weather};
-use smooth_core::i18n::tr;
-use smooth_core::ics::{self, Event};
-use smooth_core::removal::Remove;
-use smooth_core::stash::{is_shot, Picture, StashKind};
-use smooth_core::usage::{self, Plan};
-use smooth_platform as os;
-use smooth_platform::image::Pixels;
-use smooth_platform::util::{data_dir, hwnd, thread, to_local};
-use smooth_platform::Post;
+use skew_compose::Shape;
+use skew_core::agents::Agent;
+use skew_core::color::Color;
+use skew_core::date::{self, Date};
+use skew_core::desktop::{Desktop, Source};
+use skew_core::feeds::{self, Town, Weather};
+use skew_core::i18n::tr;
+use skew_core::ics::{self, Event};
+use skew_core::lyrics;
+use skew_core::profile::{self, View};
+use skew_core::removal::Remove;
+use skew_core::stash::{is_shot, Picture, StashKind};
+use skew_core::usage::{self, Plan};
+use skew_platform as os;
+use skew_platform::image::Pixels;
+use skew_platform::util::{data_dir, hwnd, thread, to_local};
+use skew_platform::Post;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -23,6 +27,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 /// Everything that arrives from other threads.
 pub enum Msg {
     Key(os::keys::Key),
+    /// A gesture on the touchpad.
+    Pad(os::pad::Pad),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),
     Levels([f32; os::audio::BANDS]),
@@ -33,6 +39,8 @@ pub enum Msg {
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
     Tray(os::tray::Event),
+    /// Whether Explorer has left.
+    Alone(Result<(), os::alone::No>),
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
@@ -47,25 +55,36 @@ pub enum Msg {
     /// Installed apps changed on this computer.
     AppsChanged,
     /// What is pinned to the Windows taskbar.
-    Pins(Vec<smooth_core::tasks::Shortcut>),
+    Pins(Vec<skew_core::tasks::Shortcut>),
     Name(String, String),
-    Recent(Vec<(String, String)>),
+    /// The files, and whether Windows notes them at all.
+    Recent(Vec<(String, String)>, bool),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
+    Words(crate::state::Song, Vec<lyrics::Line>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
+    /// What could not be written to the disk.
+    Unsaved(crate::app::Unsaved),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
     /// It is in place, or what went wrong.
     Updated(Result<(), String>),
+    Market(crate::market::News),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
-    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    Wallpaper(Pixels, Color, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// The plates of the dock on a screen, and what each shows through its bent rim. Nothing if that cannot be known.
+    Bent(isize, Vec<Shape>, Vec<Vec<u8>>),
+    /// A picture whose part is to be chosen, with its file and the part to begin with.
+    Whole(Option<(String, Pixels, View)>),
+    /// The part is cut: its file, the file of the whole, and which part it is.
+    ChosenPicture(Option<(String, String, View)>),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -180,7 +199,7 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
             let what = if shot { tr("Screenshot") } else { tr("Picture") };
             let path = own.join(format!("{what} {}.png", date::stamp(os::util::local_now())));
             match png {
-                Some(b) => smooth_core::store::write_atomic(&path, b).ok()?,
+                Some(b) => skew_core::store::write_atomic(&path, b).ok()?,
                 None => os::image::save_png(&path, p).ok()?,
             }
             path
@@ -198,6 +217,7 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
 pub struct StatsAsk {
     pub disks: bool,
     pub disk_activity: bool,
+    pub network: bool,
     pub top: Option<bool>,
 }
 
@@ -211,7 +231,7 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
             while let Ok(next) = rx.try_recv() {
                 ask = next;
             }
-            let now = s.sample(ask.disks, ask.disk_activity);
+            let now = s.sample(ask.disks, ask.disk_activity, ask.network);
             let list = match ask.top {
                 Some(m) => Some(s.top(6, m)),
                 None => {
@@ -232,23 +252,56 @@ pub fn apps(link: &Link) {
     thread("apps", move || {
         // Quick to read, so the bar does not wait for the list of apps to have its pins.
         link.send(Msg::Pins(os::apps::taskbar_pins()));
-        let mut v = os::apps::installed();
-        for g in os::apps::steam() {
-            // Keep the Start shortcut and let the manifest supply the game folder.
-            if let Some(a) = v.iter_mut().find(|a| smooth_core::tasks::same_steam_game(&a.id, &a.name, &g.id, &g.name)) {
-                if a.id == g.id && a.place.is_empty() {
-                    a.place = g.place;
-                }
-            } else {
-                v.push(g);
-            }
-        }
-        v.sort_by_key(|a| a.name.chars().flat_map(|c| smooth_core::search::fold(c).to_lowercase()).collect::<String>());
+        let v = all_apps();
         // A newer scan has started in the meantime.
         if APPS.load(SeqCst) == turn {
             link.send(Msg::Apps(v));
         }
     });
+}
+fn all_apps() -> Vec<os::apps::App> {
+    let mut v = os::apps::installed();
+    for g in os::apps::steam() {
+        // Keep the Start shortcut and let the manifest supply the game folder.
+        if let Some(a) = v.iter_mut().find(|a| skew_core::tasks::same_steam_game(&a.id, &a.name, &g.id, &g.name)) {
+            if a.id == g.id && a.place.is_empty() {
+                a.place = g.place;
+            }
+        } else {
+            v.push(g);
+        }
+    }
+    v.sort_by_cached_key(|a| skew_core::clutter::key(&a.name));
+    v
+}
+/// Write down what Start knows, for when an app is missing or has no icon.
+pub fn list_apps(file: Option<String>) {
+    let (tx, rx) = channel();
+    thread("apps", move || {
+        let line = |a: os::apps::App| {
+            let icon = if crate::icons::load(&a.id, None).is_some() { "icon" } else { "no icon" };
+            use skew_core::removal::Remove;
+            let gone = match &a.remove {
+                Remove::No => String::new(),
+                Remove::Package(p) => format!("package {p}"),
+                Remove::Steam(n) => format!("steam {n}"),
+                Remove::Entry(e) => format!("{} {}", if skew_core::removal::ask(&a.name, e) { "asks" } else { "runs" }, e.command),
+                Remove::Perhaps(v) => format!("perhaps {}", v.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(" / ")),
+            };
+            format!("{}\t{icon}\t{}\t{}\t{}\t{gone}\r\n", if a.extra { "extra" } else { "app" }, a.name, a.id, a.target)
+        };
+        let _ = tx.send(all_apps().into_iter().map(line).collect::<String>());
+    });
+    let list = rx.recv().unwrap_or_default();
+    match file {
+        Some(f) => {
+            if let Err(e) = std::fs::write(&f, list) {
+                eprintln!("{f}: {e}");
+                std::process::exit(1);
+            }
+        }
+        None => print!("{list}"),
+    }
 }
 /// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
 /// work, so what counts is the list of Windows. After ten minutes nobody waits any more.
@@ -287,7 +340,7 @@ pub fn describe(link: &Link, exe: String) {
 }
 pub fn recent(link: &Link) {
     let link = link.clone();
-    thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
+    thread("recent", move || link.send(Msg::Recent(os::apps::recent(6), os::apps::keeps_recent())));
 }
 pub fn wallpapers(link: &Link) {
     let link = link.clone();
@@ -324,10 +377,38 @@ pub fn weather(link: &Link, t: &Town) {
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
 }
+/// The words of a song: from SkewPlay, which keeps them on this computer, or, if `online`, from LRCLIB.
+pub fn words(link: &Link, song: crate::state::Song, online: bool) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let mut found = skewplay(&song.0).unwrap_or_default();
+        if let Some(ask) = lyrics::Song::new(&song.0, &song.1, song.2 as f64).filter(|_| online && found.is_empty()) {
+            for url in ask.addresses() {
+                match os::web::get(&url) {
+                    Ok(json) => found = ask.read(&json),
+                    Err(e) if os::web::missing(&e) => {}
+                    // No network, or a server in trouble: do not add to it.
+                    Err(_) => break,
+                }
+                if !found.is_empty() {
+                    break;
+                }
+            }
+        }
+        link.send(Msg::Words(song, found));
+    });
+}
+fn skewplay(title: &str) -> Option<Vec<lyrics::Line>> {
+    let read = |p: PathBuf| std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() < 4 << 20).and_then(|_| std::fs::read_to_string(p).ok());
+    // Its folder still has the name it had before.
+    let now = read(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"NIGTUBE-Rust\now.json"))?;
+    let (file, shift) = lyrics::playing(&now, title)?;
+    Some(lyrics::theirs(&read(file.into())?, shift))
+}
 pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.
-    let lang = smooth_core::i18n::language_code().split('-').next().unwrap_or("en");
-    let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", smooth_core::search::encode(name));
+    let lang = skew_core::i18n::language_code().split('-').next().unwrap_or("en");
+    let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", skew_core::search::encode(name));
     let link = link.clone();
     thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
 }
@@ -343,7 +424,7 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
             let copy = dir.join(format!("{:016x}.ics", hash(u)));
             let text = match os::web::get(u) {
                 Ok(t) if t.contains("BEGIN:VCALENDAR") => {
-                    let _ = smooth_core::store::write_atomic(&copy, t.as_bytes());
+                    let _ = skew_core::store::write_atomic(&copy, t.as_bytes());
                     t
                 }
                 _ => std::fs::read_to_string(&copy).unwrap_or_default(),
@@ -401,11 +482,11 @@ pub fn agents(link: &Link) {
     let link = link.clone();
     thread("agents", move || {
         let rows = os::agents::root().and_then(|r| os::agents::read(&r));
-        link.send(Msg::Agents(rows.map(|r| smooth_core::agents::agents(&r))));
+        link.send(Msg::Agents(rows.map(|r| skew_core::agents::agents(&r))));
     });
 }
 /// Reads the limits the tools left on this computer, and whatever else the settings name.
-pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
+pub fn limits(link: &Link, cfg: &skew_core::config::Ai) {
     let (link, cfg) = (link.clone(), cfg.clone());
     thread("limits", move || {
         let f = claude_file();
@@ -510,21 +591,112 @@ fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
     })
 }
 
-/// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
-pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+/// Our own wallpaper and the widgets, if they are on. They end when we do.
+pub fn desktop() {
+    let on = || Desktop::load(&Desktop::path(&data_dir())).on;
+    if !on() {
+        return;
+    }
+    thread("desktop", move || {
+        // The bar comes first. And after a restart the one of the copy before us needs a moment to end.
+        std::thread::sleep(Duration::from_secs(1));
+        for _ in 0..2 {
+            let since = Instant::now();
+            let ended = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(["--desktop", &std::process::id().to_string()]).status());
+            // Somebody turned it off. If it went wrong it gets one more chance, not a hundred.
+            if ended.is_ok_and(|s| s.success()) && since.elapsed() > Duration::from_secs(3) {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(2));
+            if !on() {
+                return;
+            }
+        }
+    });
+}
+
+/// `screens`: the ones that need a blurred picture, as id, name, x, y, width, height.
+pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, String, i32, i32, i32, i32)>) {
     let link = link.clone();
     thread("wallpaper", move || {
-        let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
-        let accent = smooth_core::color::accent(&small.rgba());
+        // Our own lies over the one of Windows. There is a small picture of it, which is enough for glass and colours.
+        let ours = Desktop::load(&Desktop::path(&data_dir()));
+        let still = Some(Desktop::still(&data_dir())).filter(|p| ours.on && p.is_file()).map(|p| p.to_string_lossy().into_owned());
+        let behind = |x: i32, y: i32, covered: bool| match &still {
+            Some(p) if covered => os::wallpaper::Picture::File(p.clone()),
+            _ => os::wallpaper::current(x, y),
+        };
+        let small = os::wallpaper::pixels(&behind(main.0, main.1, true), 320, 180);
+        let accent = skew_core::color::theme(&small.rgba());
         let blurred = screens
             .into_iter()
-            .map(|(id, x, y, w, h)| {
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
+            .map(|(id, name, x, y, w, h)| {
+                let covered = ours.source(&name) != Source::Windows;
+                let mut p = os::wallpaper::pixels(&behind(x + w / 2, y + h / 2, covered), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
                 p.blur(9);
                 (id, p)
             })
             .collect();
         link.send(Msg::Wallpaper(small, accent, blurred));
+    });
+}
+
+/// What thick glass shows of the wallpaper on the screen `name`, which is `w`×`h` at `x`, `y`.
+pub fn bend(link: &Link, m: &os::util::Monitor, scale: f32, plates: Vec<Shape>) {
+    let (link, m) = (link.clone(), m.clone());
+    thread("glass", move || {
+        use skew_core::lens::{bend, Lens, Picture};
+        let ours = Desktop::load(&Desktop::path(&data_dir()));
+        let behind = match ours.source(&m.name) {
+            Source::Windows if os::wallpaper::fills() => Some(os::wallpaper::current(m.x + m.w / 2, m.y + m.h / 2)),
+            Source::Picture(p) => Some(os::wallpaper::Picture::File(p)),
+            // What moves cannot be worked out beforehand.
+            _ => None,
+        };
+        // Half as fine as the screen: it is a little out of focus anyway.
+        let px = behind.map(|b| os::wallpaper::pixels(&b, (m.w / 2).max(1) as u32, (m.h / 2).max(1) as u32));
+        let whole = px.and_then(|p| Picture::new(p.w as usize, p.h as usize, &p.bgra)).map(|p| p.scaled(2.0));
+        let lens = Lens { band: 26.0 * scale, reach: 44.0 * scale, spread: 0.05 };
+        let sigma = 2.2 * scale;
+        let bent = whole.map_or(vec![], |w| plates.iter().map(|s| bend(&w.part(s.rect, lens.reach + 3.0 * sigma).soft(sigma), s.rect, s.radius, lens)).collect());
+        link.send(Msg::Bent(m.id, plates, bent));
+    });
+}
+
+/// Let the user choose a picture for the profile. It is copied, so the original may go.
+pub fn choose_picture(link: &Link, home: std::path::PathBuf) {
+    let link = link.clone();
+    thread("picture", move || {
+        let Some(p) = crate::pick::file() else { return };
+        let name = profile::whole_name(skew_platform::util::now());
+        let whole = os::image::upright(&p, WHOLE).and_then(|p| {
+            let _ = std::fs::create_dir_all(&home);
+            os::image::save_png(&home.join(&name), &p).map(|()| p)
+        });
+        link.send(Msg::Whole(whole.ok().map(|p| (name, p, View::default()))));
+    });
+}
+/// The longer side of the whole picture: enough to come as close as `View` allows.
+const WHOLE: u32 = View::MOST as u32 * profile::PICTURE;
+/// Read the picture of the profile again, to choose another part.
+pub fn open_picture(link: &Link, home: std::path::PathBuf, name: String, view: View) {
+    let link = link.clone();
+    thread("picture", move || {
+        let p = os::image::load(&home.join(&name).to_string_lossy(), WHOLE);
+        link.send(Msg::Whole(p.ok().map(|p| (name, p, view))));
+    });
+}
+/// Cut the part out that was chosen.
+pub fn cut_picture(link: &Link, home: std::path::PathBuf, whole: String, view: View) {
+    let link = link.clone();
+    thread("picture", move || {
+        let name = profile::picture_name(skew_platform::util::now());
+        let done = os::image::load(&home.join(&whole).to_string_lossy(), WHOLE).and_then(|p| {
+            let (x, y, s) = view.part(p.w, p.h);
+            let side = s.min(profile::PICTURE);
+            os::image::save_png(&home.join(&name), &p.cut(x, y, s).shrink(side, side))
+        });
+        link.send(Msg::ChosenPicture(done.is_ok().then_some((name, whole, view))));
     });
 }
 

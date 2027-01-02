@@ -40,8 +40,12 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
     })
 }
 
+/// What the file of this value holds.
+pub fn text<T: Serialize>(value: &T) -> std::io::Result<String> {
+    Ok(serde_json::to_string_pretty(value)?)
+}
 pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
-    write_atomic(path, serde_json::to_string_pretty(value)?.as_bytes())
+    write_atomic(path, text(value)?.as_bytes())
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -113,12 +117,14 @@ impl ScreenTime {
     }
 }
 
-/// Smooth is removed and the settings stay: what nobody would miss goes, copies of what is elsewhere and notes of the program to itself.
+/// Skew is removed and the settings stay: what nobody would miss goes, copies of what is elsewhere and notes of the program to itself.
 pub fn forget(dir: &Path) {
-    for f in ["claude.json", "crash.txt", "update.json", "timer.json"] {
+    for f in ["claude.json", "crash.txt", "update.json", "timer.json", "watched.json"] {
         let _ = std::fs::remove_file(dir.join(f));
     }
-    let _ = std::fs::remove_dir_all(dir.join("calendars"));
+    for d in ["calendars", "market"] {
+        let _ = std::fs::remove_dir_all(dir.join(d));
+    }
     // Only goes if nothing is left in it.
     let _ = std::fs::remove_dir(dir);
 }
@@ -135,7 +141,7 @@ mod tests {
     }
     #[test]
     fn forgets_only_what_is_not_the_users() {
-        let dir = std::env::temp_dir().join(format!("smooth-forget-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skew-forget-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("calendars")).unwrap();
         for f in ["claude.json", "crash.txt", "update.json", "calendars/a.ics", "config.toml", "todos.json"] {
             std::fs::write(dir.join(f), "x").unwrap();
@@ -150,7 +156,7 @@ mod tests {
     }
     #[test]
     fn broken_file_is_kept() {
-        let p = std::env::temp_dir().join(format!("smooth-test-{}.json", std::process::id()));
+        let p = std::env::temp_dir().join(format!("skew-test-{}.json", std::process::id()));
         std::fs::write(&p, "{oops").unwrap();
         let v: Vec<Todo> = load(&p);
         assert!(v.is_empty() && p.with_extension("bad").exists());
@@ -161,7 +167,7 @@ mod tests {
     }
     #[test]
     fn reads_what_editors_write() {
-        let p = std::env::temp_dir().join(format!("smooth-read-{}.txt", std::process::id()));
+        let p = std::env::temp_dir().join(format!("skew-read-{}.txt", std::process::id()));
         let bad = p.with_extension("bad");
         assert_eq!(read(&p), None);
         for (bytes, text, kept) in [(&b"\xef\xbb\xbf\xc5\xbb"[..], "Ż", false), (b"\xff\xfe\x7b\x01a\0", "Ża", false), (b"a = \xaf", "a = \u{fffd}", true)] {

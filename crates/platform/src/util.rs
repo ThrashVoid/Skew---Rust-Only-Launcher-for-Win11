@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Security::Cryptography::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::*;
@@ -35,17 +36,21 @@ pub fn take(p: PWSTR) -> String {
     }
 }
 
-/// `%LOCALAPPDATA%\Smooth`, or `SMOOTH_HOME` for tests and portable use.
+/// `%LOCALAPPDATA%\Skew`, or `SKEW_HOME` for tests and portable use.
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("SMOOTH_HOME") {
+    if let Some(p) = std::env::var_os("SKEW_HOME") {
         return p.into();
     }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join(smooth_core::APP)
+    base.join(skew_core::APP)
 }
 
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+/// Milliseconds until the clock tells another second, and a moment more.
+pub fn to_next_second() -> u64 {
+    1005 - SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64)
 }
 const EPOCH: i64 = 11_644_473_600;
 /// Seconds of local time for a moment in UTC, daylight saving included.
@@ -90,6 +95,23 @@ pub fn reg_keys(root: HKEY, path: &str) -> Vec<String> {
             while RegEnumKeyExW(k, out.len() as u32, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok() {
                 out.push(String::from_utf16_lossy(&b[..n as usize]));
                 n = 256;
+            }
+            let _ = RegCloseKey(k);
+        }
+    }
+    out
+}
+/// The names of the values in a key.
+pub fn reg_values(root: HKEY, path: &str) -> Vec<String> {
+    let mut out = vec![];
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok() {
+            // Names of values can have 16383 letters; ours are short, and a longer one ends the list.
+            let (mut b, mut n) = ([0u16; 1024], 1024);
+            while RegEnumValueW(k, out.len() as u32, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok() {
+                out.push(String::from_utf16_lossy(&b[..n as usize]));
+                n = 1024;
             }
             let _ = RegCloseKey(k);
         }
@@ -178,7 +200,7 @@ pub fn system_look() -> SystemLook {
             transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
             animations: anim.as_bool(),
             h24,
-            language: smooth_core::i18n::detect(&ui_language()),
+            language: skew_core::i18n::detect(&ui_language()),
             // Kept as 0xaabbggrr.
             accent: reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM", "AccentColor").map(|c| c.swap_bytes() >> 8),
         }
@@ -242,11 +264,36 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }
 
-/// Open anything the shell can open: a path, a link, `ms-settings:` pages.
+/// Our file explorer lies beside us. `what`: a folder, `--select` and a file, or `shell:RecycleBinFolder`; nothing for its start
+/// page. `false`: it is not there, or did not start, and Windows has to do it.
+pub fn skewfiles(what: &[&str]) -> bool {
+    let Some(exe) = std::env::current_exe().ok().map(|e| e.with_file_name("skewfiles.exe")).filter(|e| e.is_file()) else { return false };
+    crate::wins::let_forward();
+    // The folder it starts in would stay locked for as long as it runs.
+    std::process::Command::new(&exe).args(what).current_dir(exe.with_file_name("")).spawn().is_ok()
+}
+/// Open anything the shell can open: a path, a link, `ms-settings:` pages. Folders open in our file explorer.
 pub fn open(target: &str) -> bool {
+    let whole = target.get(1..3) == Some(":\\") || target.starts_with(r"\\");
+    if whole && std::path::Path::new(target).is_dir() && skewfiles(&[target]) {
+        return true;
+    }
     run(target, "", false)
 }
 pub fn run(target: &str, args: &str, admin: bool) -> bool {
+    let args = if args.is_empty() && crate::alone::would_return(target) && crate::alone::on() { "shell:MyComputerFolder" } else { args };
+    if crate::alone::needs(target) && crate::alone::on() {
+        // That can take a second, and some ask from the thread of the interface.
+        let (target, args) = (target.to_string(), args.to_string());
+        thread("open", move || {
+            crate::alone::ready();
+            execute(&target, &args, admin);
+        });
+        return true;
+    }
+    execute(target, args, admin)
+}
+fn execute(target: &str, args: &str, admin: bool) -> bool {
     let dir = std::path::Path::new(target).parent().filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     unsafe {
         let r = ShellExecuteW(None, if admin { w!("runas") } else { w!("open") }, &HSTRING::from(target), &HSTRING::from(args), &HSTRING::from(dir), SW_SHOWNORMAL);
@@ -259,6 +306,9 @@ pub fn edit(path: &str) -> bool {
 }
 /// Show a file selected in its folder.
 pub fn reveal(path: &str) {
+    if skewfiles(&["--select", path]) {
+        return;
+    }
     run("explorer.exe", &format!("/select,\"{path}\""), false);
 }
 
@@ -276,7 +326,29 @@ pub fn foreground(w: HWND) {
     }
 }
 
+/// COM takes down what threads without an apartment of their own share as soon as the last one that asked for it ends,
+/// also under those that still use it, such as the ones of the graphics driver. So one is held for good.
+pub fn hold_com() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
+}
+/// Ask the dock for something, from another process of ours. `false` when there is none.
+pub fn tell_dock(what: isize) -> bool {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW};
+    unsafe {
+        let Ok(h) = FindWindowW(w!("SkewShell"), None) else { return false };
+        // The click or the swipe was ours, so only we can let the dock come to the front.
+        let mut dock = 0;
+        GetWindowThreadProcessId(h, Some(&mut dock));
+        let _ = AllowSetForegroundWindow(dock);
+        PostMessageW(Some(h), RegisterWindowMessageW(w!("SkewShellCall")), WPARAM(what as usize), LPARAM(0)).is_ok()
+    }
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
+    hold_com();
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         f();
@@ -284,6 +356,16 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     if let Err(e) = r {
         eprintln!("cannot start a thread: {e}");
     }
+}
+
+/// End this program at once. The usual way ends all other threads first, wherever they are, and then asks every library
+/// to clean up. One of Windows' libraries for videos may then wait for ever for a thread that is gone.
+pub fn end() -> ! {
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    unsafe {
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::abort()
 }
 
 pub fn process_path(pid: u32) -> Option<String> {
@@ -294,6 +376,31 @@ pub fn process_path(pid: u32) -> Option<String> {
         let _ = CloseHandle(p);
         r.ok()?;
         Some(String::from_utf16_lossy(&b[..n as usize]))
+    }
+}
+/// SHA-256 of something that arrives in pieces.
+pub struct Sum(BCRYPT_HASH_HANDLE);
+impl Sum {
+    pub fn new() -> Result<Sum> {
+        let mut h = BCRYPT_HASH_HANDLE::default();
+        unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut h, None, None, 0).ok()? };
+        Ok(Sum(h))
+    }
+    pub fn add(&mut self, b: &[u8]) -> Result<()> {
+        unsafe { BCryptHashData(self.0, b, 0).ok() }
+    }
+    /// In small hexadecimal letters.
+    pub fn end(self) -> Result<String> {
+        let mut sum = [0u8; 32];
+        unsafe { BCryptFinishHash(self.0, &mut sum, 0).ok()? };
+        Ok(sum.iter().map(|b| format!("{b:02x}")).collect())
+    }
+}
+impl Drop for Sum {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = BCryptDestroyHash(self.0);
+        }
     }
 }
 /// SHA-256 in small hexadecimal letters; empty if Windows cannot say.
@@ -383,6 +490,64 @@ pub fn give_back() {
     let how = HEAP_OPTIMIZE_RESOURCES_INFORMATION { Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, Flags: 0 };
     unsafe {
         let _ = HeapSetInformation(None, HeapOptimizeResources, Some(&how as *const _ as _), size_of_val(&how));
+    }
+}
+
+/// Let Windows take back all memory that is not in use this moment, as it does when nothing happens for long.
+pub fn forget_pages() {
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+/// Answer at once, also after a long rest and next to programs that use all of the processor. Windows runs programs
+/// without a window in front on slow cores and at a low clock; what answers the pointer must not wait for that.
+/// It costs nothing while there is nothing to do. Call it on the thread of the interface.
+pub fn stay_quick() {
+    let how = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0,
+    };
+    unsafe {
+        let _ = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &how as *const _ as _, size_of_val(&how) as u32);
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    }
+}
+
+/// Like `reg_set_text`, but whatever key has to be made for it is gone when the user signs out.
+pub fn reg_set_for_now(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
+    unsafe {
+        let mut k = HKEY::default();
+        RegCreateKeyExW(root, &HSTRING::from(path), None, None, REG_OPTION_VOLATILE, KEY_READ | KEY_WRITE, None, &mut k, None).ok()?;
+        let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
+        let r = RegSetKeyValueW(k, None, &HSTRING::from(name), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok();
+        let _ = RegCloseKey(k);
+        r
+    }
+}
+pub fn reg_exists(root: HKEY, path: &str) -> bool {
+    unsafe {
+        let mut k = HKEY::default();
+        let ok = RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok();
+        if ok {
+            let _ = RegCloseKey(k);
+        }
+        ok
+    }
+}
+/// Removes a key only if there is nothing in it.
+pub fn reg_delete_empty(root: HKEY, path: &str) {
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_err() {
+            return;
+        }
+        let (mut keys, mut values) = (1, 1);
+        let known = RegQueryInfoKeyW(k, None, None, None, Some(&mut keys), None, None, Some(&mut values), None, None, None, None).is_ok();
+        let _ = RegCloseKey(k);
+        if known && keys == 0 && values == 0 {
+            let _ = RegDeleteKeyW(root, &HSTRING::from(path));
+        }
     }
 }
 

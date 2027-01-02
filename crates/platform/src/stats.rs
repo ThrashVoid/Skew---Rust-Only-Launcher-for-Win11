@@ -1,15 +1,15 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
+use crate::procs::{windows_folder, Looker};
+use skew_core::procs::group;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::IpHelper::*;
 use windows::Win32::Storage::FileSystem::*;
-use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Ioctl::*;
-use windows::Win32::System::ProcessStatus::*;
 use windows::Win32::System::SystemInformation::*;
-use windows::Win32::System::Threading::*;
+use windows::Win32::System::Threading::GetSystemTimes;
 use windows::Win32::System::IO::DeviceIoControl;
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -45,9 +45,7 @@ pub struct Sampler {
     net: Option<(u64, u64, Instant)>,
     /// Idle time and clock of each drive, by its number.
     drives: HashMap<u32, (i64, i64)>,
-    /// `(creation_time, kernel + user)` per PID for `top()`.
-    per_process: HashMap<u32, (u64, u64)>,
-    process_total: u64,
+    looker: Looker,
     top_at: Option<Instant>,
 }
 
@@ -64,7 +62,8 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
+    /// What nobody looks at is not asked for: that costs time, and Windows loads more of itself for it.
+    pub fn sample(&mut self, disks: bool, disk_activity: bool, network: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -73,14 +72,17 @@ impl Sampler {
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
         }
-        let (rx, tx) = traffic();
-        let now = Instant::now();
         let (mut down, mut up) = (0.0, 0.0);
-        if let Some((r0, t0, at)) = self.net {
-            let s = (now - at).as_secs_f64().max(0.001);
-            (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
+        let was = self.net.take();
+        if network {
+            let (rx, tx) = traffic();
+            let now = Instant::now();
+            if let Some((r0, t0, at)) = was {
+                let s = (now - at).as_secs_f64().max(0.001);
+                (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
+            }
+            self.net = Some((rx, tx, now));
         }
-        self.net = Some((rx, tx, now));
         let mut list = if disks { self::disks() } else { vec![] };
         if disk_activity && !list.is_empty() {
             self.activity(&mut list);
@@ -104,54 +106,21 @@ impl Sampler {
 
     /// Drop cached per-process timings so reopening the widget starts fresh.
     pub fn clear_top(&mut self) {
-        self.per_process.clear();
-        self.process_total = 0;
+        self.looker.rest();
         self.top_at = None;
     }
 
-    /// The hungriest programs, processes of one program added together.
+    /// The hungriest programs, processes of one program added together: the same numbers as in the task manager.
     pub fn top(&mut self, n: usize, by_memory: bool) -> Vec<Process> {
-        let now = Instant::now();
         // When the widget was closed (e.g. with no stats island on the bar), old deltas are stale.
-        if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
+        if self.top_at.is_some_and(|t| t.elapsed() > Duration::from_secs(5)) {
             self.clear_top();
         }
-        let mut by_exe: HashMap<String, (f32, u64)> = HashMap::new();
-        let mut seen = HashMap::with_capacity(self.per_process.len());
-        let (_, total) = cpu_times();
-        let dt = total.saturating_sub(self.process_total).max(1);
-        let mut buf = [0u16; 1024];
-        unsafe {
-            let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return vec![] };
-            let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-            let mut more = Process32FirstW(s, &mut e).is_ok();
-            while more {
-                let pid = e.th32ProcessID;
-                if let Some(p) = (pid > 4).then(|| OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()).flatten() {
-                    let mut c = PROCESS_MEMORY_COUNTERS_EX::default();
-                    let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
-                    let (mut a, mut b, mut k, mut u) = Default::default();
-                    let _ = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
-                    let mut len = buf.len() as u32;
-                    let exe = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).map(|_| String::from_utf16_lossy(&buf[..len as usize])).unwrap_or_default();
-                    let _ = CloseHandle(p);
-                    let (created, used) = (ft(a), ft(k) + ft(u));
-                    let cpu = process_cpu(self.per_process.get(&pid).copied(), created, used, dt);
-                    seen.insert(pid, (created, used));
-                    if !exe.is_empty() {
-                        let entry = by_exe.entry(exe).or_insert((0.0, 0));
-                        entry.0 += cpu;
-                        entry.1 += c.PrivateUsage as u64;
-                    }
-                }
-                more = Process32NextW(s, &mut e).is_ok();
-            }
-            let _ = CloseHandle(s);
-        }
-        self.per_process = seen;
-        self.process_total = total;
-        self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory))| Process { exe, cpu, memory }).collect();
+        let all = group(self.looker.look(), &windows_folder(), &HashMap::new(), |_| None);
+        self.top_at = Some(Instant::now());
+        // Windows itself has no file and no icon to show.
+        let named = all.into_iter().filter(|g| !g.path.is_empty() || g.key.ends_with(".exe"));
+        let mut out: Vec<Process> = named.map(|g| Process { exe: if g.path.is_empty() { g.key } else { g.path }, cpu: g.cpu, memory: g.memory }).collect();
         if by_memory {
             out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         } else {
@@ -159,14 +128,6 @@ impl Sampler {
         }
         out.truncate(n);
         out
-    }
-}
-
-fn process_cpu(old: Option<(u64, u64)>, created: u64, used: u64, dt: u64) -> f32 {
-    match old {
-        // Ignore a reused PID so a new process does not inherit an old one's CPU delta.
-        Some((old_created, old_used)) if old_created == created && dt > 0 => used.saturating_sub(old_used) as f32 / dt as f32,
-        _ => 0.0,
     }
 }
 
@@ -246,22 +207,22 @@ mod tests {
         assert_eq!(busy((500, 900), (1, 2)), 0.0);
     }
     #[test]
-    fn process_cpu_ignores_reused_pids_and_clears_state() {
-        assert_eq!(process_cpu(None, 10, 50, 100), 0.0);
-        assert_eq!(process_cpu(Some((10, 20)), 10, 45, 100), 0.25);
-        assert_eq!(process_cpu(Some((10, 20)), 99, 45, 100), 0.0);
-        let mut s = Sampler { process_total: 123, top_at: Some(Instant::now()), ..Default::default() };
-        s.per_process.insert(42, (10, 20));
-        s.clear_top();
-        assert!(s.per_process.is_empty());
-        assert_eq!(s.process_total, 0);
-        assert!(s.top_at.is_none());
+    fn the_list_on_the_dock_counts_like_the_task_manager() {
+        // Asked for, but never touched: that takes nothing from anybody.
+        let asked: Vec<u8> = Vec::with_capacity(900 << 20);
+        let mut s = Sampler::default();
+        let list = s.top(usize::MAX, true);
+        let me = std::env::current_exe().unwrap().to_string_lossy().to_lowercase();
+        let me = list.iter().find(|p| p.exe.to_lowercase() == me).unwrap();
+        assert!((1 << 18..300 << 20).contains(&me.memory), "{}", me.memory);
+        assert!(list.windows(2).all(|w| w[0].memory >= w[1].memory));
+        assert_eq!(asked.len(), 0);
     }
     #[test]
     fn sample_skips_disks_and_clears_drive_history_when_unused() {
         let mut s = Sampler::default();
         s.drives.insert(0, (10, 20));
-        let out = s.sample(false, false);
+        let out = s.sample(false, false, false);
         assert!(out.disks.is_empty());
         assert!(s.drives.is_empty());
     }

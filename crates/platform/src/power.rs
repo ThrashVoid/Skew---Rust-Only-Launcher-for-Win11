@@ -1,5 +1,7 @@
 //! Battery, power modes and plans, screen brightness.
+use crate::saving::EFFICIENCY;
 use crate::Post;
+use skew_core::laptop::Saving;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
@@ -21,6 +23,10 @@ pub struct Battery {
     pub minutes: Option<u32>,
 }
 pub fn battery() -> Option<Battery> {
+    // For trying out laptop mode on a computer without a battery: how full it is, in percent.
+    if let Some(percent) = std::env::var("SKEW_BATTERY").ok().and_then(|v| v.parse().ok()).filter(|p| *p <= 100) {
+        return Some(Battery { percent, charging: false, plugged: false, saver: false, minutes: None });
+    }
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s).ok()? };
     // 128: no battery; 255: unknown.
@@ -39,11 +45,10 @@ pub enum Mode {
     Balanced,
     Performance,
 }
-const EFFICIENCY: GUID = GUID::from_u128(0x961cc777_2547_4f9d_8174_7d86181b8a7a);
 const BETTER: GUID = GUID::from_u128(0x3af9b8d9_7c97_431d_ad78_34a8bfea439f);
 const BEST: GUID = GUID::from_u128(0xded574b5_45a0_4f42_8737_46345c09c238);
 
-fn powrprof(name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
+pub(crate) fn powrprof(name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
     static DLL: OnceLock<Option<isize>> = OnceLock::new();
     let h = (*DLL.get_or_init(|| unsafe { LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok().map(|h| h.0 as isize) }))?;
     unsafe { GetProcAddress(HMODULE(h as _), name) }
@@ -111,6 +116,7 @@ pub enum Pick {
     Refresh,
     Mode(Mode),
     Plan(u128),
+    Save(Saving),
 }
 /// Sets and tells the mode and the plans away from the interface: Windows takes a third of a second to say which mode is on.
 pub fn schemes(post: Post<(Option<Mode>, Vec<Plan>)>) -> Sender<Pick> {
@@ -123,6 +129,7 @@ pub fn schemes(post: Post<(Option<Mode>, Vec<Plan>)>) -> Sender<Pick> {
                     Pick::Refresh => {}
                     Pick::Mode(m) => set_mode(m),
                     Pick::Plan(id) => set_plan(id),
+                    Pick::Save(s) => crate::saving::save(s),
                 }
             }
             let now = (mode(), plans());

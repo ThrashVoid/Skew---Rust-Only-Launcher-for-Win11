@@ -1,11 +1,10 @@
 //! A new version: what is new in it, and the button that brings it.
-use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
-use smooth_compose::painter::Shared;
-use smooth_core::i18n::tr;
-use smooth_core::release::{Note, Release, Version};
-use smooth_core::{rect, Rect};
+use skew_compose::painter::Shared;
+use skew_core::i18n::tr;
+use skew_core::release::{Note, Release, Version};
+use skew_core::{rect, Rect};
 
 const W: f32 = 440.0;
 const PAD: f32 = 22.0;
@@ -53,12 +52,12 @@ pub fn draw(ui: &mut Ui) {
     let mut head = a.cut_top(HEAD);
     ui.icon_button(rect(head.right() - 26.0, head.y - 4.0, 30.0, 30.0), g::CLOSE, tr("Close"), Act::Close);
     head.cut_right(34.0);
-    mark(ui, head.cut_left(40.0).center(38.0, 38.0));
+    mark(ui.p, &c, head.cut_left(40.0).center(38.0, 38.0));
     head.cut_left(14.0);
     let own = Version::own();
     let newer = u.newer().is_some();
     let shown = u.release.as_ref().map_or(own, |r| r.version);
-    ui.text(&format!("{} {shown}", smooth_core::APP), rect(head.x, head.y + 1.0, head.w, 25.0), 19.0, 600, c.text);
+    ui.text(&format!("{} {shown}", skew_core::APP), rect(head.x, head.y + 1.0, head.w, 25.0), 19.0, 600, c.text);
     let sub = match (&u.stage, newer) {
         (_, true) => tr("You have {}").replace("{}", &own.to_string()),
         (Stage::Looking, _) => tr("Looking for a new version…").into(),
@@ -98,7 +97,7 @@ pub fn draw(ui: &mut Ui) {
         let done = r.w * v;
         for (x, w, back, ink) in [(done, r.w - done, c.track, c.text), (0.0, done, c.accent, c.on_accent)] {
             ui.p.clip(rect(r.x + x, r.y, w, r.h));
-            ui.p.fill(r, 14.0, back);
+            ui.p.fill(r, if c.design.classic() { 14.0 } else { r.h / 2.0 }, back);
             ui.center(label, r, 13.0, 600, ink);
             ui.p.unclip();
         }

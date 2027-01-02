@@ -1,0 +1,12 @@
+# file view options
+g-bar bar-plugged dark theme=graphite
+c-bar bar-plugged dark theme=clear
+d-bar bar-plugged light theme=daylight
+v-bar bar-plugged dark theme=cove
+c-music pill-music dark theme=clear
+g-toast pill-toast dark theme=graphite
+c-toast pill-toast dark theme=clear
+d-toast pill-toast light theme=daylight
+c-set settings-bar dark theme=clear
+c-big bar-plugged dark theme=clear scale=1.25
+g-big bar-plugged dark theme=graphite scale=1.25

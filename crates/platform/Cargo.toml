@@ -1,5 +1,5 @@
 [package]
-name = "smooth-platform"
+name = "skew-platform"
 description = "Everything the shell asks of Windows, one module per feature"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,11 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
-smooth-core.workspace = true
+skew-core.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 windows-collections.workspace = true
+# For reading the touchpad as VoidPad does, in the version it has too.
+windows-sys = { version = "0.59", features = ["Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_UI_Input"] }
+# The gestures of VoidPad, without its window. Its `media` feature stays off: volume and songs are ours.
+voidpad-core = { git = "https://github.com/ThrashVoid/voidpad", rev = "6e0cee30579c6f6a892ab8da551015d5a4887b53" }

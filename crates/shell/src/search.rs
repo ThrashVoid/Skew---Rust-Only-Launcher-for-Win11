@@ -1,9 +1,10 @@
 //! What typing in Start finds.
 use crate::state::*;
 use crate::ui::g;
-use smooth_core::i18n::tr;
-use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use skew_core::i18n::tr;
+use skew_core::market::Status;
+use skew_core::removal::Remove;
+use skew_core::{calc, quickadd, search};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -71,12 +72,17 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
     v.push(if start { (g::UNPIN, tr("Unpin from Start"), Act::StartPin(id.into(), false)) } else { (g::PIN, tr("Pin to Start"), Act::StartPin(id.into(), true)) });
     let bar = st.pins().iter().any(|p| p == id);
     v.push(if bar { (g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.into())) } else { (g::PIN, tr("Pin to the bar"), Act::Pin(id.into())) });
+    if st.cfg.search.hidden.iter().any(|h| h == id) {
+        v.push((g::EYE, tr("Show in Start again"), Act::HideInStart(id.into(), false)));
+    } else if st.app(id).is_some_and(|a| !a.extra) {
+        v.push((g::HIDE, tr("Hide from Start"), Act::HideInStart(id.into(), true)));
+    }
     let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
         Remove::No => vec![],
-        // Steam asks by itself, and the list of Windows has a button of its own.
-        Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into()))],
-        Remove::List => vec![(g::DELETE, tr("Uninstall…"), Act::Url("ms-settings:appsfeatures".into()))],
-        Remove::Package(_) | Remove::Entry(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
+        // They ask by themselves.
+        Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into(), None))],
+        Remove::Entry(e) if !skew_core::removal::ask(&st.app_name(id), e) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into(), None))],
+        Remove::Package(_) | Remove::Entry(_) | Remove::Perhaps(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
     };
     [run, v, gone]
 }
@@ -87,7 +93,7 @@ pub fn pins_changed(st: &mut State) {
         h.more = more.unwrap_or(std::mem::take(&mut h.more));
     }
 }
-pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
+pub fn file_hit(f: &skew_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
@@ -101,25 +107,30 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         return vec![];
     }
     let mut v = vec![];
-    if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
+    if let Some(x) = calc::eval(q, skew_platform::util::decimal_comma()) {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
     if let Some(s) = quickadd::timer(q) {
-        v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::i18n::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
+        v.push(hit(&format!("{} {}", tr("Timer"), skew_core::i18n::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
     }
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
-    for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
+    let s = &st.cfg.search;
+    for a in st.apps.iter().filter(|a| s.everything || !s.hidden.contains(&a.id)) {
+        // The same name twice says nothing: the app itself is enough.
+        if a.extra && st.apps.iter().any(|b| !b.extra && b.name == a.name) {
+            continue;
+        }
+        if let Some(s) = search::score(q, &a.name).map(|s| if a.extra { s - 120 } else { s }) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 21] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -130,16 +141,31 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
+        ("Store", g::STORE, Act::Open(What::Market)),
         ("Colour picker", g::PICKER, Act::ColorPicker),
-        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
+        ("Task Manager", g::SPEED, Act::Tasks),
+        ("Files", g::FOLDER, Act::Files),
+        ("Video editor", g::CUT, Act::Video),
+        ("Pictures and videos", g::PICTURE, Act::View),
+        ("Debloat", g::BROOM, Act::Debloat),
+        ("Wallpaper", g::PICTURE, Act::Studio),
+        ("Widgets", g::PICTURE, Act::Studio),
         ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Lyrics", g::MUSIC, Act::Open(What::Lyrics)),
     ];
     for (name, glyph, act) in commands {
         if name == "Weather" && st.weather.is_none() {
             continue;
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
-            v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+            v.push(hit(tr(name), skew_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+        }
+    }
+    // An app that is not here yet, but could be.
+    for a in skew_core::market::apps() {
+        let score = skew_core::market::score(a, q).filter(|s| *s > 60 && q.chars().count() >= 3);
+        if let Some(s) = score.filter(|_| st.market.status(a) == Status::Ready) {
+            v.push(hit(&a.name, tr(&a.about), IconRef::File(format!("{}{}", crate::icons::STORE, a.id)), tr("Store"), Act::Closer(Some(&a.id)), s - 60));
         }
     }
     for (name, url, glyph) in PAGES {
@@ -180,9 +206,9 @@ pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
 mod tests {
     use super::*;
     fn state() -> State {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let look = skew_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
-        st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
+        st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| skew_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
     }
     #[test]
@@ -212,14 +238,35 @@ mod tests {
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
     }
     #[test]
+    fn hidden_apps_stay_hidden_until_everything_is_shown() {
+        let mut st = state();
+        let found = |st: &State, q: &str| results(st, q).iter().filter_map(|h| if let Act::Launch(id) = &h.act { Some(id.clone()) } else { None }).collect::<Vec<_>>();
+        st.cfg.search.hidden = vec!["notepad".into()];
+        assert_eq!(found(&st, "not"), ["notion"]);
+        st.cfg.search.everything = true;
+        assert_eq!(found(&st, "not"), ["notion", "notepad"]);
+        assert!(with_app(&st, "notepad").concat().iter().any(|m| matches!(&m.2, Act::HideInStart(id, false) if id == "notepad")));
+        // A pin of one that is hidden, or that cannot be started, does not show either.
+        st.cfg.bar.start_pins = Some(["notepad", "", "steam", "gone"].map(String::from).to_vec());
+        assert_eq!(crate::views::start::pinned(&st), ["steam"]);
+        // Extras can be found, but after the apps.
+        st.apps.push(skew_platform::apps::App { id: "x".into(), name: "Steam Uninstall".into(), extra: true, ..Default::default() });
+        assert_eq!(found(&st, "steam"), ["steam", "x"]);
+    }
+    #[test]
     fn an_app_can_be_found_and_removed() {
         let mut st = state();
         let what = |st: &State, id: &str| with_app(st, id).concat().iter().map(|m| m.1).collect::<Vec<_>>();
         let (at, off) = ("Open file location", "Uninstall…");
         assert!(![at, off].iter().any(|t| what(&st, "notepad").contains(t)));
-        (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Entry(Default::default()));
+        (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Perhaps(vec![]));
         assert!([at, off].iter().all(|t| what(&st, "notepad").contains(t)));
-        // Nothing goes without a question.
+        // Its own uninstaller starts at once, unless that one would not ask.
+        let entry = |c: &str| Remove::Entry(skew_core::removal::Entry { name: "Notepad".into(), command: c.into(), ..Default::default() });
+        st.apps[0].name = "Notepad".into();
+        st.apps[0].remove = entry(r"C:\Notes\unins000.exe");
+        assert!(matches!(&with_app(&st, "notepad")[2][..], [(_, _, Act::Uninstall(id, None))] if id == "notepad"));
+        st.apps[0].remove = entry(r"C:\Notes\unins000.exe /S");
         assert!(with_app(&st, "notepad")[2].iter().all(|m| matches!(&m.2, Act::Open(What::Menu(Menu::Uninstall(id))) if id == "notepad")));
         (st.apps[1].id, st.apps[1].place) = ("Notion_x!App".into(), r"C:\Apps\Notion".into());
         assert!([at, "App settings"].iter().all(|t| what(&st, "Notion_x!App").contains(t)));
@@ -242,7 +289,7 @@ mod tests {
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);
-        let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
+        let missing: Vec<_> = all.iter().filter(|t| !skew_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
     #[test]
@@ -253,7 +300,7 @@ mod tests {
     fn refresh_drops_uninstalled_apps_and_keeps_files() {
         let mut st = state();
         let mut prev = results(&st, "notep");
-        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }));
+        prev.push(file_hit(&skew_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }));
         st.apps.retain(|a| a.id != "notepad");
         let after = refresh(&st, "notep", &prev);
         assert!(!after.iter().any(|h| matches!(&h.act, Act::Launch(id) if id == "notepad")));

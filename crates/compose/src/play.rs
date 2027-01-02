@@ -2,9 +2,9 @@
 //! light spreading from a click. All of it runs in the compositor. Sizes are physical pixels.
 use crate::glass::{fade, go, scale, single, span, ui_color, Glass};
 use crate::{Bitmap, Gfx, Painter};
-use smooth_motion::Spring;
-use smooth_shapes::color::Color;
-use smooth_shapes::Rect;
+use skew_motion::Spring;
+use skew_shapes::color::Color;
+use skew_shapes::Rect;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -60,6 +60,16 @@ impl Carrier {
     }
 }
 
+/// Turns around and around from this angle, until something else is told to the angle.
+pub fn spin(v: &Visual, from: f32, turn: Duration) -> Result<()> {
+    let c = v.Compositor()?;
+    let (a, line) = (c.CreateScalarKeyFrameAnimation()?, c.CreateLinearEasingFunction()?);
+    a.InsertKeyFrame(0.0, from)?;
+    a.InsertKeyFrameWithEasingFunction(1.0, from + 360.0, &line)?;
+    a.SetDuration(span(turn))?;
+    a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+    v.StartAnimation(h!("RotationAngleInDegrees"), &a)
+}
 /// Leave the ground and land again, `up` pixels high, squashed a little on both occasions.
 /// The centre point of the visual is where it stands.
 pub fn hop(v: &Visual, up: f32, time: Duration) -> Result<()> {
@@ -202,8 +212,9 @@ pub fn bloom(gfx: &Gfx, r: Rect, radius: f32, at: (f32, f32), col: Color, time: 
     spot.SetSize(Vector2 { X: r.w, Y: r.h })?;
     let geo = c.CreateRoundedRectangleGeometry()?;
     geo.SetSize(Vector2 { X: r.w, Y: r.h })?;
-    let q = radius.min(r.w / 2.0).min(r.h / 2.0);
+    let q = if gfx.shared.blocky().is_some() { 0.0 } else { radius.min(r.w / 2.0).min(r.h / 2.0) };
     geo.SetCornerRadius(Vector2 { X: q, Y: q })?;
+    spot.SetBorderMode(CompositionBorderMode::Soft)?;
     spot.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
     let (x, y) = (at.0 - r.x, at.1 - r.y);
     // As far as the furthest corner.

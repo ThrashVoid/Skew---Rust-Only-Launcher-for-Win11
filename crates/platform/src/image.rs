@@ -19,6 +19,23 @@ impl std::fmt::Debug for Pixels {
     }
 }
 
+/// Whether the icons of apps are shown in black and white on dark. Every process of ours takes it from the settings.
+pub static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The icon of an app the way it is shown.
+pub fn dressed(p: Pixels) -> Pixels {
+    if !MONO.load(std::sync::atomic::Ordering::Relaxed) {
+        return p;
+    }
+    Pixels { bgra: skew_core::mono::plate(&p.bgra, p.w as usize, p.h as usize), ..p }
+}
+/// The same for the small signs beside the clock.
+pub fn dressed_sign(p: &Pixels) -> Vec<u8> {
+    if !MONO.load(std::sync::atomic::Ordering::Relaxed) {
+        return p.bgra.clone();
+    }
+    skew_core::mono::sign(&p.bgra, p.w as usize, p.h as usize)
+}
+
 impl Pixels {
     pub fn rgba(&self) -> Vec<u8> {
         self.bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()
@@ -44,6 +61,41 @@ impl Pixels {
             }
         }
         Pixels { w, h, bgra: out }
+    }
+    /// Nothing to see at all.
+    pub fn blank(&self) -> bool {
+        self.bgra.as_chunks::<4>().0.iter().all(|p| p[3] <= 12)
+    }
+    /// A square of it, `s` wide, from `x`, `y`.
+    pub fn cut(&self, x: u32, y: u32, s: u32) -> Pixels {
+        let s = s.min(self.w).min(self.h);
+        let (x, y) = (x.min(self.w - s), y.min(self.h - s));
+        let row = |r: u32| &self.bgra[((r * self.w + x) * 4) as usize..][..s as usize * 4];
+        Pixels { w: s, h: s, bgra: (y..y + s).flat_map(row).copied().collect() }
+    }
+    /// Turned the way a camera says it was held: `how` is the number photos carry, 1 to 8.
+    pub fn turned(self, how: u16) -> Pixels {
+        if !(2..=8).contains(&how) {
+            return self;
+        }
+        let (w, h) = (self.w, self.h);
+        let (nw, nh) = if how >= 5 { (h, w) } else { (w, h) };
+        let mut bgra = Vec::with_capacity(self.bgra.len());
+        for y in 0..nh {
+            for x in 0..nw {
+                let (sx, sy) = match how {
+                    2 => (w - 1 - x, y),
+                    3 => (w - 1 - x, h - 1 - y),
+                    4 => (x, h - 1 - y),
+                    5 => (y, x),
+                    6 => (y, h - 1 - x),
+                    7 => (w - 1 - y, h - 1 - x),
+                    _ => (w - 1 - y, x),
+                };
+                bgra.extend_from_slice(&self.bgra[((sy * w + sx) * 4) as usize..][..4]);
+            }
+        }
+        Pixels { w: nw, h: nh, bgra }
     }
     /// Three box passes: close to a Gaussian and fast.
     pub fn blur(&mut self, radius: usize) {
@@ -115,6 +167,16 @@ pub fn load(path: &str, max: u32) -> Result<Pixels> {
         let (_, fr) = best.ok_or(Error::from(E_FAIL))?;
         copy_out(&f, &fr.cast()?, max)
     }
+}
+/// Like `load`, but a photo is turned the way it was taken.
+pub fn upright(path: &str, max: u32) -> Result<Pixels> {
+    let how = unsafe {
+        let d = wic()?.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+        let mut v = Default::default();
+        let read = d.GetFrame(0).and_then(|f| f.GetMetadataQueryReader()).and_then(|q| q.GetMetadataByName(w!("/app1/ifd/{ushort=274}"), &mut v));
+        read.ok().and_then(|()| u16::try_from(&v).ok()).unwrap_or(1)
+    };
+    Ok(load(path, max)?.turned(how))
 }
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
     unsafe {
@@ -244,6 +306,18 @@ mod tests {
         let t = trim(p);
         assert_eq!((t.w, t.h), (16, 16));
         assert_eq!(t.bgra.as_chunks::<4>().0.iter().filter(|q| q[3] == 255).count(), 8 * 16);
+    }
+    #[test]
+    fn photos_are_turned_and_cut() {
+        // 1 2 3
+        // 4 5 6
+        let p = Pixels { w: 3, h: 2, bgra: (1..=6u8).flat_map(|n| [n; 4]).collect() };
+        let of = |p: Pixels| (p.w, p.bgra.as_chunks::<4>().0.iter().map(|q| q[0]).collect::<Vec<_>>());
+        assert_eq!(of(p.clone().turned(1)), (3, vec![1, 2, 3, 4, 5, 6]));
+        assert_eq!(of(p.clone().turned(3)), (3, vec![6, 5, 4, 3, 2, 1]));
+        assert_eq!(of(p.clone().turned(6)), (2, vec![4, 1, 5, 2, 6, 3]));
+        assert_eq!(of(p.clone().turned(8)), (2, vec![3, 6, 2, 5, 1, 4]));
+        assert_eq!(of(p.cut(1, 0, 2)), (2, vec![2, 3, 5, 6]));
     }
     #[test]
     fn blur_keeps_brightness() {

@@ -28,11 +28,15 @@ pub fn row<K: Copy>(items: &[Item<K>], width: f32, gap: f32) -> Vec<Placed<K>> {
 }
 
 /// One island of a row takes a different width and the others make room for it. `hold` says which
-/// point of it stays where it was: 0 is the left edge, 1 the right one. Who no longer fits is left out.
+/// point of it stays where it was if there is room: 0 is the left edge, 1 the right one. Who no longer fits is left out.
 pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, width: f32, gap: f32, margin: f32) -> Vec<Placed<K>> {
     let Some(at) = row.iter().position(|p| p.kind == who) else { return row.to_vec() };
     let (old, last) = (row[at], (width - margin - w).max(margin));
-    let new = Placed { x: (old.x + (old.w - w) * hold).round().clamp(margin, last), w, ..old };
+    let room = |v: &[Placed<K>]| v.iter().map(|p| p.w + gap).sum::<f32>();
+    let (before, after) = (margin + room(&row[..at]), last - room(&row[at + 1..]));
+    let x = (old.x + (old.w - w) * hold).round().clamp(margin, last);
+    // It moves aside a little if that keeps everybody on the screen.
+    let new = Placed { x: if before <= after { x.clamp(before, after) } else { x }, w, ..old };
     let mut out = vec![new];
     let mut x = new.x;
     for p in row[..at].iter().rev() {

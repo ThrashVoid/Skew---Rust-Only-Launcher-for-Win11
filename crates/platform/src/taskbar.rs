@@ -48,11 +48,15 @@ fn command(bar: HWND, id: usize) -> bool {
 }
 /// Hide all windows, or bring back those that were hidden. Explorer keeps track of them.
 pub fn toggle_desktop() -> bool {
+    if crate::alone::on() {
+        crate::alone::toggle_desktop();
+        return true;
+    }
     explorer_bars().first().is_some_and(|b| command(*b, SHOW_DESKTOP))
 }
 /// Open the window that runs a command, and bring it to the front. Waits for it, so not for the interface.
 pub fn run_dialog() -> bool {
-    let Some(bar) = explorer_bars().first().copied() else { return false };
+    let Some(bar) = explorer_bars().first().copied() else { return crate::alone::on() && crate::alone::run_dialog() };
     let mut explorer = 0;
     unsafe { GetWindowThreadProcessId(bar, Some(&mut explorer)) };
     let dialogs = || {
@@ -132,7 +136,7 @@ pub fn hidden() -> bool {
 pub fn hide() {
     ask(|| {
         let state = (!hidden()).then(|| unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) } as u32);
-        if state.is_some_and(|s| smooth_core::store::write_atomic(&note(), s.to_string().as_bytes()).is_err()) {
+        if state.is_some_and(|s| skew_core::store::write_atomic(&note(), s.to_string().as_bytes()).is_err()) {
             return;
         }
         RETURNED.store(false, SeqCst);
@@ -251,6 +255,8 @@ pub fn work_area(monitor: isize) -> Option<(i32, i32, i32, i32)> {
 /// Reserves a strip along the screen edge, so maximised windows do not go under the bar.
 pub struct Strip {
     hwnd: isize,
+    /// The whole screen, where we have said ourselves what is left of it.
+    screen: std::sync::Arc<std::sync::Mutex<Option<RECT>>>,
 }
 impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
@@ -259,13 +265,20 @@ impl Strip {
             d.uCallbackMessage = message;
             unsafe { SHAppBarMessage(ABM_NEW, &mut d) };
         });
-        Strip { hwnd }
+        Strip { hwnd, screen: Default::default() }
     }
     pub fn set(&self, m: &crate::util::Monitor, top: bool, height: i32) {
         let rc = strip_rect(m, top, height);
         let edge = if top { ABE_TOP } else { ABE_BOTTOM };
         let hwnd = self.hwnd;
+        let screen = self.screen.clone();
+        let whole = RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h };
         ask(move || {
+            if crate::alone::on() {
+                *screen.lock().unwrap_or_else(|e| e.into_inner()) = Some(whole);
+                let free = if top { RECT { top: rc.bottom, ..whole } } else { RECT { bottom: rc.top, ..whole } };
+                return crate::alone::work_area(free);
+            }
             let mut d = data(crate::util::hwnd(hwnd));
             d.uEdge = edge;
             d.rc = rc;
@@ -277,7 +290,14 @@ impl Strip {
 impl Drop for Strip {
     fn drop(&mut self) {
         let h = self.hwnd;
+        let screen = self.screen.clone();
         ask(move || {
+            if let Some(whole) = screen.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                if crate::alone::on() {
+                    crate::alone::work_area(whole);
+                }
+                return;
+            }
             unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(crate::util::hwnd(h))) };
         });
     }
@@ -288,10 +308,10 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "shows the real desktop twice, run with Smooth replacing the taskbar"]
+    #[ignore = "shows the real desktop twice, run with Skew replacing the taskbar"]
     fn show_desktop_minimizes_and_restores_a_window() {
         unsafe {
-            let h = CreateWindowExW(WS_EX_APPWINDOW, w!("STATIC"), w!("Smooth test"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, 240, 100, None, None, None, None).unwrap();
+            let h = CreateWindowExW(WS_EX_APPWINDOW, w!("STATIC"), w!("Skew test"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, 240, 100, None, None, None, None).unwrap();
             let settle = || {
                 let until = Instant::now() + Duration::from_millis(800);
                 while Instant::now() < until {

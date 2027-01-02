@@ -1,19 +1,23 @@
 //! Everything the interface can show, and everything it can ask for.
-use smooth_compose::Bitmap;
-use smooth_core::agents::{Agent, Phase};
-use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, AppsOn, Config, Island};
-use smooth_core::date::{minutes, Date};
-use smooth_core::edit::TextBox;
-use smooth_core::feeds::{Town, Weather};
-use smooth_core::ics::Event;
-use smooth_core::release::{Release, Version};
-use smooth_core::stash::{Sort, Stash};
-use smooth_core::store::{OwnEvent, ScreenTime, Todo};
-use smooth_core::tasks::Task;
-use smooth_core::usage::Plan;
-use smooth_platform as os;
-use smooth_platform::image::Pixels;
+use crate::market::Market;
+use skew_compose::Bitmap;
+use skew_core::agents::{Agent, Phase};
+use skew_core::color::{Color, Palette};
+use skew_core::config::{Agents, AppsOn, Config, Island};
+use skew_core::date::{minutes, Date};
+use skew_core::edit::TextBox;
+use skew_core::feeds::{Town, Weather};
+use skew_core::ics::Event;
+use skew_core::lyrics::Line;
+use skew_core::market::Group;
+use skew_core::release::{Release, Version};
+use skew_core::shortcut::Place as Goal;
+use skew_core::stash::{Sort, Stash};
+use skew_core::store::{OwnEvent, ScreenTime, Todo};
+use skew_core::tasks::Task;
+use skew_core::usage::Plan;
+use skew_platform as os;
+use skew_platform::image::Pixels;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -33,10 +37,14 @@ pub enum What {
     Shot,
     /// A new version, and what is new in it.
     Update,
+    /// Apps from elsewhere.
+    Market,
     Switcher,
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// The words of the song.
+    Lyrics,
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -45,6 +53,8 @@ pub enum What {
     Tip(String),
     Settings(Page),
     Welcome(u8),
+    /// Choosing the part of a picture for the profile.
+    Crop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,13 +71,19 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
-    /// Asks first: many uninstallers do not.
+    /// Asks first, or which one is meant.
     Uninstall(String),
     File(String),
     Bar,
     Power,
     /// The languages to choose from.
     Language,
+    /// VoidPad: what the gestures do, and which key is held.
+    Sideways,
+    Upright,
+    Tap,
+    TwoFingers,
+    HoldKey,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -76,19 +92,24 @@ pub enum Menu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
+    Windows,
     Look,
     Bar,
     Home,
     Search,
     Alerts,
     Keys,
+    /// Only where there is a battery.
+    Laptop,
+    VoidPad,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 14] =
+        [Page::General, Page::Windows, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Laptop, Page::VoidPad, Page::Feeds, Page::Ai, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -116,6 +137,10 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The search in the store.
+    Market,
+    /// The search in the settings.
+    Settings,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +151,9 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    Sensitivity,
+    /// How close the picture of the profile is.
+    Zoom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +163,16 @@ pub enum Session {
     SignOut,
     Restart,
     ShutDown,
+}
+
+/// A picture for the profile while its part is being chosen.
+pub struct Crop {
+    pub whole: Rc<Bitmap>,
+    /// Its file in the folder of the profile.
+    pub name: String,
+    pub view: skew_core::profile::View,
+    /// Where to go when it is done.
+    pub back: What,
 }
 
 /// A change to the settings.
@@ -155,6 +193,8 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
+    /// Our task manager.
+    Tasks,
     App(String),
     Windows(String),
     Launch(String),
@@ -163,9 +203,22 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
-    Uninstall(String),
+    /// With the uninstaller that was chosen, where Skew did not know which one it is.
+    Uninstall(String, Option<skew_core::removal::Entry>),
     HideApp(String),
+    /// Whether to leave an app out of Start.
+    HideInStart(String, bool),
+    /// The picture under the pointer moves with it.
+    PushPicture,
+    /// Take the part that is shown.
+    CropDone,
+    CropCancel,
+    /// Cut the picture of the profile anew, or choose one if there is none.
+    AdjustPicture,
     ChooseIcon(String),
+    /// Choose a picture for the profile, or go back to a letter.
+    ChoosePicture,
+    RemovePicture,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
@@ -179,6 +232,7 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Tab(Tab),
+    Show(crate::views::begin::Show),
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -198,6 +252,8 @@ pub enum Act {
     CopyCode,
     Day(Date),
     Month,
+    /// The words of the song, or its cover.
+    Words,
     EventDelete(usize),
     Field(Field),
     Submit(Field),
@@ -221,15 +277,45 @@ pub enum Act {
     ScreenDay(i64),
     Url(String),
     Reveal(String),
+    /// The notices of everything that is built into Skew.
+    Licenses,
     Copy(String),
     Town(Town),
     Set(Change),
+    /// Go to this second of the song.
+    Seek(f64),
+    /// Choose new keys for this.
+    Catch(Goal),
     Autostart(bool),
+    /// Our file manager.
+    Files,
+    /// The video editor.
+    Video,
+    /// The window for pictures and videos.
+    View,
+    /// The debloat tools.
+    Debloat,
+    /// The window for moving wallpapers and widgets.
+    Studio,
+    /// Whether folders open in it.
+    TakeFolders(bool),
     Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
     Update,
+    /// Which apps the store shows.
+    Shelf(Option<Group>),
+    /// Look closer at one of them, or go back to all.
+    Closer(Option<&'static str>),
+    /// Show this screenshot of it, and whether it takes all the room.
+    Shot(usize, bool),
+    /// Fetch it and start its installer.
+    Get(&'static str),
     ColorPicker,
+    /// Let the VoidPad app end, so that its gestures count here.
+    QuitVoidPad,
+    /// Take the settings of the app again.
+    CopyVoidPad,
     Quit,
     RestartExplorer,
 }
@@ -329,12 +415,27 @@ pub struct Shot {
     pub away: bool,
 }
 
+/// How VoidPad is doing.
+#[derive(Clone, Debug, Default)]
+pub struct PadState {
+    /// The app runs, and goes first.
+    pub theirs: bool,
+    /// The settings of the app, if it was ever used here.
+    pub app: Option<skew_core::config::VoidPad>,
+    /// The key is held.
+    pub held: bool,
+    /// What the last gesture did, for the pill, and until when it says so.
+    pub did: Option<(os::pad::Action, Instant)>,
+}
+
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
+    /// A gesture on the touchpad did this.
+    Did(os::pad::Action),
     Toast,
     Shot,
     Code,
@@ -344,6 +445,9 @@ pub enum Pill {
     Next(i64, String),
     Idle,
 }
+
+/// A picture, and the sign made out of it.
+type Shape = (Rc<Bitmap>, Rc<Bitmap>);
 
 pub struct State {
     pub cfg: Config,
@@ -366,11 +470,21 @@ pub struct State {
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
     /// The same pins as Windows keeps them.
-    pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
+    pub shortcuts: Vec<skew_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
+    /// Signs made out of them, light or dark, each with the picture it was made from.
+    shapes: RefCell<HashMap<(String, bool), Shape>>,
+    /// The folder of the profile in use.
+    pub profile: std::path::PathBuf,
+    pub crop: Option<Crop>,
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    /// The words of a song, and which one it is.
+    pub words: Vec<Line>,
+    pub words_for: Option<Song>,
+    /// The music panel of a theme shows them instead of the cover.
+    pub reading: bool,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -378,6 +492,10 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    pub touchpad: bool,
+    pub pad: PadState,
+    /// What laptop mode does right now. Worked out from the settings and the power source, never saved.
+    pub laptop: skew_core::laptop::Now,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -409,13 +527,18 @@ pub struct State {
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
+    pub market: Market,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    /// Windows keeps a list of them.
+    pub recent_kept: bool,
     pub timer: Option<Timer>,
 
     // The interface itself.
     pub tab: Tab,
+    /// The list that the Start of a theme shows.
+    pub show: crate::views::begin::Show,
     pub day: Date,
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
@@ -428,17 +551,43 @@ pub struct State {
     pub selected: usize,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
+    /// The shortcut that waits for its new keys.
+    pub catching: Option<Goal>,
     pub switch: Vec<isize>,
+    /// Who sits where in the switcher of the themes, what is printed on the keys, and which seat is growing.
+    pub seats: skew_core::seats::Seats,
+    pub seat_keys: [char; skew_core::seats::COUNT],
+    pub lean: crate::views::seats::Lean,
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// Folders open in our file manager.
+    pub folders: bool,
+    /// Windows can run without Explorer here.
+    pub alone_possible: bool,
+    /// It does.
+    pub alone: bool,
 }
 
+/// A song as its player names it: title, artist, and how many seconds it has.
+pub type Song = (String, String, i64);
+
 impl State {
+    pub fn song(&self) -> Option<Song> {
+        self.track.as_ref().map(|t| (t.title.clone(), t.artist.clone(), t.duration.round() as i64))
+    }
+    /// The words of the song that plays, if they are known.
+    pub fn words(&self) -> &[Line] {
+        if self.words.is_empty() || self.words_for != self.song() {
+            &[]
+        } else {
+            &self.words
+        }
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
-        let accent = smooth_core::color::rgb(0x7aa2f7);
+        let accent = skew_core::color::PLAIN;
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
@@ -459,8 +608,14 @@ impl State {
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
+            shapes: Default::default(),
+            profile: Default::default(),
+            crop: None,
             wanted: Default::default(),
             track: None,
+            words: vec![],
+            words_for: None,
+            reading: false,
             players: vec![],
             cover: None,
             levels: Default::default(),
@@ -468,6 +623,9 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            touchpad: false,
+            pad: Default::default(),
+            laptop: Default::default(),
             screens: vec![],
             mode: None,
             plans: vec![],
@@ -494,11 +652,14 @@ impl State {
             found: Default::default(),
             github: vec![],
             update: Update::default(),
+            market: Market::default(),
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],
+            recent_kept: true,
             timer: None,
             tab: Tab::Stash,
+            show: Default::default(),
             day: Date::of(now),
             month: false,
             drafts: Default::default(),
@@ -509,18 +670,25 @@ impl State {
             selected: 0,
             screen_day: 0,
             wifi_ask: None,
+            catching: None,
             switch: vec![],
+            seats: Default::default(),
+            seat_keys: ['Q', 'W', 'E', 'A', 'S', 'D', 'Z', 'X', 'C'],
+            lean: Default::default(),
             monitor: 0,
             main: 0,
             claude_ready: false,
             autostart: false,
+            folders: false,
+            alone_possible: false,
+            alone: false,
         }
     }
     pub fn today(&self) -> Date {
         Date::of(self.now)
     }
     pub fn h24(&self) -> bool {
-        use smooth_core::config::Clock;
+        use skew_core::config::Clock;
         match self.cfg.general.clock {
             Clock::Auto => self.look.h24,
             Clock::H24 => true,
@@ -528,7 +696,11 @@ impl State {
         }
     }
     pub fn clock(&self, minutes: i64) -> String {
-        smooth_core::date::clock(minutes, self.h24())
+        skew_core::date::clock(minutes, self.h24())
+    }
+    /// Whether the clock on the bar tells them. They cost a repaint every second, so not while energy is saved.
+    pub fn seconds(&self) -> bool {
+        self.cfg.bar.seconds && !self.laptop.light
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
@@ -540,6 +712,17 @@ impl State {
         self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
+    /// What to call the person in front of the screen, and the picture they chose.
+    pub fn name(&self) -> &str {
+        match self.cfg.general.name.as_str() {
+            "" => &self.user,
+            n => n,
+        }
+    }
+    pub fn picture(&self) -> Option<Rc<Bitmap>> {
+        let p = Some(&self.cfg.general.picture).filter(|p| !p.is_empty())?;
+        self.icon(&format!("{}{}", crate::icons::ME, self.profile.join(p).display()))
+    }
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
         let icons = self.icons.borrow();
         match icons.get(key) {
@@ -549,6 +732,23 @@ impl State {
                 None
             }
         }
+    }
+    /// Whether app icons grow under the pointer. The docks of the themes are too full for that.
+    pub fn magnifies(&self) -> bool {
+        self.cfg.bar.magnify && self.cfg.look.design.classic()
+    }
+    /// The picture of an app as a plain sign, light or dark, for the themes.
+    pub fn shape(&self, key: &str, dark: bool) -> Option<Rc<Bitmap>> {
+        let own = self.icon(key)?;
+        let at = (key.to_string(), dark);
+        if let Some((from, made)) = self.shapes.borrow().get(&at) {
+            if Rc::ptr_eq(from, &own) {
+                return Some(made.clone());
+            }
+        }
+        let made = Bitmap::new(own.w, own.h, skew_core::mono::shape(&own.bgra, own.w as usize, own.h as usize, if dark { 12 } else { 255 }));
+        self.shapes.borrow_mut().insert(at, (own, made.clone()));
+        Some(made)
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {
@@ -566,6 +766,10 @@ impl State {
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
     }
+    /// Whether a pin is one that can be started. The others are not shown.
+    pub fn startable(&self, pin: &str) -> bool {
+        skew_core::tasks::startable(pin, self.apps.iter().map(|a| &a.id))
+    }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
@@ -579,7 +783,7 @@ impl State {
         if !self.own_only(monitor) {
             return self.tasks.clone();
         }
-        smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+        skew_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
     }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
@@ -597,6 +801,8 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
+        } else if let Some((a, _)) = self.pad.did.filter(|d| d.1 > now) {
+            Pill::Did(a)
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot

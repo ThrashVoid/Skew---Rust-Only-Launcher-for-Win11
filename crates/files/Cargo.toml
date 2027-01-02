@@ -1,0 +1,17 @@
+[package]
+name = "skew-files"
+description = "How folders open in Skew"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+skew-platform.workspace = true
+windows.workspace = true

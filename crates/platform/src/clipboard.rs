@@ -134,6 +134,51 @@ fn read_open() -> Option<Clip> {
     }
 }
 
+/// How programs tell each other whether files were cut or copied.
+const EFFECT: PCWSTR = w!("Preferred DropEffect");
+
+/// Files to paste somewhere, for every program that knows files.
+pub fn write_files(owner: isize, files: &[String], cut: bool) -> bool {
+    if !write(owner, &Clip::Files(files.to_vec())) {
+        return false;
+    }
+    let Some(_open) = Open::new(owner) else { return false };
+    // DROPEFFECT_MOVE, or DROPEFFECT_COPY and DROPEFFECT_LINK.
+    put(unsafe { RegisterClipboardFormatW(EFFECT) }, &(if cut { 2u32 } else { 5 }).to_le_bytes())
+}
+/// Put a picture beside the file that was just copied, for programs that take only pictures.
+pub fn add_picture(owner: isize, path: &str) -> bool {
+    let Ok(p) = crate::image::upright(path, 0) else { return false };
+    let Some(_open) = Open::new(owner) else { return false };
+    put(CF_DIB.0 as u32, &as_dib(&p))
+}
+/// The files in the clipboard, however many, and whether they were cut.
+pub fn read_files(owner: isize) -> Option<(Vec<String>, bool)> {
+    unsafe {
+        let _open = Open::new(owner)?;
+        let d = HDROP(GetClipboardData(CF_HDROP.0 as u32).ok()?.0);
+        let files: Vec<String> = (0..DragQueryFileW(d, u32::MAX, None)).map(|i| name(d, i)).collect();
+        let cut = bytes(RegisterClipboardFormatW(EFFECT)).is_some_and(|b| b.first().is_some_and(|b| b & 2 != 0 && b & 1 == 0));
+        (!files.is_empty()).then_some((files, cut))
+    }
+}
+pub fn has_files() -> bool {
+    unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32) }.is_ok()
+}
+/// What was cut has arrived, so it cannot be pasted again.
+pub fn clear(owner: isize) {
+    if let Some(_open) = Open::new(owner) {
+        let _ = unsafe { EmptyClipboard() };
+    }
+}
+unsafe fn name(d: HDROP, i: u32) -> String {
+    unsafe {
+        let mut b = vec![0u16; DragQueryFileW(d, i, None) as usize + 1];
+        DragQueryFileW(d, i, Some(&mut b));
+        crate::util::text(&b)
+    }
+}
+
 /// Paths carried by a drag or a file copy; none if there are too many.
 pub fn dropped(d: HDROP) -> Vec<String> {
     unsafe {
@@ -141,13 +186,7 @@ pub fn dropped(d: HDROP) -> Vec<String> {
         if n > MOST_FILES {
             return vec![];
         }
-        (0..n)
-            .map(|i| {
-                let mut b = vec![0u16; DragQueryFileW(d, i, None) as usize + 1];
-                DragQueryFileW(d, i, Some(&mut b));
-                crate::util::text(&b)
-            })
-            .collect()
+        (0..n).map(|i| name(d, i)).collect()
     }
 }
 

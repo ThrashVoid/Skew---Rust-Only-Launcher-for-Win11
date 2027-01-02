@@ -25,8 +25,8 @@ pub enum Remove {
     Steam(String),
     /// Its own uninstaller.
     Entry(Entry),
-    /// It has none that is known for sure. The list of Windows has to do.
-    List,
+    /// None is known for sure. These are the ones it could be, the likeliest first, and often there is none at all.
+    Perhaps(Vec<Entry>),
 }
 
 fn path(s: &str) -> String {
@@ -43,13 +43,14 @@ fn inside(file: &str, folder: &str) -> bool {
     file.strip_prefix(folder).is_some_and(|r| r.starts_with('\\'))
 }
 /// A folder many programs share says nothing about one of them.
-fn shared(folder: &str) -> bool {
+pub fn shared(folder: &str) -> bool {
+    let folder = &path(folder);
     let all = ["program files", "program files (x86)", "programs", "programdata", "common files", "windows", "users", "appdata", "local", "roaming", "games", "package cache"];
     let v: Vec<&str> = folder.split('\\').collect();
     v.len() < 2 || v.len() == 3 && v[1] == "users" || all.contains(v.last().unwrap()) || v[1] == "windows"
 }
 /// The name without what changes from version to version: `7-Zip 24.08 (x64)` → `7-zip`.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let (mut s, mut depth) = (String::new(), 0);
     for c in name.chars() {
         match c {
@@ -93,8 +94,37 @@ impl Entries {
         }
         Entries(v)
     }
+    /// A shortcut that Windows Installer has made points to its own copy of the icon, in a folder named after the product.
+    pub fn product(&self, file: &str) -> Option<&Entry> {
+        let file = path(file);
+        let code = file.split_once("\\installer\\{")?.1.split_once('}')?.0;
+        self.0.iter().map(|k| &k.entry).find(|e| e.key.to_lowercase().ends_with(&format!("{{{code}}}")))
+    }
     /// The entry that belongs to an app. `file` is its program, or nothing if it only borrows somebody else's.
     pub fn find(&self, name: &str, file: &str) -> Option<&Entry> {
+        match self.best(name, file)[..] {
+            [] => None,
+            [a, b, ..] if a.0 == b.0 && a.1.command != b.1.command => None,
+            [a, ..] => Some(a.1),
+        }
+    }
+    /// The entries it could be when `find` does not know: somebody who reads their names can tell.
+    pub fn like(&self, name: &str, file: &str) -> Vec<Entry> {
+        let mut v: Vec<&Entry> = self.best(name, file).into_iter().map(|e| e.1).collect();
+        let words = words(name);
+        let mut near: Vec<(usize, &Entry)> = self.0.iter().map(|k| (self::words(&k.entry.name).iter().filter(|w| words.contains(w)).count(), &k.entry)).filter(|e| e.0 > 0).collect();
+        near.sort_by_key(|e| std::cmp::Reverse(e.0));
+        v.extend(near.into_iter().map(|e| e.1));
+        let mut out: Vec<Entry> = vec![];
+        for e in v {
+            if !out.iter().any(|o| o.command == e.command) {
+                out.push(e.clone());
+            }
+        }
+        out.truncate(4);
+        out
+    }
+    fn best(&self, name: &str, file: &str) -> Vec<(usize, &Entry)> {
         let (file, name) = (path(file), plain(name));
         let score = |k: &Known| {
             let mut s = (!name.is_empty() && k.name == name) as usize * 1000;
@@ -116,12 +146,51 @@ impl Entries {
         };
         let mut best: Vec<(usize, &Entry)> = self.0.iter().map(|k| (score(k), &k.entry)).filter(|e| e.0 > 0).collect();
         best.sort_by_key(|e| std::cmp::Reverse(e.0));
-        match best[..] {
-            [] => None,
-            [a, b, ..] if a.0 == b.0 && a.1.command != b.1.command => None,
-            [a, ..] => Some(a.1),
-        }
+        best
     }
+}
+/// The words of a name that say which program it is.
+fn words(name: &str) -> Vec<String> {
+    const ANY: [&str; 22] = [
+        "the",
+        "and",
+        "for",
+        "app",
+        "apps",
+        "microsoft",
+        "windows",
+        "tool",
+        "tools",
+        "file",
+        "files",
+        "manager",
+        "editor",
+        "player",
+        "viewer",
+        "help",
+        "version",
+        "update",
+        "user",
+        "bit",
+        "x64",
+        "x86",
+    ];
+    let low: String = name.chars().flat_map(|c| fold(c).to_lowercase()).collect();
+    let long = |w: &&str| w.chars().count() > 2 && !w.chars().all(|c| c.is_ascii_digit()) && !ANY.contains(w);
+    low.split(|c: char| !c.is_alphanumeric()).filter(long).map(String::from).collect()
+}
+/// Whether to ask before this entry is started. Most uninstallers ask by themselves; a few just begin, and one that takes away
+/// more than the app that was clicked has to say so first.
+pub fn ask(app: &str, e: &Entry) -> bool {
+    let c = e.command.to_lowercase();
+    let quiet = ["/s", "/q", "/qn", "/qb", "/quiet", "/silent", "/verysilent", "--silent", "--quiet", "-silent", "--force-uninstall", "/currentuser", "/allusers"];
+    let begins = c.contains("update.exe") && c.contains("--uninstall") || split(&c, |_| true).1.split_whitespace().any(|a| quiet.contains(&a));
+    begins || title(app, e) != app
+}
+/// The name of a program that takes away the others in its folder: `unins000.exe`, `Uninstall Notes.exe`.
+pub fn removes(file: &str) -> bool {
+    let f = file.to_lowercase();
+    f.starts_with("unins") && f.ends_with(".exe")
 }
 /// What to ask about: the app, or what goes with it if that is known by another name.
 pub fn title(app: &str, e: &Entry) -> String {
@@ -207,6 +276,43 @@ mod tests {
         assert_eq!(found(&l, "Notes", ""), Some("Notes"));
         assert_eq!(found(&l, "Other notes", ""), None);
         assert_eq!(found(&l, "Browser", r"C:\Program Files\B\Application\b.exe"), Some("Browser"));
+    }
+    #[test]
+    fn in_doubt_there_is_a_choice() {
+        let l = [
+            e("Twin A", "", "", r"D:\Twins\un.exe /a"),
+            e("Twin B", "", "", r"D:\Twins\un.exe /b"),
+            e("Python 3.12.4 (64-bit)", "", r"C:\Cache\{1}\python.exe", r#""C:\Cache\{1}\python.exe" /uninstall"#),
+            e("Python Launcher", "", "", "MsiExec.exe /X{2}"),
+            e("Mail for Windows", "", "", r"D:\Mail\un.exe"),
+        ];
+        let all = Entries::new(l.to_vec());
+        let like = |n: &str, f: &str| all.like(n, f).iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+        assert_eq!(like("Twin", r"D:\Twins\twin.exe"), ["Twin A", "Twin B"]);
+        assert_eq!(like("IDLE (Python 3.12 64-bit)", r"C:\Py\pythonw.exe"), ["Python 3.12.4 (64-bit)", "Python Launcher"]);
+        assert!(like("Paint for Windows", r"D:\Paint\paint.exe").is_empty());
+    }
+    #[test]
+    fn windows_installer_names_the_product() {
+        let mut one = e("Tool Suite", "", "", "MsiExec.exe /X{AB-12}");
+        one.key = "0{AB-12}".into();
+        let all = Entries::new(vec![one, e("Other", "", "", "x")]);
+        assert_eq!(all.product(r"C:\Windows\Installer\{ab-12}\tool.ico").map(|e| &*e.name), Some("Tool Suite"));
+        assert_eq!(all.product(r"C:\Windows\Installer\{ab-13}\tool.ico"), None);
+        assert_eq!(all.product(r"C:\Tools\tool.exe"), None);
+    }
+    #[test]
+    fn only_who_does_not_ask_is_asked_for() {
+        let q = |app: &str, name: &str, c: &str| ask(app, &e(name, "", "", c));
+        assert!(!q("Dock", "Dock version 3.1", r"D:\Dock App\uninst.exe"));
+        assert!(!q("Notes", "Notes", r#""C:\Program Files\Notes\unins000.exe""#));
+        assert!(!q("Tool", "Tool", "MsiExec.exe /X{1}"));
+        assert!(q("Chat", "Chat", r"C:\U\Chat\Update.exe --uninstall"));
+        assert!(q("Pad", "Pad 2.1", r#""C:\U\Pad\Uninstall Pad.exe" /currentuser"#));
+        assert!(q("Pad", "Pad", r#""C:\Pad\un.exe" /S"#));
+        // More goes than was clicked.
+        assert!(q("Word", "Office", r"C:\O\un.exe"));
+        assert!(removes("unins000.exe") && removes("Uninstall Notes.exe") && !removes("notes.exe") && !removes("unins000.dat"));
     }
     #[test]
     fn command_lines() {

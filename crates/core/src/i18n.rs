@@ -347,6 +347,14 @@ pub fn long_date(d: crate::date::Date) -> String {
     current().head().long_date.replace("{weekday}", weekday(d.weekday())).replace("{day}", &d.d.to_string()).replace("{month}", month)
 }
 
+/// `December 24` / `24 grudnia`.
+pub fn day_and_month(d: crate::date::Date) -> String {
+    let month = name(|c| &c.months, (d.m.max(1) as usize - 1) % 12);
+    let whole = current().head().long_date.replace("{weekday}", "").replace("{day}", &d.d.to_string()).replace("{month}", month);
+    // The comma goes with the name of the day.
+    whole.trim_matches([' ', ',']).to_string()
+}
+
 pub fn span(secs: i64) -> String {
     duration_units(crate::date::span(secs))
 }
@@ -453,6 +461,7 @@ mod tests {
         ];
         for (code, day, month, windows) in all {
             set_language(code);
+            assert!(day.contains(&day_and_month(d)) && !day_and_month(d).ends_with([' ', ',']), "{}", day_and_month(d));
             assert_eq!([long_date(d), month_year(d), plural(5, "window", "windows")], [day, month, windows].map(String::from), "{code}");
         }
         set_language("tr");

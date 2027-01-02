@@ -1,0 +1,113 @@
+# Looks once a week at what the apps of the store have released, checks it, and proposes a new pins.json.
+name: market
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["crates/market/**", "crates/core/src/market/apps.toml", "crates/platform/src/trust.rs", ".github/workflows/market.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  tool:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update && rustc --version # the one in rust-toolchain.toml
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: market-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --locked -p skew-market
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tool
+          path: target/debug/skew-market.exe
+
+  pin:
+    needs: tool
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tool
+      - run: .\skew-market.exe pin ${{ matrix.part }}/6 part-${{ matrix.part }}.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: part-*.json
+
+  join:
+    needs: pin
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tool
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          merge-multiple: true
+      - run: .\skew-market.exe join pins.json part-1.json part-2.json part-3.json part-4.json part-5.json part-6.json
+      - run: Get-Content pins.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pins
+          path: pins.json
+
+  # Runs the installers, so it is given no key to anything.
+  try:
+    needs: join
+    runs-on: windows-latest
+    permissions: {}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{tool,pins}"
+          merge-multiple: true
+      - run: .\skew-market.exe try ${{ matrix.part }}/6 pins.json
+
+  # The only job that may change something, and it runs nothing that was downloaded. A person merges what it proposes.
+  propose:
+    needs: [join, try]
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pins
+          path: crates/core/src/market
+      - run: |
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c market-pins
+          git commit -am "Offer the newest checked versions in the store"
+          git push --force origin market-pins
+          gh pr view market-pins --json state -q .state 2>/dev/null | grep -q OPEN || gh pr create --head market-pins --title "Offer the newest checked versions in the store" --body "Made by the market workflow. Every file was fetched, checked and installed once on a throwaway computer." || echo "::warning::GitHub does not let workflows open pull requests here. The branch market-pins is ready."

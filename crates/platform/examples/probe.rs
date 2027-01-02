@@ -1,5 +1,5 @@
-//! Print what the modules see. `cargo run -p smooth-platform --example probe -- wins apps`
-use smooth_platform::*;
+//! Print what the modules see. `cargo run -p skew-platform --example probe -- wins apps`
+use skew_platform::*;
 use std::time::Instant;
 fn show<T: std::fmt::Debug>(what: &'static str) -> Post<T> {
     std::sync::Arc::new(move |v| println!("{what}: {v:?}"))
@@ -78,11 +78,11 @@ fn main() {
             }
             "stats" => {
                 let mut s = stats::Sampler::default();
-                s.sample(true, true);
+                s.sample(true, true, true);
                 s.top(5, false);
                 wait(500);
                 let t = Instant::now();
-                println!("{:?} in {:?}", s.sample(true, true), t.elapsed());
+                println!("{:?} in {:?}", s.sample(true, true, true), t.elapsed());
                 let t = Instant::now();
                 println!("{:#?} in {:?}", s.top(4, false), t.elapsed());
             }
@@ -104,7 +104,7 @@ fn main() {
                 wait(2500);
             }
             "files" => {
-                for q in ["smooth", "zdj", "pdf"] {
+                for q in ["skew", "zdj", "pdf"] {
                     let t = Instant::now();
                     let r = files::search(q, 8);
                     println!("{q}: {:?} in {:?}", r.map(|v| v.len()), t.elapsed());
@@ -134,7 +134,7 @@ fn main() {
                     println!("{f}");
                 }
                 let mut x = wallpaper::pixels(&p, 320, 180);
-                println!("accent {:?}", smooth_core::color::accent(&x.rgba()).map(|c| c.hex()));
+                println!("accent {:?}", skew_core::color::accent(&x.rgba()).map(|c| c.hex()));
                 x.blur(8);
                 println!("{} choices", wallpaper::choices(60).len());
             }

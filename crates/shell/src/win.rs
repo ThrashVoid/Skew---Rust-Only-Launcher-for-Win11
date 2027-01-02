@@ -1,6 +1,6 @@
 //! Windows and their messages. A window procedure only writes down what happened; the program
 //! reads it later, so nothing is ever called back in the middle of something else.
-use smooth_platform::util::{hwnd, id};
+use skew_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use windows::core::*;
@@ -62,6 +62,8 @@ pub enum Ev {
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// A swipe on the touchpad, while there is no Explorer to answer it.
+    Wish(skew_core::swipes::Wish),
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
     Drop(isize, Vec<String>, Option<String>),
@@ -73,6 +75,10 @@ pub enum Ev {
 pub enum Call {
     Show = 1,
     Quit = 2,
+    /// There is another wallpaper of ours. `skew_desktop` says so.
+    Still = skew_desktop::STILL,
+    /// Open Start to search. The widget for that says so.
+    Search = skew_desktop::SEARCH,
 }
 
 thread_local! {
@@ -124,7 +130,7 @@ pub fn text_cursor(on: bool) {
 }
 
 fn call_message() -> u32 {
-    unsafe { RegisterWindowMessageW(w!("SmoothShellCall")) }
+    unsafe { RegisterWindowMessageW(w!("SkewShellCall")) }
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -263,7 +269,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Ending);
                 return LRESULT(1);
             }
-            WM_ENDSESSION if w.0 != 0 => smooth_platform::taskbar::give_back(std::time::Duration::from_secs(2)),
+            WM_ENDSESSION if w.0 != 0 => {
+                skew_platform::saving::finish();
+                skew_platform::taskbar::give_back(std::time::Duration::from_secs(2))
+            }
             WM_GETOBJECT => {
                 if let Some(r) = crate::uia::answer(h, w, l) {
                     return r;
@@ -276,15 +285,21 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            _ if m == call && call != 0 && skew_core::swipes::Wish::of(w.0 as isize).is_some() => _ = skew_core::swipes::Wish::of(w.0 as isize).map(|w| push(Ev::Wish(w))),
+            _ if m == call && call != 0 => push(Ev::Call(match w.0 {
+                n if n == Call::Quit as usize => Call::Quit,
+                n if n == Call::Still as usize => Call::Still,
+                n if n == Call::Search as usize => Call::Search,
+                _ => Call::Show,
+            })),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
     }
 }
 
-pub const CLASS: PCWSTR = w!("SmoothShell");
-const HOST: PCWSTR = w!("SmoothShellHost");
+pub const CLASS: PCWSTR = w!("SkewShell");
+const HOST: PCWSTR = w!("SkewShellHost");
 
 pub fn register() -> Result<()> {
     unsafe {
@@ -302,7 +317,7 @@ pub fn register() -> Result<()> {
 
 /// Instances with different data are different programs.
 fn home() -> HSTRING {
-    smooth_platform::util::data_dir().as_os_str().into()
+    skew_platform::util::data_dir().as_os_str().into()
 }
 /// The window that hears about the system. Never shown.
 pub fn host() -> Result<isize> {
@@ -314,7 +329,7 @@ pub fn host() -> Result<isize> {
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
         // Another instance may run without our rights, or with more.
         let _ = ChangeWindowMessageFilterEx(h, call_message(), MSGFLT_ALLOW, None);
-        smooth_platform::clipboard::watch(id(h));
+        skew_platform::clipboard::watch(id(h));
         Ok(id(h))
     }
 }
@@ -328,7 +343,7 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
         let common = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
         let show = CreateWindowExW(common | WS_EX_TRANSPARENT | WS_EX_LAYERED, CLASS, w!(""), WS_POPUP, x, y, w, h, None, None, Some(hi.into()), None)?;
         let _ = SetLayeredWindowAttributes(show, COLORREF(0), 255, LWA_ALPHA);
-        let input = CreateWindowExW(common, CLASS, &HSTRING::from(smooth_core::APP), WS_POPUP, x, y, 1, 1, None, None, Some(hi.into()), None).inspect_err(|_| destroy(id(show)))?;
+        let input = CreateWindowExW(common, CLASS, &HSTRING::from(skew_core::APP), WS_POPUP, x, y, 1, 1, None, None, Some(hi.into()), None).inspect_err(|_| destroy(id(show)))?;
         SetWindowRgn(input, Some(CreateRectRgn(0, 0, 0, 0)), false);
         for h in [show, input] {
             // They cover the whole screen, but are not a program in full screen. Without this mark Windows takes them for one,
@@ -416,7 +431,7 @@ pub fn release_cursor() {
 /// Take the keyboard.
 pub fn focus(h: isize) {
     unsafe {
-        smooth_platform::util::foreground(hwnd(h));
+        skew_platform::util::foreground(hwnd(h));
         let _ = SetFocus(Some(hwnd(h)));
     }
 }
@@ -486,7 +501,16 @@ pub fn cancel_ime(h: isize) {
 pub fn there() -> bool {
     unsafe { FindWindowW(HOST, &home()).is_ok() }
 }
-/// Send a request to the instance that is already running.
+/// The instance that is already running.
+pub fn running() -> Option<u32> {
+    unsafe {
+        let h = FindWindowW(HOST, &home()).ok()?;
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        Some(pid).filter(|p| *p != 0)
+    }
+}
+/// Send a request to it.
 pub fn call(c: Call) -> Option<u32> {
     unsafe {
         let h = FindWindowW(HOST, &home()).ok()?;

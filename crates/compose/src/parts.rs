@@ -1,11 +1,11 @@
 //! Small things that move on top of painted content. The compositor runs all of them; once
 //! started they cost the program nothing. Sizes are physical pixels.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{fade, go, put, span, ui_color};
+use crate::glass::{fade, go, put, single, span, ui_color};
 use crate::painter::TextStyle;
-use smooth_motion::Spring;
-use smooth_shapes::color::Color;
-use smooth_shapes::{rect, Rect};
+use skew_motion::Spring;
+use skew_shapes::color::Color;
+use skew_shapes::{rect, Rect};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -36,12 +36,23 @@ pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<(
     }
 }
 
+/// Move something up or down on a spring, from where it is seen now and with the speed `v` it has.
+pub fn roll(thing: &Visual, y: f32, v: f32, on: Spring) -> Result<()> {
+    let a = thing.Compositor()?.CreateSpringScalarAnimation()?;
+    a.SetDampingRatio(on.zeta)?;
+    a.SetPeriod(span(on.period()))?;
+    a.SetInitialVelocity(v)?;
+    a.SetFinalValue(&single(y)?)?;
+    thing.StartAnimation(h!("Offset.Y"), &a)
+}
+
 /// A rounded outline or highlight that glides from place to place.
 pub struct Frame {
     pub visual: ShapeVisual,
     geo: CompositionRoundedRectangleGeometry,
     shape: CompositionSpriteShape,
     line: f32,
+    square: bool,
     at: Cell<Option<Rect>>,
 }
 
@@ -58,7 +69,7 @@ impl Frame {
             shape.SetStrokeThickness(line)?;
         }
         visual.Shapes()?.Append(&shape)?;
-        let f = Frame { visual, geo, shape, line, at: Cell::new(None) };
+        let f = Frame { visual, geo, shape, line, square: gfx.shared.blocky().is_some(), at: Cell::new(None) };
         f.color(gfx, col)?;
         Ok(f)
     }
@@ -81,7 +92,8 @@ impl Frame {
         }
         let i = self.line / 2.0;
         let a = r.inset(i, i);
-        let q = (radius - i).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
+        let q = if self.square { 0.0 } else { radius - i };
+        let q = q.max(0.0).min(a.w / 2.0).min(a.h / 2.0);
         self.geo.SetCornerRadius(v2(q, q))?;
         match on.filter(|_| was.is_some()) {
             Some(k) => self.shape_to(a, k)?,
@@ -139,7 +151,8 @@ impl Wave {
         for (i, n) in BAR.iter().enumerate() {
             props.InsertScalar(n, 0.0)?;
             let geo = c.CreateRoundedRectangleGeometry()?;
-            geo.SetCornerRadius(v2(w / 2.0, w / 2.0))?;
+            let q = if gfx.shared.blocky().is_some() { 0.0 } else { w / 2.0 };
+            geo.SetCornerRadius(v2(q, q))?;
             let x = (i as f32 * step + (step - w) / 2.0).round();
             let tall = format!("({w} + ({} - {w}) * p.{n})", r.h);
             for (name, e) in [(h!("Size"), format!("Vector2({w}, {tall})")), (h!("Offset"), format!("Vector2({x}, ({} - {tall}) / 2)", r.h))] {
@@ -182,7 +195,7 @@ impl Marquee {
     pub fn new(gfx: &Rc<Gfx>, r: Rect, scale: f32, text: &str, style: TextStyle) -> Result<Marquee> {
         let c = &gfx.compositor;
         // The edge on the left lies before the text, so its first letter is whole at rest.
-        const SOFT: f32 = 8.0;
+        const SOFT: f32 = 5.0;
         let r = rect(r.x - SOFT * scale, r.y, r.w + SOFT * scale, r.h);
         let one = gfx.shared.measure(text, style.size, style.weight, None).0.ceil() + 36.0;
         let (w, h) = (r.w / scale, r.h / scale);

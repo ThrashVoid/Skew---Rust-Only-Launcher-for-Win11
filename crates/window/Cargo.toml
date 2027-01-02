@@ -1,0 +1,17 @@
+[package]
+name = "skew-window"
+description = "A window for the bigger parts of Skew: glass, lists of any length, fields and menus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+skew-core.workspace = true
+skew-motion.workspace = true
+skew-compose.workspace = true
+skew-platform.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true

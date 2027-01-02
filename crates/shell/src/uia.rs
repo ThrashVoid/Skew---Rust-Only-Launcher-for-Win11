@@ -11,11 +11,11 @@ use crate::state::{Act, Field, What};
 use crate::surface::Place;
 use crate::ui::Role;
 use crate::win::{self, Ev};
-use smooth_core::config::Island;
-use smooth_core::Rect;
-use smooth_platform::util::{hwnd, id as handle};
+use skew_core::config::Island;
+use skew_core::Rect;
+use skew_platform::util::{hwnd, id as handle};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -66,6 +66,8 @@ impl Snap {
 
 thread_local! {
     static SNAPS: RefCell<HashMap<isize, Rc<Snap>>> = RefCell::default();
+    /// The windows a screen reader or the like has asked about.
+    static ASKED: RefCell<HashSet<isize>> = RefCell::default();
     /// What was chosen in a list last time, so that a change is said once.
     static CHOSEN: RefCell<String> = RefCell::default();
 }
@@ -123,6 +125,7 @@ pub fn publish(a: &App) {
                     out.focus = id;
                 }
                 let hidden = matches!(p, Place::Body(_)) && !f.page.in_view(r);
+                let r = if matches!(p, Place::Body(_)) && !hidden { f.page.seen(r) } else { r };
                 out.nodes.push(Node {
                     id,
                     parent: group,
@@ -164,7 +167,7 @@ pub fn announce(a: &App, text: &str) {
     if let Some(s) = a.screens.iter().find(|s| s.m.id == a.st.monitor) {
         let root: IRawElementProviderSimple = Root { win: s.input }.into();
         unsafe {
-            let _ = UiaRaiseNotificationEvent(&root, NotificationKind_Other, NotificationProcessing_ImportantMostRecent, &BSTR::from(text), &BSTR::from("smooth"));
+            let _ = UiaRaiseNotificationEvent(&root, NotificationKind_Other, NotificationProcessing_ImportantMostRecent, &BSTR::from(text), &BSTR::from("skew"));
         }
     }
 }
@@ -184,7 +187,9 @@ pub fn focused(a: &App) {
 }
 /// The window is about to go.
 pub fn forget(win: isize) {
-    if SNAPS.with_borrow_mut(|s| s.remove(&win)).is_some() {
+    SNAPS.with_borrow_mut(|s| s.remove(&win));
+    // Only what somebody asked about: this can take Windows half a second, as moving the dock to another edge showed.
+    if ASKED.with_borrow_mut(|s| s.remove(&win)) {
         unsafe {
             UiaReturnRawElementProvider(hwnd(win), WPARAM(0), LPARAM(0), None);
         }
@@ -196,6 +201,7 @@ pub fn answer(h: HWND, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
     if l.0 as i32 != UiaRootObjectId || !SNAPS.with_borrow(|s| s.contains_key(&win)) {
         return None;
     }
+    ASKED.with_borrow_mut(|s| s.insert(win));
     let root: IRawElementProviderSimple = Root { win }.into();
     Some(unsafe { UiaReturnRawElementProvider(h, w, l, &root) })
 }
@@ -230,7 +236,7 @@ impl IRawElementProviderSimple_Impl for Root_Impl {
     }
     fn GetPropertyValue(&self, p: UIA_PROPERTY_ID) -> Result<VARIANT> {
         Ok(match p {
-            UIA_NamePropertyId => VARIANT::from(smooth_core::APP),
+            UIA_NamePropertyId => VARIANT::from(skew_core::APP),
             UIA_ControlTypePropertyId => VARIANT::from(UIA_PaneControlTypeId.0),
             UIA_IsKeyboardFocusablePropertyId => VARIANT::from(true),
             _ => VARIANT::default(),

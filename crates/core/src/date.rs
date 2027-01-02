@@ -93,6 +93,13 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     }
 }
 
+/// The same with seconds, from the second of the day.
+pub fn clock_exact(second: i64, h24: bool) -> String {
+    let whole = clock(second.rem_euclid(86400) / 60, h24);
+    let (time, half) = whole.split_once(' ').map_or((whole.as_str(), ""), |(t, _)| (t, &whole[t.len()..]));
+    format!("{time}:{:02}{half}", second.rem_euclid(60))
+}
+
 /// `1:05`, `1:02:03`.
 pub fn countdown(secs: i64) -> String {
     let s = secs.max(0);
@@ -129,6 +136,10 @@ pub fn exact(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_clock_with_seconds() {
+        assert_eq!((clock_exact(20 * 3600 + 65, true).as_str(), clock_exact(20 * 3600 + 65, false).as_str()), ("20:01:05", "8:01:05 PM"));
+    }
     #[test]
     fn round_trips_and_weekdays() {
         for z in -200_000..200_000 {

@@ -2,14 +2,17 @@
 use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
 use crate::Post;
-use smooth_core::removal::{self, Entries, Entry, Remove};
-use smooth_core::tasks::Shortcut;
+use skew_core::clutter;
+use skew_core::removal::{self, Entries, Entry, Remove};
+use skew_core::tasks::Shortcut;
 use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::DeleteObject;
 use windows::Win32::Storage::EnhancedStorage::*;
-use windows::Win32::Storage::FileSystem::{FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification, FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME};
+use windows::Win32::Storage::FileSystem::{
+    FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification, GetDriveTypeW, FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
+};
 use windows::Win32::Storage::Packaging::Appx::{GetStagedPackageOrigin, PackageOrigin, PackageOrigin_Inbox};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
@@ -28,6 +31,8 @@ pub struct App {
     /// The folder of a package or a game.
     pub place: String,
     pub remove: Remove,
+    /// Nothing people look for: uninstallers, manuals, links, tools of Windows, shortcuts to nowhere, doubles.
+    pub extra: bool,
 }
 
 fn prop(i: &IShellItem2, k: &PROPERTYKEY) -> String {
@@ -49,6 +54,8 @@ fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
     v.into_iter()
         .map(|(mut a, args)| {
             let t = a.target.to_lowercase();
+            // Judged by what it starts, before that is taken away.
+            a.extra = clutter::clutter(&a.name, &a.id, &a.target) || leads_nowhere(&a.target) || is_folder(&a.target);
             if args && (t.starts_with(&windows) || plain.contains(&t)) {
                 a.target.clear();
             }
@@ -86,24 +93,49 @@ pub fn installed() -> Vec<App> {
         }
     };
     let mut v = own_targets(read().unwrap_or_default());
-    // Manuals and web links next to programs only get in the way.
-    v.retain(|a| {
-        let t = a.target.to_lowercase();
-        !(t.starts_with("http") || a.id.starts_with("http") || [".url", ".chm", ".txt", ".pdf", ".html", ".htm", ".rtf"].iter().any(|e| t.ends_with(e)))
-    });
+    v.retain(|a| !a.id.is_empty() && !clutter::nameless(&a.name));
+    let shown: Vec<String> = v.iter().map(|a| a.target.clone()).collect();
+    let mut seen = std::collections::HashSet::new();
+    for a in &mut v {
+        if !a.extra && !a.target.is_empty() {
+            a.extra = !seen.insert((a.name.to_lowercase(), a.target.to_lowercase()));
+        }
+    }
     let entries = Entries::new(entries());
     let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase() + "\\";
-    for a in v.iter_mut().filter(|a| !a.id.contains('!')) {
+    for (n, a) in v.iter_mut().enumerate().filter(|(_, a)| !a.id.contains('!')) {
         // What only starts a part of Windows can still have been installed.
         let own = a.target.get(1..3) == Some(":\\") && !a.target.to_lowercase().starts_with(&windows);
-        a.remove = match (a.id.strip_prefix(STEAM), entries.find(&a.name, if own { &a.target } else { "" })) {
+        a.remove = match (a.id.strip_prefix(STEAM), entries.product(&shown[n]).or_else(|| entries.find(&a.name, if own { &a.target } else { "" }))) {
             (Some(n), _) => Remove::Steam(n.into()),
             (_, Some(e)) => Remove::Entry(e.clone()),
-            _ if own => Remove::List,
+            _ if own => beside(&a.name, &a.target).map_or_else(|| Remove::Perhaps(entries.like(&a.name, &a.target)), Remove::Entry),
             _ => Remove::No,
         };
     }
     v
+}
+/// An uninstaller in the folder of a program that Windows was not told about, if there is exactly one.
+fn beside(name: &str, target: &str) -> Option<Entry> {
+    let dir = Path::new(target).parent().filter(|d| fixed(target) && !removal::shared(&d.to_string_lossy()))?;
+    let mut all = std::fs::read_dir(dir).ok()?.flatten().filter(|f| removal::removes(&f.file_name().to_string_lossy()));
+    let one = all.next().filter(|_| all.next().is_none())?;
+    Some(Entry { name: name.into(), command: format!("\"{}\"", one.path().display()), ..Default::default() })
+}
+/// What `GetDriveTypeW` says of a disk that stays where it is.
+const FIXED: u32 = 3;
+/// "Examples", "Scripts": a folder is a place, not an app.
+fn is_folder(target: &str) -> bool {
+    fixed(target) && Path::new(target).is_dir()
+}
+/// On a disk of this computer. Asking one in the network can take half a minute.
+fn fixed(target: &str) -> bool {
+    target.get(1..3) == Some(":\\") && unsafe { GetDriveTypeW(&HSTRING::from(&target[..3])) } == FIXED
+}
+/// Whether the program of a shortcut is gone. Only disks that are always there are asked.
+fn leads_nowhere(target: &str) -> bool {
+    // Some folders do not let everybody look into them; that is no answer.
+    fixed(target) && matches!(Path::new(target).try_exists(), Ok(false))
 }
 fn removable(full: String) -> Remove {
     // Windows says no to these, although they come from the Store.
@@ -145,8 +177,16 @@ fn entries() -> Vec<Entry> {
     }
     out
 }
-/// Whether an entry is still in the list.
+/// Names and versions of the programs in that list.
+pub fn versions() -> Vec<(String, String)> {
+    let all = LISTS.into_iter().flat_map(|(root, list)| reg_keys(root, list).into_iter().map(move |k| (root, format!("{list}\\{k}"))));
+    all.filter_map(|(root, at)| Some((reg_text(root, &at, "DisplayName").filter(|n| !n.is_empty())?, reg_text(root, &at, "DisplayVersion").unwrap_or_default()))).collect()
+}
+/// Whether an entry is still in the list. One that never was lasts as long as its uninstaller.
 pub fn listed(e: &Entry) -> bool {
+    if e.key.is_empty() {
+        return Path::new(&removal::split(&e.command, |_| true).0).is_file();
+    }
     let list = e.key.get(..1).and_then(|n| LISTS.get(n.parse::<usize>().ok()?));
     list.is_some_and(|(root, list)| reg_text(*root, &format!("{list}\\{}", &e.key[1..]), "DisplayName").is_some())
 }
@@ -155,7 +195,7 @@ pub fn listed(e: &Entry) -> bool {
 /// A package is gone when this returns; everything else asks its own questions and takes its time.
 pub fn uninstall(r: &Remove) -> std::result::Result<bool, String> {
     let (program, args) = match r {
-        Remove::No | Remove::List => return Ok(false),
+        Remove::No | Remove::Perhaps(_) => return Ok(false),
         Remove::Package(full) => {
             use windows::Management::Deployment::PackageManager;
             let gone = PackageManager::new().and_then(|m| m.RemovePackageAsync(&HSTRING::from(full))).and_then(|o| o.join());
@@ -178,7 +218,7 @@ pub fn uninstall(r: &Remove) -> std::result::Result<bool, String> {
 
 const STEAM: &str = "steam://rungameid/";
 fn steam_libs() -> Vec<PathBuf> {
-    use smooth_core::feeds::vdf;
+    use skew_core::feeds::vdf;
     let Some(root) = reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath") else { return vec![] };
     let mut libs = vec![PathBuf::from(&root)];
     if let Ok(t) = std::fs::read_to_string(PathBuf::from(&root).join("steamapps/libraryfolders.vdf")) {
@@ -190,7 +230,7 @@ fn steam_libs() -> Vec<PathBuf> {
 }
 /// Installed Steam games.
 pub fn steam() -> Vec<App> {
-    use smooth_core::feeds::vdf;
+    use skew_core::feeds::vdf;
     let mut out: Vec<App> = vec![];
     for l in steam_libs() {
         for f in std::fs::read_dir(l.join("steamapps")).into_iter().flatten().flatten() {
@@ -231,19 +271,39 @@ fn behind(id: &str) -> (String, String) {
 
 /// The icon of an app id or of any file. `px` is the wanted size in pixels.
 pub fn icon(id: &str, px: i32) -> Option<Pixels> {
+    plain_icon(id, px).map(image::dressed)
+}
+fn plain_icon(id: &str, px: i32) -> Option<Pixels> {
     if let Some(app) = id.strip_prefix(STEAM) {
         return steam_icon(app, px);
     }
+    // Right after signing in, and while an app is being updated, the shell can have nothing to give for a moment.
+    icon_now(id, px).or_else(|| {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        icon_now(id, px)
+    })
+}
+fn icon_now(id: &str, px: i32) -> Option<Pixels> {
     unsafe {
         let it = item(id).ok()?;
-        if let Some(p) = drawn(&it, px) {
+        let good = |p: Option<Pixels>| p.filter(|p| !p.blank());
+        if let Some(p) = good(drawn(&it, px)) {
             return Some(image::trim(p));
+        }
+        // The picture of a shortcut can be lost, for example with an update, while its program still has one.
+        if !id.contains('!') {
+            let (program, _) = behind(id);
+            if program != id && has_icon(&program) {
+                if let Some(p) = item(&program).ok().and_then(|it| good(drawn(&it, px))) {
+                    return Some(image::trim(p));
+                }
+            }
         }
         let f: IShellItemImageFactory = it.cast().ok()?;
         let b = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY).ok()?;
         let p = image::from_hbitmap(b);
         let _ = DeleteObject(b.into());
-        p.map(image::trim)
+        good(p).map(image::trim)
     }
 }
 /// Is there an icon in this program? Some only give one to their windows.
@@ -334,7 +394,7 @@ pub fn sender_name(id: &str) -> String {
 pub fn sender_icon(id: &str) -> Option<Pixels> {
     let key = format!(r"Software\Classes\AppUserModelId\{id}");
     let path = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| reg_text(root, &key, "IconUri"))?;
-    image::load(&path, 128).ok()
+    image::load(&path, 128).ok().map(image::dressed)
 }
 fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     let root = PathBuf::from(reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")?);
@@ -345,7 +405,7 @@ fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     let file = hashed.or(old.exists().then_some(old));
     match file {
         Some(f) => image::load(&f.to_string_lossy(), px as u32).ok(),
-        None => icon(&root.join("steam.exe").to_string_lossy().replace('/', "\\"), px),
+        None => plain_icon(&root.join("steam.exe").to_string_lossy().replace('/', "\\"), px),
     }
 }
 
@@ -413,6 +473,14 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
     }
 }
 
+/// Whether Windows notes at all which files are opened: Settings, Personalization, Start.
+pub fn keeps_recent() -> bool {
+    crate::util::reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs") != Some(0)
+}
+/// Tell Windows that a file was opened, as Explorer does. Windows forgets it at once if it is not to keep such a list.
+pub fn opened(path: &str) {
+    unsafe { SHAddToRecentDocs(SHARD_PATHW.0 as u32, Some(HSTRING::from(path).as_ptr() as _)) }
+}
 /// Recently used documents, newest first: name and full path.
 pub fn recent(max: usize) -> Vec<(String, String)> {
     let Some(dir) = std::env::var_os("APPDATA") else { return vec![] };
@@ -426,7 +494,8 @@ pub fn recent(max: usize) -> Vec<(String, String)> {
         .collect();
     v.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut out: Vec<(String, String)> = vec![];
-    for (_, p) in v.into_iter().take(max * 4) {
+    // Folders are in the same list, and whoever walks through many of them has files only far below.
+    for (_, p) in v.into_iter().take(150) {
         if let Some(t) = link_target(&p.to_string_lossy()) {
             let path = Path::new(&t);
             // Do not wake a sleeping network share just to list it.
@@ -517,6 +586,10 @@ fn steam_dirs() -> Vec<PathBuf> {
     steam_libs().into_iter().map(|l| l.join("steamapps")).filter(|d| d.is_dir()).take(8).collect()
 }
 
+/// Tells of every file that comes, goes or gets another name in a folder. Costs nothing while nothing happens; does not return.
+pub fn watch_folder(dir: &Path, then: impl Fn() + Send + Sync + 'static) {
+    wait_loop(Source::dir(dir, false).into_iter().collect(), None, std::sync::Arc::new(move |()| then()));
+}
 fn wait_loop(mut sources: Vec<Source>, stop: Option<HANDLE>, post: Post<()>) {
     while !sources.is_empty() {
         let mut handles: Vec<HANDLE> = sources.iter().map(Source::handle).collect();
@@ -575,7 +648,7 @@ mod tests {
         use std::sync::mpsc::channel;
         use std::time::Duration;
         use windows::Win32::System::Threading::SetEvent;
-        let dir = std::env::temp_dir().join(format!("smooth-apps-watch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skew-apps-watch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let stop = unsafe { CreateEventW(None, true, false, None) }.unwrap();
@@ -614,7 +687,7 @@ mod tests {
     fn a_shortcut_keeps_its_arguments() {
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let windows = std::env::var("SystemRoot").unwrap();
-        let at = std::env::temp_dir().join(format!("smooth-arguments-{}.lnk", std::process::id()));
+        let at = std::env::temp_dir().join(format!("skew-arguments-{}.lnk", std::process::id()));
         write_link(&at, &format!(r"{windows}\System32\cmd.exe"), r#"/k dir "%SystemRoot%\Fonts""#, "").unwrap();
         let (target, args) = behind(&at.to_string_lossy());
         let _ = std::fs::remove_file(&at);

@@ -122,6 +122,54 @@ pub fn contributions(html: &str) -> Vec<(Date, u8, u32)> {
     out
 }
 
+/// What one unit of a currency costs in another, day by day, the newest last.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rate {
+    pub code: String,
+    pub days: Vec<f64>,
+}
+impl Rate {
+    /// The newest one, and the one before it.
+    pub fn last(&self) -> (f64, f64) {
+        let now = self.days.last().copied().unwrap_or(1.0);
+        (now, self.days.iter().rev().nth(1).copied().unwrap_or(now))
+    }
+    /// For a small picture, from 0 to 1.
+    pub fn line(&self) -> Vec<f32> {
+        let (lo, hi) = self.days.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+        self.days.iter().map(|v| if hi > lo { ((v - lo) / (hi - lo)) as f32 } else { 0.5 }).collect()
+    }
+}
+/// `USD, eur` as codes, the first one is what the others are measured in. Some common ones where nothing is said.
+pub fn currencies(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for c in text.split(|c: char| !c.is_ascii_alphabetic()).filter(|c| c.len() == 3).map(str::to_ascii_uppercase) {
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    for c in ["USD", "EUR", "GBP", "INR", "JPY"] {
+        // One alone has nothing to be compared with.
+        if (out.len() < 2 || text.trim().is_empty()) && !out.iter().any(|o| o == c) {
+            out.push(c.into());
+        }
+    }
+    out.truncate(5);
+    out
+}
+/// The rates of the European Central Bank, as Frankfurter hands them out to everybody.
+pub fn rates_address(codes: &[String], from: Date) -> String {
+    format!("https://api.frankfurter.dev/v1/{}..?base={}&symbols={}", from.key(), codes[0], codes[1..].join(","))
+}
+pub fn rates(json: &str, codes: &[String]) -> Vec<Rate> {
+    let Ok(v) = serde_json::from_str::<Value>(json) else { return vec![] };
+    let Some(days) = v["rates"].as_object() else { return vec![] };
+    let mut keys: Vec<_> = days.keys().collect();
+    keys.sort();
+    let of = |code: &String| Rate { code: code.clone(), days: keys.iter().filter_map(|k| days[*k][code.as_str()].as_f64()).filter(|v| *v > 0.0).collect() };
+    codes.iter().skip(1).map(of).filter(|r| !r.days.is_empty()).collect()
+}
+
 /// `"key" "value"` pairs anywhere in a Valve KeyValues file.
 pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
     text.lines()
@@ -139,6 +187,19 @@ pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exchange_rates_are_read_in_the_order_they_were_asked_for() {
+        let codes = currencies("usd, inr eur, dollars");
+        assert_eq!(codes, ["USD", "INR", "EUR"]);
+        assert_eq!(currencies(""), ["USD", "EUR", "GBP", "INR", "JPY"]);
+        assert_eq!(currencies("EUR"), ["EUR", "USD"]);
+        assert!(rates_address(&codes, Date::new(2026, 12, 1)).ends_with("/2026-12-01..?base=USD&symbols=INR,EUR"));
+        let json = r#"{"amount":1.0,"base":"USD","start_date":"2026-12-22","end_date":"2026-12-24","rates":{"2026-12-24":{"EUR":0.85,"INR":90.5},"2026-12-22":{"EUR":0.84,"INR":90.0}}}"#;
+        let r = rates(json, &codes);
+        assert_eq!(r[0], Rate { code: "INR".into(), days: vec![90.0, 90.5] });
+        assert_eq!((r[1].last(), r[1].line()), ((0.85, 0.84), vec![0.0, 1.0]));
+        assert!(rates(r#"{"message":"not found"}"#, &codes).is_empty());
+    }
     #[test]
     fn picks_a_london() {
         let t = towns(

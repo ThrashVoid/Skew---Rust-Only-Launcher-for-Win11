@@ -171,7 +171,12 @@ impl Motion {
             Duration::from_secs_f32(ms / 1000.0 / self.k())
         }
     }
-    /// The pill growing into a panel, an island opening.
+    /// A panel growing out of the dock because someone asked for it. They wait for it, so nine tenths of the
+    /// way take an eighth of a second; the rest swings out softly.
+    pub fn open(&self) -> Option<Spring> {
+        self.spring(26.0, 0.82)
+    }
+    /// An island changing its size by itself.
     pub fn panel(&self) -> Option<Spring> {
         self.spring(15.0, 0.78)
     }
@@ -266,6 +271,14 @@ mod tests {
             let later = a.left(t0 + there / 2, 1.0);
             assert!(later.abs_diff(there / 2) <= Duration::from_millis(5), "{z}: {later:?} of {there:?}");
         }
+    }
+    #[test]
+    fn who_opens_a_panel_does_not_wait() {
+        let near = |s: Spring| (0..1000).find(|i| s.sample(0.0, 0.0, 1.0, *i as f32 / 1000.0).0 >= 0.9).unwrap();
+        let m = Motion::default();
+        assert!(near(m.open().unwrap()) <= 125, "{} ms", near(m.open().unwrap()));
+        assert!(near(m.open().unwrap()) < near(m.panel().unwrap()));
+        assert!(m.open().unwrap().overshoot() < 0.02, "a big panel must not wobble");
     }
     #[test]
     fn velocity_is_the_derivative() {

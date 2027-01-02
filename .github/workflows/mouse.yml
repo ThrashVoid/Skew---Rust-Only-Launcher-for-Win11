@@ -1,0 +1,47 @@
+# The test with the real mouse on a version people already have, to see there what they report.
+name: mouse
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A release from v0.1.3 on, or the number of a run of ci whose files are ready
+        required: true
+      test:
+        description: What is tried, mouse, start, apps, top, switches, memory, music or colour, or tour for pictures of everything
+        default: mouse
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  mouse:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+        scale: ${{ fromJSON(inputs.test == 'mouse' && '[100, 150]' || '[100]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir bin | Out-Null
+          if ($env:TAG -match '^\d+$') { foreach ($n in 'skew-x64', 'skewfiles-x64', 'player') { gh run download $env:TAG --name $n --dir bin } }
+          else {
+            gh release download $env:TAG --pattern Skew-Setup.exe --dir .
+            Start-Process .\Skew-Setup.exe "/S", "/UNPACK=`"$PWD\bin`"" -Wait
+          }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        shell: pwsh
+      - if: inputs.test == 'mouse'
+        run: .\scripts\mouse-test.ps1 -Exe bin\skew.exe -Out desktop -Scale ${{ matrix.scale }}
+        shell: pwsh
+      - if: inputs.test != 'mouse'
+        run: .\scripts\${{ inputs.test == 'tour' && 'tour' || format('{0}-test', inputs.test) }}.ps1 -Exe bin\skew.exe -Out desktop
+        shell: pwsh
+      - run: .\scripts\show-pictures.ps1 desktop
+        if: always()
+        shell: pwsh

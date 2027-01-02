@@ -1,10 +1,11 @@
 //! Everything written outside the data folder: starting with Windows, the installed copy, and
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
+use crate::explorer;
 use crate::win::{call, Call};
-use smooth_core::i18n::tr;
-use smooth_core::store::write_atomic;
-use smooth_core::APP;
-use smooth_platform::{apps, taskbar, util};
+use skew_core::i18n::tr;
+use skew_core::store::write_atomic;
+use skew_core::APP;
+use skew_platform::{apps, taskbar, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ type Done = windows::core::Result<()>;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
+const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Skew";
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -48,81 +49,175 @@ pub fn set_autostart(on: bool) -> Done {
 fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
+/// Where Skew is installed, or would be. The setup lets people choose.
 fn home() -> PathBuf {
-    folder("LOCALAPPDATA", r"Programs\Smooth")
+    let chosen = util::reg_text(HKEY_CURRENT_USER, REMOVE, "InstallLocation").map(PathBuf::from);
+    chosen.filter(|p| p.is_absolute()).unwrap_or_else(|| folder("LOCALAPPDATA", r"Programs\Skew"))
+}
+/// What `installer/skew.nsi` puts beside the program.
+fn remover() -> PathBuf {
+    home().join("Uninstall Skew.exe")
+}
+/// Windows does not mind capital letters in paths.
+fn same(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 fn shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Skew.lnk")
 }
 
 /// Ask the running copy to leave, and wait until its file is free.
 fn stop(file: &Path) -> Done {
     call(Call::Quit);
-    for _ in 0..60 {
+    // The guard is the same file, and it may have to wait for Explorer.
+    for n in 1..=200 {
         if !file.exists() || std::fs::OpenOptions::new().write(true).open(file).is_ok() {
             return Ok(());
         }
+        // Somebody may have started it again meanwhile, as Windows does a few minutes after signing in.
+        if n % 40 == 0 {
+            leave();
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Smooth is still running")))
+    Err(wrong(tr("Skew is still running")))
 }
 
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
 pub fn install() -> Done {
     // Shortcuts are written by a COM object.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
-    let (from, to) = (exe(), home().join("smooth.exe"));
-    if from != to {
+    let (from, to) = (exe(), home().join("skew.exe"));
+    let elsewhere = !same(&from, &to);
+    if elsewhere {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
+        let (files, there) = (explorer::beside(&from), explorer::beside(&to));
+        if files.exists() {
+            explorer::quit(&there);
+            explorer::make_room(&there).map_err(wrong)?;
+            std::fs::copy(files, there).map_err(wrong)?;
+        }
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    for (k, v) in [
-        ("DisplayName", APP),
-        ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", env!("CARGO_PKG_AUTHORS")),
-        ("DisplayIcon", &path),
-        ("InstallLocation", &home().to_string_lossy()),
-        ("UninstallString", &format!("\"{path}\" --uninstall")),
-    ] {
+    let size = size(&to);
+    for (k, v) in [("DisplayName", APP), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("Publisher", skew_core::MAKER), ("DisplayIcon", &path), ("InstallLocation", &home().to_string_lossy())] {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
+    }
+    // The setup has written its own.
+    if !remover().exists() {
+        util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "UninstallString", &format!("\"{path}\" --uninstall"))?;
+        util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "QuietUninstallString", &format!("\"{path}\" --uninstall --quiet"))?;
     }
     for (k, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
         util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
-    if from != to {
-        // From now on Windows starts the installed copy, not the downloaded one.
-        if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
-        }
+    known(&to)?;
+    if elsewhere {
         Command::new(&to).spawn().map_err(wrong)?;
     }
     Ok(())
 }
 
+/// In KB, with the file explorer beside it.
+fn size(skew: &Path) -> u32 {
+    [skew, &explorer::beside(skew)].iter().filter_map(|f| f.metadata().ok()).map(|m| m.len() / 1024).sum::<u64>() as u32
+}
+/// This is the copy that Windows knows as installed, not one that somebody only tries.
+pub fn installed() -> bool {
+    same(&exe(), &home().join("skew.exe")) && util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_some()
+}
+
+/// Windows starts the installed copy from now on, not the downloaded one, and offers it for the files it can open.
+fn known(to: &Path) -> Done {
+    skew_view::kinds::offer(to);
+    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", to.display()))?;
+    }
+    Ok(())
+}
+/// The setup asks for this before it writes: every copy of Skew ends by itself and gives Windows back what it had taken.
+/// `file` is what will be written; the copy installed so far may lie in another folder.
+pub fn make_room(file: &Path) -> Done {
+    leave();
+    let before = home().join("skew.exe");
+    stop(&before)?;
+    stop(file)?;
+    for f in [explorer::beside(&before), explorer::beside(file)] {
+        // One that is copying files goes on doing that under another name.
+        explorer::quit(&f);
+        explorer::make_room(&f).map_err(wrong)?;
+    }
+    Ok(())
+}
+/// And for this once the files are there.
+pub fn set_up() -> Done {
+    known(&exe())
+}
+/// Every part of Skew that runs ends. They are the same file, which cannot be replaced or deleted while they do.
+fn leave() {
+    call(Call::Quit);
+    skew_window::close_all();
+    skew_desktop::run(&["--quit".into()]);
+}
+
 /// After an update: *Installed apps* in Windows should show the version that is there now.
 pub fn refresh() {
-    let to = home().join("smooth.exe");
-    if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
+    let to = home().join("skew.exe");
+    if !installed() {
         return;
     }
-    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+    let size = size(&to);
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
+    // Newer versions may know more kinds of files.
+    util::thread("kinds of files", move || skew_view::kinds::offer(&to));
 }
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.
-pub fn uninstall() -> Done {
-    let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Smooth from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+/// With `--quiet` nothing is asked: settings stay, unless `--purge` is there as well.
+/// With `--setup` the uninstaller has asked whether to remove Skew, and it removes the files itself.
+pub fn uninstall(how: &[String]) -> Done {
+    let has = |f: &str| how.iter().any(|a| a == f);
+    let (quiet, purge, setup) = (has("--quiet"), has("--purge"), has("--setup"));
+    if !setup && remover().exists() {
+        // It knows what the setup has brought along.
+        return Command::new(remover()).args(quiet.then_some("/S")).args(purge.then_some("/PURGE")).spawn().map(drop).map_err(wrong);
+    }
+    // For the uninstaller to know that everything has to stay.
+    let stay = || if setup { std::process::exit(3) } else { Ok(()) };
+    let ask = |text: &str, kind: MESSAGEBOX_STYLE| {
+        if quiet {
+            // The only question that is not about going on is the one with "no" as its default.
+            return if purge || !kind.contains(MB_DEFBUTTON2) { IDYES } else { IDNO };
+        }
+        unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) }
+    };
+    if !setup && ask(tr("Remove Skew from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
-    let to = home().join("smooth.exe");
-    call(Call::Quit);
+    // Before anything is gone. Without questions it is left alone: Windows would ask for an administrator.
+    // What was there before stays written down, so that a Skew installed later can still put it back.
+    if !quiet && skew_debloat::changed() && ask(tr("Skew has changed settings of Windows for you. Put them back as they were?"), MB_YESNO | MB_ICONQUESTION) == IDYES {
+        let fine = Command::new(exe()).args(["--debloat", "--undo", "all"]).status().is_ok_and(|s| s.success());
+        if !fine && ask(tr("Not everything could be put back. Remove Skew anyway?"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES {
+            return stay();
+        }
+    }
+    let home = home();
+    let to = home.join("skew.exe");
+    leave();
+    let files = explorer::beside(&to);
+    // Files that are being copied come first.
+    let since = std::time::Instant::now();
+    while !explorer::quit(&files) && since.elapsed() < Duration::from_secs(60) {}
+    skew_files::takeover::forget();
+    skew_view::kinds::withdraw();
     std::thread::sleep(Duration::from_millis(1500));
+    skew_platform::saving::restore();
+    skew_platform::alone::back();
     taskbar::restore();
     if claude_undo().is_ok() {
         // Both were only there to give the status line back.
@@ -131,35 +226,41 @@ pub fn uninstall() -> Done {
         }
     }
     set_autostart(false)?;
-    let _ = std::fs::remove_file(shortcut());
     crate::update::clean_beside(&to);
-    util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
+    if !setup {
+        let _ = std::fs::remove_file(shortcut());
+        util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
+    }
     // A folder chosen by a variable may hold more than our files.
-    let ours = std::env::var_os("SMOOTH_HOME").is_none() && util::data_dir().exists();
+    let ours = std::env::var_os("SKEW_HOME").is_none() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         let _ = std::fs::remove_dir_all(util::data_dir());
     } else if ours {
-        smooth_core::store::forget(&util::data_dir());
+        skew_core::store::forget(&util::data_dir());
     }
-    ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
-    if exe() == to {
+    if setup {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(files);
+    ask(tr("Skew has been removed."), MB_OK | MB_ICONINFORMATION);
+    if same(&exe(), &to) {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", to.display(), home.display());
         Command::new("cmd.exe").raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         let _ = std::fs::remove_file(&to);
-        let _ = std::fs::remove_dir(home());
+        let _ = std::fs::remove_dir(home);
     }
     Ok(())
 }
 
 pub fn failed(e: &Error) {
-    if std::env::var_os("SMOOTH_TEST").is_some() {
+    if std::env::var_os("SKEW_TEST").is_some() {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("Skew"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -171,9 +272,9 @@ const FLAG: &str = "--claude-statusline";
 fn claude_settings() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| folder("USERPROFILE", ".claude")).join("settings.json")
 }
-/// How the settings of Claude Code were before Smooth first changed them.
+/// How the settings of Claude Code were before Skew first changed them.
 fn before_us(settings: &Path) -> PathBuf {
-    settings.with_extension("json.before-smooth")
+    settings.with_extension("json.before-skew")
 }
 /// The status line the user had before, which keeps working.
 fn earlier_line() -> PathBuf {
@@ -199,11 +300,11 @@ fn write_settings(m: serde_json::Map<String, serde_json::Value>) -> Result<(), S
 fn line_of(m: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
     m.get("statusLine")?.get("command")?.as_str()
 }
-/// Connected, and to a copy of Smooth that is still there: whoever moves or deletes it can connect again.
+/// Connected, and to a copy of Skew that is still there: whoever moves or deletes it can connect again.
 pub fn claude_ready() -> bool {
     read_settings().is_ok_and(|m| line_of(&m).is_some_and(|l| l.contains(FLAG) && copy(l).is_none_or(|p| p.is_file())))
 }
-/// Which copy of Smooth a status line runs. `None` if that is not plain to see: whoever has put a command of their own around it knows better.
+/// Which copy of Skew a status line runs. `None` if that is not plain to see: whoever has put a command of their own around it knows better.
 fn copy(line: &str) -> Option<&Path> {
     let before = line.split_once(FLAG)?.0.trim();
     let p = before.strip_prefix('"').and_then(|p| p.strip_suffix('"')).unwrap_or(before);
@@ -268,7 +369,7 @@ fn git_bash() -> Option<PathBuf> {
 pub fn claude_line() {
     let mut json = String::new();
     let _ = std::io::stdin().read_to_string(&mut json);
-    let plan = smooth_core::usage::claude(&json, util::now());
+    let plan = skew_core::usage::claude(&json, util::now());
     if plan.is_some() {
         let _ = write_atomic(&crate::jobs::claude_file(), json.as_bytes());
     }
@@ -286,8 +387,8 @@ pub fn claude_line() {
         }
     }
     let v: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
-    let ai = smooth_core::config::Config::load(&crate::app::file("config.toml")).ai;
-    let left = if ai.count == smooth_core::config::Count::Left { " left" } else { "" };
+    let ai = skew_core::config::Config::load(&skew_core::profile::settings(&util::data_dir())).ai;
+    let left = if ai.count == skew_core::config::Count::Left { " left" } else { "" };
     let mut out = v.pointer("/model/display_name").and_then(|m| m.as_str()).unwrap_or("Claude").to_string();
     for w in plan.iter().flat_map(|p| &p.windows) {
         out += &format!(" · {} {:.0}%{left}", if w.length < 86400 { "5h" } else { "7d" }, ai.shown(w.used / 100.0) * 100.0);
@@ -302,13 +403,13 @@ mod tests {
 
     #[test]
     fn knows_which_copy_a_status_line_runs() {
-        assert_eq!(copy("C:/Apps/smooth.exe --claude-statusline"), Some(Path::new("C:/Apps/smooth.exe")));
-        assert_eq!(copy("\"C:/My Apps/smooth.exe\" --claude-statusline"), Some(Path::new("C:/My Apps/smooth.exe")));
+        assert_eq!(copy("C:/Apps/skew.exe --claude-statusline"), Some(Path::new("C:/Apps/skew.exe")));
+        assert_eq!(copy("\"C:/My Apps/skew.exe\" --claude-statusline"), Some(Path::new("C:/My Apps/skew.exe")));
         for own in [
-            "bash -c 'C:/Apps/smooth.exe --claude-statusline | head -1'",
-            "& \"C:/Apps/smooth.exe\" --claude-statusline",
-            "C:/wrap.exe C:/Apps/smooth.exe --claude-statusline",
-            "~/smooth.exe --claude-statusline",
+            "bash -c 'C:/Apps/skew.exe --claude-statusline | head -1'",
+            "& \"C:/Apps/skew.exe\" --claude-statusline",
+            "C:/wrap.exe C:/Apps/skew.exe --claude-statusline",
+            "~/skew.exe --claude-statusline",
             "ccusage statusline",
         ] {
             assert_eq!(copy(own), None, "{own}");

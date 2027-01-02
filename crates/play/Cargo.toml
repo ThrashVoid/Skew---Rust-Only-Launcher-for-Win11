@@ -1,0 +1,14 @@
+[package]
+name = "skew-play"
+description = "Plays videos on a visual of the compositor and takes small pictures out of them, with what Windows has for it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+skew-cut.workspace = true
+skew-platform.workspace = true
+windows-numerics.workspace = true
+windows = { workspace = true, features = ["Media_Core", "Media_Playback", "Win32_Media_MediaFoundation"] }

@@ -1,6 +1,6 @@
 //! A second, tiny process that waits for the first one to end. However that happens, the
 //! Windows taskbar comes back.
-use smooth_platform::{taskbar, util};
+use skew_platform::{alone as explorer, saving, taskbar, util};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::time::Duration;
@@ -30,6 +30,9 @@ pub fn detach(pid: u32) {
 pub fn watch(pid: u32) {
     let code = unsafe {
         let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            saving::restore();
+            skew_files::takeover::pause();
+            explorer::back();
             return taskbar::restore();
         };
         // Holds almost nothing in memory while it waits.
@@ -41,20 +44,48 @@ pub fn watch(pid: u32) {
         let _ = CloseHandle(p);
         (code, util::now() - started)
     };
-    // The next copy may be there already. It looks after the taskbar itself.
-    if !running() {
-        taskbar::restore();
-    }
-    let second = Duration::from_secs(1);
-    std::thread::sleep(second * 2);
-    taskbar::settle();
     // Come back after a crash, but not in circles, and not when somebody ended it on purpose.
     let (code, lived) = code;
-    if (code == PANIC || code >= 0xC000_0000) && lived > 60 {
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = Command::new(exe).spawn();
+    // Some programs that end others leave u32::MAX behind.
+    let again = (code == PANIC || (0xC000_0000..u32::MAX).contains(&code)) && lived > 60;
+    let second = Duration::from_secs(1);
+    if explorer::owed() && !again {
+        // An update starts the next copy, which can do without Explorer as well.
+        for _ in 0..15 {
+            if running() {
+                break;
+            }
+            std::thread::sleep(second / 10);
         }
-        return;
+    }
+    // The next copy may be there already. It looks after the taskbar itself.
+    if !running() {
+        saving::restore();
+        if !again {
+            skew_files::takeover::pause();
+            explorer::back();
+        }
+        taskbar::restore();
+    }
+    std::thread::sleep(second * 2);
+    taskbar::settle();
+    if again {
+        let started = std::env::current_exe().and_then(|exe| Command::new(exe).spawn()).is_ok();
+        for _ in 0..100 {
+            if !started || running() {
+                break;
+            }
+            std::thread::sleep(second / 10);
+        }
+        // It has a guard of its own by now, or there is none and this is the last one.
+        if running() {
+            return;
+        }
+        skew_files::takeover::pause();
+        explorer::back();
+        taskbar::restore();
+        std::thread::sleep(second * 2);
+        return taskbar::settle();
     }
     // Explorer itself may be down, or just starting. Wait until there is a taskbar to give back,
     // unless another copy has taken over.
@@ -74,7 +105,7 @@ pub fn watch(pid: u32) {
 /// Each data folder has its own instance.
 fn name() -> HSTRING {
     let id = util::data_dir().to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
-    HSTRING::from(format!("Local\\SmoothShell-{id:016x}"))
+    HSTRING::from(format!("Local\\SkewShell-{id:016x}"))
 }
 fn running() -> bool {
     unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name()).map(|m| CloseHandle(m)).is_ok() }

@@ -1,33 +1,34 @@
-//! Draws any view into a file, without touching the screen: `smooth --render home out.png`.
+//! Draws any view into a file, without touching the screen: `skew --render home out.png`.
 //! Used to look at the interface while working on it, and for the pictures in the docs.
 use crate::state::*;
 use crate::ui::*;
 use crate::{layout, views};
-use smooth_compose::{Bitmap, Gfx, Painter};
-use smooth_core::agents::{Agent, Phase};
-use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
-use smooth_core::date::Date;
-use smooth_core::edit::TextBox;
-use smooth_core::feeds::{Sky, Town, Weather};
-use smooth_core::i18n::tr;
-use smooth_core::ics::Event;
-use smooth_core::release::{Note, Release, Version};
-use smooth_core::removal::{Entry, Remove};
-use smooth_core::stash::{Picture, Sort, StashKind};
-use smooth_core::store::{OwnEvent, Todo};
-use smooth_core::tasks::Task;
-use smooth_core::usage::{Plan, Window};
-use smooth_core::{rect, Rect};
-use smooth_platform as os;
-use smooth_platform::image::Pixels;
+use skew_compose::{Bitmap, Gfx, Painter};
+use skew_core::agents::{Agent, Phase};
+use skew_core::color::{rgb, Color};
+use skew_core::config::{Agents, Config, Island, Listen, Ready, Skin, Tap, VoidPad};
+use skew_core::date::Date;
+use skew_core::design::Design;
+use skew_core::edit::TextBox;
+use skew_core::feeds::{Sky, Town, Weather};
+use skew_core::i18n::tr;
+use skew_core::ics::Event;
+use skew_core::release::{Note, Release, Version};
+use skew_core::removal::{Entry, Remove};
+use skew_core::stash::{Picture, Sort, StashKind};
+use skew_core::store::{OwnEvent, Todo};
+use skew_core::tasks::Task;
+use skew_core::usage::{Plan, Window};
+use skew_core::{rect, Rect};
+use skew_platform as os;
+use skew_platform::image::Pixels;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
+/// `what out.png [light] [pixel] [theme=clear] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -35,15 +36,31 @@ pub fn run(args: &[String]) -> Result<()> {
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let has = |f: &str| args.iter().any(|a| a == f);
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
-        smooth_core::i18n::set_language(args.iter().find(|a| smooth_core::i18n::find(a).is_some()).map_or("en", |a| a.as_str()));
+        skew_core::i18n::set_language(args.iter().find(|a| skew_core::i18n::find(a).is_some()).map_or("en", |a| a.as_str()));
         let gfx = Gfx::new()?;
-        gfx.shared.set_locale(smooth_core::i18n::tag());
+        gfx.shared.set_locale(skew_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("pixel") {
+            (st.cfg.look.design, st.cfg.look.skin) = (Design::Classic, Skin::Pixel);
+            st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
+        }
+        if let Some(d) = val("theme").and_then(|t| Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(t))) {
+            st.cfg.look.design = d;
+            st.pal = st.cfg.look.palette(d.dark().unwrap_or(!has("light")), st.accent, 0.0);
+        }
+        // One of the looks that are ready to be taken.
+        if let Some(r) = val("look").and_then(|l| Ready::ALL.into_iter().find(|r| format!("{r:?}").to_lowercase() == l)) {
+            st.cfg.look.design = Design::Classic;
+            r.dress(&mut st.cfg.look);
+            st.pal = st.cfg.look.palette(st.pal.dark, st.pal.accent, 0.0);
+        }
+        gfx.shared.set_skin(&st.pal);
+        gfx.shared.set_corners(st.cfg.look.round());
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
-            let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && smooth_core::i18n::find(a).is_none() && !a.contains('=')).collect();
+            let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && skew_core::i18n::find(a).is_none() && !a.contains('=')).collect();
             // Sharp enough to be seen from up close.
             crate::icons::SIZE.store(256, std::sync::atomic::Ordering::Relaxed);
             let picture = |f: &str| val(f).and_then(|p| os::image::load(p, 512).ok()).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -51,9 +68,9 @@ pub fn run(args: &[String]) -> Result<()> {
             icons.insert(format!("{}{}", crate::icons::FACE, val("face").unwrap_or("")), picture("face"));
             let staged = || {
                 let mut st = demo(!has("light"), None, val("accent").and_then(Color::parse));
-                st.notes[0].face = val("face").map(|f| smooth_core::toast::Face { path: f.into(), round: true });
+                st.notes[0].face = val("face").map(|f| skew_core::toast::Face { path: f.into(), round: true });
                 if let Some(p) = val("cover").and_then(|p| os::image::load(p, 640).ok()) {
-                    let tint = smooth_core::color::accent(&p.rgba());
+                    let tint = skew_core::color::accent(&p.rgba());
                     st.cover = Some((Arc::new(p.clone()), Bitmap::new(p.w, p.h, p.bgra), tint));
                 }
                 st
@@ -88,6 +105,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // Plugged in, when nothing is left out to save power.
+        "bar-plugged" => {
+            st.laptop = Default::default();
+            return Some(vec![]);
+        }
+        // The dock with a panel on each side.
+        "scene" => return Some(vec![What::Start, What::Home]),
+        "bar-full" => {
+            st.cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Apps, Island::Pill, Island::Status, Island::Ai, Island::Disk, Island::ShowDesktop];
+            return Some(vec![]);
+        }
         "home" => What::Home,
         "month" => {
             st.month = true;
@@ -99,7 +127,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
-        "search" => {
+        "start-compact" => {
+            st.cfg.search.compact = true;
+            What::Start
+        }
+        "search" | "search-compact" => {
+            st.cfg.search.compact = name == "search-compact";
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
             st.results = crate::search::results(st, "no");
@@ -114,6 +147,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => {}
             }
             What::Update
+        }
+        "market" | "market-app" | "market-shot" | "market-busy" => {
+            st.market.pretend(name == "market-busy");
+            if name == "market-app" || name == "market-shot" {
+                st.market.open = Some("photocraft");
+                (st.market.shot, st.market.big) = (1, name == "market-shot");
+            } else {
+                st.field = Some(Field::Market);
+            }
+            What::Market
         }
         "clips" | "clips-pictures" | "clips-search" | "clips-empty" | "shot" | "pill-shot" => {
             copy(st);
@@ -142,11 +185,32 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(true);
             What::Settings(Page::About)
         }
+        "settings-found" => {
+            st.drafts.insert(Field::Settings, TextBox::new("apps"));
+            st.field = Some(Field::Settings);
+            What::Settings(Page::General)
+        }
+        "voidpad-held" => {
+            st.pad.held = true;
+            What::Settings(Page::VoidPad)
+        }
+        "voidpad-app" => {
+            (st.pad.theirs, st.pad.app) = (true, Some(VoidPad { tap: Tap::Next, ..Default::default() }));
+            What::Settings(Page::VoidPad)
+        }
+        "voidpad-mouse" => {
+            st.touchpad = false;
+            st.cfg.voidpad.listen = Listen::On;
+            What::Settings(Page::VoidPad)
+        }
         "newer" => {
             st.update = new_version(true);
             What::Home
         }
-        "switcher" => What::Switcher,
+        "switcher" => {
+            st.lean.to = crate::views::seats::chosen(st);
+            What::Switcher
+        }
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
@@ -204,14 +268,50 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
+        "lyrics" | "home-lyrics" => {
+            let line = |at, text: &str| skew_core::lyrics::Line { at, text: text.into() };
+            st.words = vec![
+                line(52.0, "The harbour lights are going out"),
+                line(58.0, "And no one's on the pier"),
+                line(64.0, ""),
+                line(70.0, "I count the boats, I count the clouds"),
+                line(76.0, "I count another year"),
+                line(82.0, "But there are northern lights tonight, and they are all for you"),
+                line(91.0, "Green upon the water, green upon the snow"),
+                line(97.0, "Stay a little longer now"),
+                line(103.0, "There's nowhere left to go"),
+                line(110.0, "Stay until the morning comes"),
+                line(116.0, "And then I'll let you go"),
+            ];
+            st.words_for = st.song();
+            if name == "lyrics" {
+                What::Lyrics
+            } else {
+                What::Home
+            }
+        }
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-power" => What::Menu(Menu::Power),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
+        "welcome3" => What::Welcome(3),
+        "crop" => {
+            // The cover of the song, twice as wide as it is high.
+            let one = st.cover.as_ref()?.0.clone();
+            let mut wide = Vec::with_capacity(one.bgra.len() * 2);
+            for line in one.bgra.chunks(one.w as usize * 4) {
+                wide.extend_from_slice(line);
+                wide.extend(line.chunks(4).rev().flatten());
+            }
+            let view = skew_core::profile::View { x: 0.4, y: 0.5, zoom: 1.5 };
+            st.crop = Some(Crop { whole: Bitmap::new(one.w * 2, one.h, wide), name: String::new(), view, back: What::Welcome(1) });
+            What::Crop
+        }
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
@@ -226,6 +326,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
+                    "next" => st.pad.did = Some((os::pad::Action::Next, soon)),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
@@ -358,9 +459,10 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&what, r.h), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::radius(&st, &what, r.h), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
+                "ripple": out.ripple.map(|w| serde_json::json!({ "at": four(w.r), "value": w.value, "colours": w.colors.map(hex) })),
                 "caret": out.caret.map(four),
                 "windows": out.thumbs.iter().map(|(h, r)| serde_json::json!({ "id": h, "at": four(*r) })).collect::<Vec<_>>(),
                 "spots": out.spots.iter().map(|s| serde_json::json!({ "name": s.label, "at": four(s.r) })).collect::<Vec<_>>(),
@@ -379,7 +481,7 @@ fn new_version(newer: bool) -> Update {
     let item = |t: &str| Note::Item(t.into());
     let notes = vec![
         Note::Head("New".into()),
-        item("Smooth updates itself: the pill tells when there is a new version, one click brings it."),
+        item("Skew updates itself: the pill tells when there is a new version, one click brings it."),
         item("Windows can be moved to another screen by dragging their preview."),
         Note::Head("Better".into()),
         item("Alt+Tab lays windows out wider than tall."),
@@ -395,12 +497,21 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+    if st.pal.skin == Skin::Pixel {
+        p.fill(r.inset(-4.0, -4.0).offset(0.0, 6.0), 0.0, Color::BLACK.alpha(0.3));
+        return p.ground(r, 1.0);
+    }
+    // Its radius already is what was chosen.
+    p.shared().set_corners(1.0);
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-    p.stroke(r, radius, 1.0, st.pal.rim);
+    if st.pal.rim.a > 0.0 {
+        p.stroke(r, radius, 1.0, st.pal.rim);
+    }
+    p.shared().set_corners(st.cfg.look.round());
 }
 
 /// One view the way the compositor would show it.
@@ -413,7 +524,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
-        for s in &out.sprites {
+        // Dots lie under the pictures.
+        let (low, high): (Vec<_>, Vec<_>) = out.sprites.iter().partition(|s| matches!(s.draw, Drawn::Dot(_) | Drawn::Plate(..)));
+        for s in low.into_iter().chain(high) {
             draw_sprite(p, &st.pal, &s.draw, s.r);
         }
         if let Some((r, c)) = out.wave {
@@ -422,6 +535,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
             }
         }
+        if let Some(w) = out.ripple {
+            p.ripple(&w);
+        }
         if let Some((r, t, s)) = &out.marquee {
             p.text(t, *r, *s);
         }
@@ -429,7 +545,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.fill(r, 0.8, st.pal.accent);
         }
         for (_, r) in &out.thumbs {
-            p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
+            p.fill_gradient(*r, out.round.unwrap_or(9.0), &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
@@ -452,7 +568,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let scene = list.len() == 2;
     let (w, h) = match list.first() {
+        _ if scene => (1920.0, 1080.0),
         None => (1920.0, 130.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
@@ -466,18 +584,29 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             None => p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true),
         }
         match list.first() {
-            None => {
+            first if first.is_none() || scene => {
                 let all = layout::islands(st, sh, &mut ctx, None);
-                for (i, r) in all {
-                    let r = r.offset(0.0, h - ctx.h);
-                    let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
-                    view(p, st, ctx, &what, r);
+                let off = h - ctx.h;
+                for r in layout::plates(st, ctx, &all) {
+                    glass(p, st, r.offset(0.0, off), views::dock::round(st));
+                }
+                for (i, r) in &all {
+                    let what = What::Island(*i);
+                    if st.cfg.look.design.classic() {
+                        glass(p, st, r.offset(0.0, off), views::radius(st, &what, r.h));
+                    }
+                    view(p, st, ctx, &what, r.offset(0.0, off));
+                }
+                for (x, at) in list.iter().zip([0.36, 0.665]) {
+                    let r = layout::popover(st, ctx, rect(ctx.w * at, 0.0, 0.0, 0.0), views::size(st, sh, ctx, x));
+                    glass(p, st, r, views::radius(st, x, r.h));
+                    view(p, st, ctx, x, r);
                 }
             }
+            None => {}
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, r, views::radius(st, x, r.h));
                 view(p, st, ctx, x, r);
             }
         }
@@ -489,10 +618,10 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
+    let own = Color::parse(&cfg.look.accent);
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
@@ -512,13 +641,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
                 st.cfg.bar.order.retain(|i| *i != Island::Wallpaper);
             }
             None => {
-                st.accent = smooth_core::color::accent(&p.rgba()).unwrap_or(st.accent);
+                st.accent = skew_core::color::accent(&p.rgba()).unwrap_or(st.accent);
                 p.blur(9);
             }
         }
         st.wallpaper = Some(Bitmap::new(p.w, p.h, p.bgra));
     }
-    st.pal = Palette::new(dark, st.accent, st.cfg.look.tint);
+    st.pal = st.cfg.look.palette(dark, accent.or(own).unwrap_or(st.accent), 0.0);
     let app = |id: &str, name: &str, t: &str| os::apps::App { id: id.into(), name: name.into(), target: t.into(), ..Default::default() };
     st.apps = vec![
         app("Microsoft.Windows.Explorer", "Explorer", ""),
@@ -557,6 +686,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.active = 21;
     st.attention.insert(61);
     st.switch = st.wins.iter().map(|w| w.hwnd).collect();
+    let open: Vec<&str> = st.switch.iter().filter_map(|w| st.owner.get(w)).map(|s| s.as_str()).collect();
+    st.seats.welcome(&open, 1);
     st.selected = 1;
     let mut cover = vec![];
     for y in 0..96u32 {
@@ -566,7 +697,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
     }
     let cover = Arc::new(Pixels { w: 96, h: 96, bgra: cover });
-    let tint = smooth_core::color::accent(&cover.rgba());
+    let tint = skew_core::color::accent(&cover.rgba());
     st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
     st.track = Some(os::media::Track {
         app: "MSEdge".into(),
@@ -608,6 +739,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     };
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
+    st.touchpad = true;
+    st.laptop = skew_core::laptop::now(&st.cfg.laptop, Some(false));
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];

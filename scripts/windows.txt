@@ -1,0 +1,35 @@
+# file program theme options
+g-tasks tasks graphite main
+g-debloat debloat graphite main
+g-view view graphite crates\video\tests\valley.mp4 photo
+g-video video graphite crates\video\tests\valley.mp4 saved
+g-wall desktop graphite choose dark
+c-tasks tasks clear main
+c-debloat debloat clear main
+c-view view clear crates\video\tests\valley.mp4 photo
+c-video video clear crates\video\tests\valley.mp4 saved
+c-wall desktop clear choose
+d-tasks tasks daylight main
+d-debloat debloat daylight main
+d-view view daylight crates\video\tests\valley.mp4 photo
+d-video video daylight crates\video\tests\valley.mp4 saved
+d-wall desktop daylight choose
+v-tasks tasks cove main
+v-debloat debloat cove main
+v-view view cove crates\video\tests\valley.mp4 photo
+v-video video cove crates\video\tests\valley.mp4 saved
+v-wall desktop cove choose
+k-tasks tasks classic main
+k-debloat debloat classic main
+k-view view classic crates\video\tests\valley.mp4 photo
+k-video video classic crates\video\tests\valley.mp4 saved
+k-wall desktop classic choose
+g-tasks-warn tasks graphite warn small de
+c-apps debloat clear apps
+d-review debloat daylight review
+v-film view cove crates\video\tests\valley.mp4 film
+g-widgets desktop graphite widgets
+d-sheet desktop daylight sheet
+c-small view clear crates\video\tests\valley.mp4 photo small ru
+v-undo debloat cove undo light
+v-wall-light desktop cove turns light

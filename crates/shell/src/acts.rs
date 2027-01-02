@@ -1,17 +1,18 @@
 //! Doing what was asked for.
 use crate::app::{App, Tick};
 use crate::jobs;
-use crate::overlay::{grows_from, panel_owner, Slot};
+use crate::overlay::{grows_from, hangs, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
-use smooth_core::edit::TextBox;
-use smooth_core::i18n::tr;
-use smooth_core::removal::Remove;
-use smooth_core::stash::StashKind;
-use smooth_core::store::{OwnEvent, Todo};
-use smooth_core::{quickadd, Rect};
-use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
+use skew_core::config::VoidPad;
+use skew_core::edit::TextBox;
+use skew_core::i18n::tr;
+use skew_core::removal::Remove;
+use skew_core::stash::StashKind;
+use skew_core::store::{OwnEvent, Todo};
+use skew_core::{quickadd, Rect};
+use skew_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::RECT;
 
@@ -37,8 +38,12 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
+        self.catch(match a {
+            Act::Catch(p) if self.st.catching != Some(p) => Some(p),
+            _ => None,
+        });
         match a {
-            Act::None | Act::Slide(_) => {}
+            Act::None | Act::Slide(_) | Act::Catch(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
@@ -56,7 +61,9 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    // Only a button of the bar is a place to come from. Anywhere else, `open` looks for that button.
+                    let button = matches!(at.slot, Slot::Bar(_)) && at.from != Rect::default();
+                    let from = (button && hangs(&self.st, &w) || matches!(w, What::Widget(skew_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -87,10 +94,13 @@ impl App {
                 }
                 self.set(|c| c.bar.start_pins = Some(v));
             }
-            Act::Uninstall(id) => {
+            Act::Uninstall(id, chosen) => {
                 self.expect();
                 self.close(false);
-                if let Some(a) = self.st.app(&id).cloned() {
+                if let Some(mut a) = self.st.app(&id).cloned() {
+                    if let Some(e) = chosen {
+                        a.remove = Remove::Entry(e);
+                    }
                     if matches!(a.remove, Remove::Package(_)) {
                         self.say(&tr("Uninstalling {}").replace("{}", &a.name), "");
                     }
@@ -101,6 +111,38 @@ impl App {
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
+            }
+            Act::HideInStart(id, hide) => {
+                self.set(|c| {
+                    c.search.hidden.retain(|h| *h != id);
+                    if hide {
+                        c.search.hidden.push(id);
+                    }
+                });
+                self.refresh_search();
+                self.dirty |= topic::APPS | topic::SEARCH;
+            }
+            Act::PushPicture => {}
+            Act::CropDone => self.end_crop(true),
+            Act::CropCancel => self.end_crop(false),
+            Act::AdjustPicture => {
+                let g = &self.st.cfg.general;
+                let name = if g.picture_whole.is_empty() { &g.picture } else { &g.picture_whole };
+                if g.picture.is_empty() {
+                    jobs::choose_picture(&self.link, self.st.profile.clone());
+                } else {
+                    // Without the whole one, the picture itself is all there is, and it is shown completely.
+                    let part = if g.picture_whole.is_empty() { Default::default() } else { g.picture_part };
+                    jobs::open_picture(&self.link, self.st.profile.clone(), name.clone(), part);
+                }
+            }
+            Act::ChoosePicture => jobs::choose_picture(&self.link, self.st.profile.clone()),
+            Act::RemovePicture => {
+                self.set(|c| {
+                    c.general.picture.clear();
+                    c.general.picture_whole.clear();
+                });
+                self.sweep_pictures();
             }
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);
@@ -149,6 +191,13 @@ impl App {
                 }
                 let _ = self.to.media.send(c);
             }
+            Act::Seek(to) => {
+                if let Some(t) = &mut self.st.track {
+                    (t.position, t.at) = (to, Instant::now());
+                    let _ = self.to.media.send(media::Cmd::Seek(to));
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Act::Timer(s) => self.timer(s, false),
             Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
             Act::TimerPause => {
@@ -170,6 +219,10 @@ impl App {
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
+                self.dirty |= topic::VIEW;
+            }
+            Act::Show(s) => {
+                self.st.show = s;
                 self.dirty |= topic::VIEW;
             }
             Act::Paste(id) => self.paste(id),
@@ -207,7 +260,7 @@ impl App {
                     self.st.toast = None;
                     self.dirty |= topic::NOTES;
                 }
-                if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
+                if let Some(link) = skew_platform::agents::root().and_then(|r| skew_platform::agents::link(&r, &id)) {
                     self.act(Act::Url(link), at);
                 }
             }
@@ -240,6 +293,10 @@ impl App {
                 self.st.day = d;
                 self.dirty |= topic::VIEW;
             }
+            Act::Words => {
+                self.st.reading ^= true;
+                self.dirty |= topic::VIEW;
+            }
             Act::Month => {
                 self.st.month ^= true;
                 self.dirty |= topic::VIEW;
@@ -260,7 +317,7 @@ impl App {
 
             Act::Session(s) => {
                 self.close(false);
-                self.save();
+                self.save_now();
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),
@@ -360,6 +417,16 @@ impl App {
                     util::open(&u);
                 });
             }
+            Act::Licenses => {
+                self.expect();
+                self.close(false);
+                util::thread("open", || {
+                    // Written anew each time, so that it is there after an update too, which brings only the program.
+                    let path = std::env::temp_dir().join("Skew licenses.txt");
+                    let _ = std::fs::write(&path, concat!(include_str!("../res/licenses.txt"), include_str!("../res/licenses-files.txt")));
+                    util::open(&path.to_string_lossy());
+                });
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
@@ -377,6 +444,13 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::QuitVoidPad => skew_platform::util::thread("voidpad", skew_platform::pad::quit_app),
+            Act::CopyVoidPad => {
+                if let Some(v) = skew_platform::pad::from_app() {
+                    let listen = self.st.cfg.voidpad.listen;
+                    self.set(|c| c.voidpad = VoidPad { listen, ..v });
+                }
+            }
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());
@@ -406,11 +480,34 @@ impl App {
                     crate::update::fetch(&self.link, r, self.run.trial);
                 }
             }
+            Act::Shelf(g) => self.shelf(g),
+            Act::Closer(a) => self.look_closer(a),
+            Act::Shot(n, big) => self.shot(n, big),
+            Act::Get(a) => self.get(a),
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::Files => self.run_part("--files"),
+            Act::Video => self.run_part("--video"),
+            Act::View => self.run_part("--view"),
+            Act::Debloat => self.run_part("--debloat"),
+            Act::Studio => self.run_part("--wallpaper"),
+            Act::TakeFolders(on) => {
+                if let Err(e) = skew_files::takeover::set(on) {
+                    self.say(tr("That did not work"), &e);
+                }
+                self.st.folders = skew_files::takeover::on();
+                crate::update::explorer_ready(Duration::ZERO);
+                self.dirty |= topic::VIEW;
+            }
+            Act::Tasks => {
+                self.expect();
+                self.close(false);
+                skew_tasks::open();
+            }
+            Act::RestartExplorer if self.st.alone => self.bring_explorer(),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();
@@ -426,6 +523,15 @@ impl App {
         }
     }
 
+    /// Start a bigger part of Skew, which has a window and a process of its own.
+    pub fn run_part(&mut self, option: &str) {
+        self.expect();
+        self.close(false);
+        wins::let_forward();
+        if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(option).spawn()) {
+            self.say(tr("That did not work"), &e.to_string());
+        }
+    }
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
@@ -460,7 +566,7 @@ impl App {
     fn show(&mut self, id: &str) {
         // On whatever screen it is.
         let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.hwnd).collect();
-        let Some(w) = smooth_core::tasks::to_show(&all, self.st.active) else {
+        let Some(w) = skew_core::tasks::to_show(&all, self.st.active) else {
             return self.launch(id.to_string(), false);
         };
         self.close(false);
@@ -468,6 +574,9 @@ impl App {
         wins::activate(w);
     }
     fn launch(&mut self, id: String, admin: bool) {
+        if self.st.folders && !admin && id.eq_ignore_ascii_case(skew_core::tasks::EXPLORER) {
+            return self.run_part("--files");
+        }
         self.expect();
         self.close(false);
         self.starts(&id);
@@ -532,7 +641,13 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips => {}
+            Field::Market => {
+                let first = self.st.market.shown(&self.st).first().map(|a| a.id.as_str());
+                if first.is_some() {
+                    self.look_closer(first);
+                }
+            }
+            Field::Search | Field::Filter | Field::Clips | Field::Settings => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.
@@ -627,7 +742,7 @@ impl App {
     }
 
     /// The colour under the pointer, and the click that takes it.
-    pub fn picked(&mut self, p: Option<(smooth_core::color::Color, i32, i32, bool)>) {
+    pub fn picked(&mut self, p: Option<(skew_core::color::Color, i32, i32, bool)>) {
         self.shown.picker = None;
         self.dirty |= topic::VIEW;
         let Some((c, x, y, taken)) = p else { return };
