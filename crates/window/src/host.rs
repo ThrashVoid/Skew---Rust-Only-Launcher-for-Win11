@@ -1,5 +1,5 @@
 //! The window itself: its frame, what it shows, and everything that reaches it.
-use crate::ui::{Float, Hit, Out, Spot, Ui};
+use crate::ui::{asked, wear, Float, Hit, Out, Spot, Ui};
 use crate::uia::{self, Ask as Asked, Node, Role};
 use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage};
 use skew_compose::effect::Effect;
@@ -408,6 +408,9 @@ fn look(dark: Option<bool>) -> Look {
     if dark.is_some() && std::env::var_os("SKEW_SKIN").is_some_and(|s| s == "pixel") {
         cfg.look.skin = Skin::Pixel;
     }
+    if let Some(d) = asked().filter(|_| dark.is_some()) {
+        cfg.look.design = d;
+    }
     // A picture in a given look comes in the language that was set before.
     if dark.is_none() {
         i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
@@ -433,6 +436,7 @@ fn look(dark: Option<bool>) -> Look {
     // Text on a window has to be read for longer than that on the dock, so its glass is denser.
     // Pictures have no wallpaper to go by.
     let other = if drawn { skew_core::color::rgb(0x7aa2f7) } else { skew_core::color::PLAIN };
+    wear(cfg.look.design);
     let c = cfg.look.palette(dark, accent.unwrap_or(other), 0.2);
     Look { c, motion, glass: sys.transparency && !cfg.look.solid(), size: cfg.general.size.factor(), font: cfg.look.font, language: i18n::tag(), dark_icons: cfg.look.dark_icons }
 }
@@ -1059,8 +1063,9 @@ impl<A: App> Host<A> {
         let (items, chosen) = (&m.items, m.chosen);
         m.plane.layer.paint(m.r.w, m.r.h, k, |p| {
             let whole = p.area();
-            p.fill(whole, 12.0, c.solid);
-            p.stroke(whole, 12.0, 1.0, c.line);
+            let round = if c.design.classic() { 12.0 } else { c.design.kit().row + 6.0 };
+            p.fill(whole, round, c.solid);
+            p.stroke(whole, round, 1.0, c.line);
             let mut ui = Ui { p, c, active: true, most: false, fields, field: None, out: &mut out };
             let mut a = whole.inset(6.0, 6.0);
             for (i, item) in items.iter().enumerate() {
@@ -1070,7 +1075,7 @@ impl<A: App> Host<A> {
                     Item::Act { glyph, label, hint, act } => {
                         let r = a.cut_top(MENU_ROW);
                         if chosen == Some(i) {
-                            ui.p.fill(r, 10.0, c.track);
+                            ui.p.fill(r, if ui.classic() { 10.0 } else { round - 6.0 }, if ui.classic() { c.track } else { ui.chosen() });
                         }
                         if let Some(g) = glyph {
                             ui.p.icon(*g, rect(r.x + 8.0, r.y, 20.0, r.h), 14.0, c.dim);
@@ -1495,8 +1500,9 @@ impl<A: App> Host<A> {
 
 fn draw_sheet<A: App>(app: &A, ui: &mut Ui<A::Act>) {
     let r = ui.area();
-    ui.p.fill(r, 16.0, ui.c.solid);
-    ui.p.stroke(r, 16.0, 1.0, ui.c.line);
+    let round = if ui.classic() { 16.0 } else { ui.kit().panel };
+    ui.p.fill(r, round, ui.c.solid);
+    ui.p.stroke(r, round, 1.0, ui.c.line);
     app.draw_sheet(r, ui);
 }
 fn mods() -> Mods {
@@ -1774,6 +1780,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         };
         RegisterClassExW(&class);
         let l = look(None);
+        let o = Options { size: crate::size(o.size), ..o };
         // Without a menu of the system Windows draws no buttons of its own, and snapping still works.
         let style = WS_OVERLAPPED | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
         let guess = GetDpiForSystem() as f32 / 96.0 * l.size;
@@ -1920,7 +1927,7 @@ pub fn snapshot<A: App>(app: &A, size: (f32, f32), scale: f32, dark: bool, scrol
             p.unclip();
         }
         if let Some((w, h)) = app.sheet() {
-            p.fill(whole, 0.0, Color::BLACK.alpha(if dark { 0.45 } else { 0.25 }));
+            p.fill(whole, 0.0, Color::BLACK.alpha(if c.dark { 0.45 } else { 0.25 }));
             p.inner(rect(((whole.w - w) / 2.0).round(), ((whole.h - h) * 0.4).round(), w, h), |p| {
                 draw_sheet(app, &mut Ui { p, c, active: true, most: false, fields: &fields, field: None, out: &mut Out::default() });
             });

@@ -14,6 +14,8 @@ pub enum Page {
 pub enum Act {
     Go(Page),
     Look(&'static str),
+    /// Show only these changes, or all of them.
+    Only(Option<Group>),
     /// Plan to switch something, or don't.
     Flip(&'static str),
     Suggest,
@@ -96,6 +98,8 @@ pub enum Line {
 #[derive(Default)]
 pub struct Model {
     page: Option<Page>,
+    /// The kind of changes that is shown.
+    pub only: Option<Group>,
     pub states: HashMap<&'static str, State>,
     pub planned: BTreeSet<&'static str>,
     pub looked: Option<&'static str>,
@@ -164,10 +168,12 @@ impl Model {
         let mut out = vec![];
         match self.page() {
             Page::Changes => {
-                for g in Group::ALL {
+                for g in Group::ALL.into_iter().filter(|g| self.only.is_none_or(|o| o == *g)) {
                     let v: Vec<Line> = self.offered().filter(|t| t.group == g).map(Line::Tweak).collect();
                     if !v.is_empty() {
-                        out.push(Line::Head(g.name()));
+                        if self.only.is_none() {
+                            out.push(Line::Head(g.name()));
+                        }
                         out.extend(v);
                     }
                 }
@@ -200,10 +206,10 @@ impl Model {
 
     pub fn act(&mut self, a: Act) -> Do {
         // Looking around is always possible, changing something else in the meantime is not.
-        if self.busy && !matches!(a, Act::Go(_) | Act::Look(_)) {
+        if self.busy && !matches!(a, Act::Go(_) | Act::Look(_) | Act::Only(_)) {
             return Do::Nothing;
         }
-        if !matches!(a, Act::Look(_)) {
+        if !matches!(a, Act::Look(_) | Act::Only(_)) {
             self.said = None;
         }
         if a != Act::Remove {
@@ -213,6 +219,14 @@ impl Model {
             Act::Go(Page::Review) if self.planned.is_empty() => {}
             Act::Go(p) => self.page = Some(p),
             Act::Look(id) => self.looked = Some(id),
+            Act::Only(g) => {
+                (self.page, self.only) = (Some(Page::Changes), g);
+                // What is told at the side is about something in the list.
+                let first = self.offered().find(|t| g.is_none_or(|g| t.group == g)).map(|t| t.id);
+                if self.looked.and_then(find).is_none_or(|t| g.is_some_and(|g| t.group != g)) {
+                    self.looked = first;
+                }
+            }
             Act::Flip(id) => {
                 self.looked = Some(id);
                 if !self.planned.remove(id) {

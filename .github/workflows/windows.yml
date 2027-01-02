@@ -1,0 +1,39 @@
+# Draws the windows listed in scripts/windows.txt in the themes, without waiting for everything else that ci does.
+name: windows
+on:
+  push:
+    branches: ["claude/project-thread-6h6uy6"]
+    paths: [scripts/windows.txt, .github/workflows/windows.yml]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  draw:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ github.sha }}
+          restore-keys: windows-
+      - run: cargo build --profile fast --locked -p skew-tasks -p skew-debloat -p skew-view -p skew-video -p skew-desktop --example tasks --example debloat --example view --example video --example desktop
+      - name: Draw
+        shell: pwsh
+        run: |
+          mkdir views | Out-Null
+          foreach ($l in Get-Content scripts\windows.txt) {
+            if (-not $l.Trim() -or $l[0] -eq "#") { continue }
+            $name, $program, $theme, $how = $l.Trim() -split "\s+"
+            $env:SKEW_THEME = $theme
+            & ".\target\fast\examples\$program.exe" --picture "views\$name.png" @how 2>&1 | Write-Host
+          }
+      - run: .\scripts\show-pictures.ps1 views
+        if: always()
+        shell: pwsh

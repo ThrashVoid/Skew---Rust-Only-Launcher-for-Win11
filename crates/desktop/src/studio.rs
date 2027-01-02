@@ -13,7 +13,7 @@ use skew_platform::image::Pixels;
 use skew_platform::util::{self, hwnd, Monitor};
 use skew_platform::wins;
 use skew_skins::pack::{Pack, Package, Trouble};
-use skew_window::{run, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui, TOP};
+use skew_window::{design, head, run, size, snapshot, App, Button, Cx, Drag, How, Item, Key, Link, Options, Phase, Ui};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -30,6 +30,14 @@ const SIZE: (f32, f32) = (940.0, 640.0);
 /// The panel at the right.
 const SIDE: f32 = 270.0;
 const CARD: f32 = 148.0;
+/// How round a picture of something to choose is.
+fn round() -> f32 {
+    if design().classic() {
+        11.0
+    } else {
+        design().kit().row.max(16.0)
+    }
+}
 /// While something is dragged, the desktop follows this often.
 const FOLLOW: Duration = Duration::from_millis(90);
 
@@ -331,6 +339,11 @@ impl Studio {
     }
     fn switch(&self, ui: &mut Ui<Act>, mut row: Rect, name: &str, on: bool, act: Act) {
         ui.spot(row, name, None, act);
+        if !ui.classic() {
+            ui.switch(row, on, false);
+            row.cut_right(50.0);
+            return ui.text(name, row, 13.0, 500, ui.c.text);
+        }
         let b = ui.p.crisp(row.cut_right(40.0).center(40.0, 20.0));
         ui.p.fill(b, 10.0, if on { ui.c.accent } else { ui.c.track });
         ui.p.circle(if on { b.right() - 10.0 } else { b.x + 10.0 }, b.cy(), 6.5, if on { ui.c.on_accent } else { ui.c.dim });
@@ -347,7 +360,7 @@ impl Studio {
                 x = row.x;
             }
             let r = rect(x, row.y, w.min(row.w), 28.0);
-            ui.p.fill(r, 14.0, if *on { ui.c.accent } else { ui.c.track });
+            ui.p.fill(r, 14.0, if *on { ui.c.accent } else { ui.soft() });
             ui.center(label, r, 12.5, 600, if *on { ui.c.on_accent } else { ui.c.text });
             ui.spot(r, label, Some(14.0), act.clone());
             x += w + 5.0;
@@ -436,7 +449,7 @@ impl Studio {
             let r = row.cut_left(w.min(row.w));
             row.cut_left(3.0);
             if on {
-                ui.p.fill(r, 15.0, ui.c.track);
+                ui.p.fill(r, 15.0, ui.chosen_or_track());
             }
             ui.center(n, r, 12.5, 600, if on { ui.c.text } else { ui.c.dim });
             ui.spot(r, n, Some(15.0), Act::Tab(t));
@@ -527,15 +540,22 @@ impl Studio {
         let mut a = r;
         let mut foot = a.cut_bottom(28.0);
         if on {
-            ui.p.stroke(a.inset(-3.0, -3.0), 13.0, 2.0, ui.c.accent);
+            ui.p.stroke(a.inset(-3.0, -3.0), round() + if ui.classic() { 2.0 } else { 3.0 }, 2.0, ui.c.accent);
+        }
+        if on && ui.classic() {
             ui.p.fill(rect(foot.x + 5.0, foot.cy() - 6.0, 4.0, 13.0), 2.0, ui.c.accent);
             foot.cut_left(16.0);
         } else {
             foot.cut_left(4.0);
         }
         draw(ui, a);
+        if on && !ui.classic() && !matches!(act, Act::Choose(_) if self.tab == Tab::Turns) {
+            let r = rect(a.x + 9.0, a.bottom() - 33.0, 24.0, 24.0);
+            ui.p.circle(r.cx(), r.cy(), 12.0, ui.c.accent);
+            ui.p.icon('\u{E73E}', r, 13.0, ui.c.on_accent);
+        }
         ui.text(label, foot, 12.5, if on { 600 } else { 500 }, if on { ui.c.text } else { ui.c.dim });
-        ui.spot(r, label, Some(11.0), act);
+        ui.spot(r, label, Some(round()), act);
     }
     fn go(&mut self, x: f32) {
         if let Some(r) = self.sliding {
@@ -549,7 +569,7 @@ const SONG: &str = "skewplay";
 /// Its card: a cover, and lines of which one is sung.
 fn song(ui: &mut Ui<Act>, a: Rect) {
     use skew_core::color::{rgb, Color};
-    ui.p.fill_gradient(a, 11.0, &[(0.0, rgb(0x1d2b4a)), (1.0, rgb(0x6a3d6e))], true);
+    ui.p.fill_gradient(a, round(), &[(0.0, rgb(0x1d2b4a)), (1.0, rgb(0x6a3d6e))], true);
     let s = a.h * 0.5;
     let cover = rect(a.x + a.w * 0.13, a.cy() - s / 2.0, s, s);
     ui.p.fill_gradient(cover, 8.0, &[(0.0, rgb(0xf2a65a)), (1.0, rgb(0xc8487a))], true);
@@ -577,9 +597,18 @@ impl App for Studio {
     }
     fn draw(&self, ui: &mut Ui<Act>) {
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(TOP));
-        top.cut_left(20.0);
-        for (n, w) in [("Wallpaper", Page::Walls), ("Widgets", Page::Widgets), ("Skins", Page::Skins)] {
+        let mut top = ui.top(a.cut_top(head()));
+        top.cut_left(ui.pad());
+        let pages = [("Wallpaper", Page::Walls), ("Widgets", Page::Widgets), ("Skins", Page::Skins)];
+        if !ui.classic() {
+            ui.name(&mut top, tr("Desktop"));
+            let all = pages.map(|(n, w)| (tr(n), self.page == w, Act::Page(w)));
+            let (w, high) = (ui.choice_width(&all), ui.kit().button);
+            top.cut_right(14.0);
+            ui.choice(top.cut_right(w).center(w, high), &all);
+        }
+        let classic = ui.classic();
+        for (n, w) in pages.into_iter().filter(|_| classic) {
             let (n, on) = (tr(n), self.page == w);
             let r = top.cut_left(ui.p.measure(n, 14.0, 600) + 32.0).inset(0.0, 10.0);
             if on {
@@ -590,8 +619,12 @@ impl App for Studio {
             top.cut_left(6.0);
         }
         let side = a.cut_right(SIDE + 40.0);
-        ui.p.fill(rect(side.x, side.y + 8.0, 1.0, side.h - 28.0), 0.0, ui.c.track);
-        self.side(ui, side.inset(22.0, 6.0));
+        if ui.classic() {
+            ui.p.fill(rect(side.x, side.y + 8.0, 1.0, side.h - 28.0), 0.0, ui.c.track);
+        } else {
+            ui.p.fill(rect(side.x, side.y, 1.0, side.h), 0.0, ui.c.line);
+        }
+        self.side(ui, side.inset(22.0, if head() == 52.0 && !ui.classic() { 14.0 } else { 6.0 }));
         a.cut_left(12.0);
         a.cut_right(8.0);
         let (list, n) = match self.page {
@@ -606,7 +639,7 @@ impl App for Studio {
             let Some(w) = self.cfg.widgets.get(i) else { return };
             let q = r.inset(2.0, 1.0);
             if i == self.picked {
-                ui.p.fill(q, 11.0, ui.c.track);
+                ui.p.fill(q, if ui.classic() { 11.0 } else { ui.kit().row }, ui.chosen_or_track());
             }
             ui.text(tr(w.kind.name()), q.inset(16.0, 0.0), 13.0, if i == self.picked { 600 } else { 500 }, ui.c.text);
             ui.spot(q, tr(w.kind.name()), Some(11.0), Act::Pick(i));
@@ -616,7 +649,7 @@ impl App for Studio {
             let Some(w) = self.cfg.skins.get(i) else { return };
             let (q, name) = (r.inset(2.0, 1.0), skins::name(&w.file));
             if i == self.picked {
-                ui.p.fill(q, 11.0, ui.c.track);
+                ui.p.fill(q, if ui.classic() { 11.0 } else { ui.kit().row }, ui.chosen_or_track());
             }
             ui.text(&name, q.inset(16.0, 0.0), 13.0, if i == self.picked { 600 } else { 500 }, ui.c.text);
             ui.spot(q, &name, Some(11.0), Act::Pick(i));
@@ -639,7 +672,7 @@ impl App for Studio {
                 let on = self.cfg.widgets.iter().any(|w| w.kind == *k);
                 self.card(ui, c, tr(k.name()), on, Act::Put(*k), |ui, a| {
                     // Always dark behind them, because that is how they are drawn here.
-                    ui.p.fill_gradient(a, 11.0, &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
+                    ui.p.fill_gradient(a, round(), &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
                     if let Some(b) = self.cards.get(k) {
                         ui.p.image_fit(b, a.inset(12.0, 9.0), 1.0);
                     }
@@ -650,7 +683,7 @@ impl App for Studio {
                 let Some(f) = self.skins.get(n) else {
                     if n == self.skins.len() {
                         self.card(ui, c, tr("Add a skin"), false, Act::Pack, |ui, a| {
-                            ui.p.fill(a, 11.0, ui.c.track);
+                            ui.p.fill(a, round(), ui.soft());
                             ui.p.icon('\u{E710}', a, 20.0, ui.c.text);
                         });
                     }
@@ -658,7 +691,7 @@ impl App for Studio {
                 };
                 let on = self.cfg.skins.iter().any(|w| w.file == *f);
                 self.card(ui, c, &skins::name(f), on, Act::Wear(f.clone()), |ui, a| {
-                    ui.p.fill_gradient(a, 11.0, &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
+                    ui.p.fill_gradient(a, round(), &[(0.0, skew_core::color::rgb(0x3a3350)), (1.0, skew_core::color::rgb(0x6d4a5e))], true);
                     match self.thumbs.get(&format!("{SKIN}{f}")) {
                         Some(Some(b)) => ui.p.image_fit(b, a.inset(12.0, 9.0), 1.0),
                         Some(None) => ui.p.icon('\u{E783}', a, 20.0, skew_core::color::Color::WHITE),
@@ -670,7 +703,7 @@ impl App for Studio {
             let Some(w) = choices.get(n) else {
                 if n == choices.len() {
                     self.card(ui, c, tr("Add a file"), false, Act::Add, |ui, a| {
-                        ui.p.fill(a, 11.0, ui.c.track);
+                        ui.p.fill(a, round(), ui.soft());
                         ui.p.icon('\u{E710}', a, 20.0, ui.c.text);
                     });
                 }
@@ -685,9 +718,9 @@ impl App for Studio {
             let on = if turns || self.cfg.turns.every > 0 { chosen } else { self.cfg.wallpaper == *w && self.cfg.screens.is_empty() || self.cfg.screens.values().any(|v| v == w) };
             let on = on && (self.cfg.on || turns);
             self.card(ui, c, &shots::name(w), on, Act::Choose(w.clone()), |ui, a| {
-                ui.p.fill(a, 11.0, ui.c.track);
+                ui.p.fill(a, round(), ui.soft());
                 match self.thumbs.get(w) {
-                    Some(Some(b)) => ui.p.image(b, a, 11.0, 1.0),
+                    Some(Some(b)) => ui.p.image(b, a, round(), 1.0),
                     Some(None) => ui.p.icon('\u{E783}', a, 20.0, ui.c.faint),
                     None => {}
                 }
@@ -1241,5 +1274,5 @@ pub fn picture(page: Page, tab: Tab, dark: bool) -> Result<Pixels> {
     }
     s.picked = if page == Page::Skins { 0 } else { 1 };
     s.cfg.play.saturation = 0.2;
-    snapshot(&s, SIZE, 2.0, dark, 0.0)
+    snapshot(&s, size(SIZE), 2.0, dark, 0.0)
 }
