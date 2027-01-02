@@ -761,6 +761,10 @@ impl Overlay {
         self.thumbs.show(Within::Dock, list, round * self.scale, true, glide);
     }
     fn wanted_in_dock(&self) -> Vec<(isize, Rect)> {
+        // They lie above everything of ours, so they would show through a switcher that covers the screen.
+        if self.sheet.as_ref().is_some_and(|s| s.what == What::Switcher && s.rect.h >= self.ctx.h) {
+            return vec![];
+        }
         let apps = self.bar.iter().filter(|b| b.0 == Island::Apps && self.side == Side::Here && matches!(b.1.what, What::Island(_)));
         apps.flat_map(|(_, s)| s.page.out.thumbs.iter().map(|(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), self.scale)))).collect()
     }

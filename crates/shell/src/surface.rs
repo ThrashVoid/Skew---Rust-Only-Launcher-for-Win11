@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_sprite, lively_mark, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use skew_compose::glass::{fade, go, scale, zoom};
 use skew_compose::parts::{glide, roll, soft_edges, Caret, Frame, Lens, Marquee, Wave};
@@ -521,6 +521,7 @@ impl Page {
         let list = std::mem::take(&mut self.out.sprites);
         let first = self.sprites.is_empty();
         let mut old = std::mem::take(&mut self.sprites);
+        let swirls = self.spins.is_some();
         for s in &list {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
@@ -555,7 +556,11 @@ impl Page {
                         let more = if s.magnify { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
-                            draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            if swirls && s.draw == Drawn::Mark {
+                                lively_mark(p, &cx.st.pal, a)
+                            } else {
+                                draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            }
                         })?;
                         l.stretch()?;
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
@@ -651,10 +656,22 @@ impl Page {
         if on == self.spins.is_some() || on && cx.motion.reduced {
             return Ok(());
         }
-        let Some((_, l)) = self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark).and_then(|l| l.pic.as_ref()) else {
+        let mark = self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark);
+        let Some((r, (_, l))) = mark.and_then(|l| Some((l.sprite.r, l.pic.as_ref()?))) else {
             self.spins = None;
             return Ok(());
         };
+        if !cx.st.pal.design.classic() {
+            l.paint(r.w, r.h, cx.scale * 2.0, |p| {
+                let a = p.area();
+                if on {
+                    lively_mark(p, &cx.st.pal, a)
+                } else {
+                    draw_sprite(p, &cx.st.pal, &Drawn::Mark, a)
+                }
+            })?;
+            l.stretch()?;
+        }
         let rest = if self.turned { HALF } else { 0.0 };
         if on {
             play::spin(&l.visual.cast()?, self.turns + rest, TURN)?;

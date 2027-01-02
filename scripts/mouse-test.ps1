@@ -54,7 +54,8 @@ if ($at) {
 $null = Point $dock "Start"
 Check "a click opens Start" (There $dock "Search apps, files and the web")
 Shot "2-start"
-$null = Point $dock "Files"
+# Where the pin of the file manager opens ours, a theme does not show it twice.
+$null = Point $dock $(if (There $dock "Files" 2) { "Files" } else { "File Explorer" })
 Check "a click in Start opens the file manager" ((Explorer) -ne [IntPtr]::Zero)
 $h = Explorer 1
 if ($h -ne [IntPtr]::Zero) {

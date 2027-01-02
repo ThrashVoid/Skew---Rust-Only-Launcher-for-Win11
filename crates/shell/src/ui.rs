@@ -612,6 +612,18 @@ fn theme_mark(p: &Painter, c: &Palette, r: Rect) {
     }
 }
 
+/// What the mark of a theme turns into under the pointer. Most of them are round, so nobody would see them turn.
+pub fn lively_mark(p: &Painter, c: &Palette, r: Rect) {
+    match c.design {
+        Design::Classic | Design::Clear => draw_sprite(p, c, &Drawn::Mark, r),
+        Design::Graphite => p.swirl(r, c.text, c.text),
+        _ => {
+            p.circle(r.cx(), r.cy(), r.h / 2.0, c.accent);
+            p.swirl(r.center(r.h * 0.66, r.h * 0.66), c.on_accent, c.on_accent);
+        }
+    }
+}
+
 /// The mark of Skew: three blades around the middle.
 pub fn mark(p: &Painter, c: &Palette, r: Rect) {
     p.swirl(r, c.accent, c.text);

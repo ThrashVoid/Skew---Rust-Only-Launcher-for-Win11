@@ -172,7 +172,7 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 if front {
                     ui.out.sprites.push(Sprite { key: "front:".into(), r: at.inset(-4.0, -4.0), draw: Drawn::Plate(c.text, round + 4.0, 2.5), magnify: false });
                 }
-                ui.out.sprites.push(Sprite { key: format!("live:{}", t.id), r: at, draw: Drawn::Plate(c.raised, round, 0.0), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("live:{}", t.id), r: at.inset(-1.0, -1.0), draw: Drawn::Plate(c.track, round + 1.0, 0.0), magnify: false });
                 ui.out.thumbs.push((h, at));
                 ui.out.round = Some(round);
             }

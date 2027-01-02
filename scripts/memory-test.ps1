@@ -12,7 +12,7 @@ $Out = (Resolve-Path $Out).Path
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-memory-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
-Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false"
+Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ndesign = `"classic`""
 $null = [Hand]::Size(1920, 1080); Start-Sleep 2
 
 function Texts($id) { @(Things $id | ForEach-Object { try { $_.Current.Name } catch { } } | Where-Object { $_ }) }

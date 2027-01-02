@@ -27,7 +27,7 @@ Set-Content $config "[general]`nwelcomed = true`nupdates = false"
 $no = [Hand]::Size(1920, 1080); Start-Sleep 2
 [Hand]::Real(); [Hand]::Animations()
 # Two programs that are not Skew's, for the switcher.
-$one = Start-Process charmap -PassThru; $a = Window $one.Id
+$one = Start-Process charmap -PassThru; $null = Wait 20 { [Hand]::Titled($one.Id) -ne [IntPtr]::Zero }; $a = [Hand]::Titled($one.Id)
 $two = Start-Process notepad -PassThru; Start-Sleep 3
 $b = [Keys]::GetForegroundWindow()
 Start-Process $Exe -RedirectStandardError "$Out\said.txt"
