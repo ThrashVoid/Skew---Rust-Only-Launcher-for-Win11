@@ -72,7 +72,8 @@ foreach ($scale in 100, 125, 150) {
     [Hand]::Away(); Start-Sleep -Milliseconds 400
     $k = [Hand]::Dpi($h) / 96; $s = [Dwm]::Seen($h)
     # Left of everything, inside the round corner of Graphite, the theme a new machine has: nothing of ours lies there.
-    $x = [int]($s[0] + 12 * $k)
+    # Counted from what is ours, as some windows have the invisible border in their seen size and some don't.
+    $x = [int]([Hand]::Inside($h)[0] + 12 * $k)
     $all4 = foreach ($y in 12, 22, 32, 42, 50) { Color $x ([int]($s[1] + $y * $k)) }
     $far = 0
     foreach ($ch in "R", "G", "B") { $m = $all4 | Measure-Object $ch -Minimum -Maximum; $far = [Math]::Max($far, $m.Maximum - $m.Minimum) }

@@ -26,8 +26,8 @@ $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-colour-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 $folder = "$env:SKEW_HOME\profiles\main"
 New-Item -ItemType Directory -Force $folder | Out-Null
-# Without glass, or the wallpaper itself would be seen through the window.
-Set-Content "$folder\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`nglass = `"solid`"`ntheme = `"dark`""
+# Without glass, or the wallpaper itself would be seen through the window. Classic, as Graphite has no colour by design.
+Set-Content "$folder\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ndesign = `"classic`"`nglass = `"solid`"`ntheme = `"dark`""
 $widgets = "search 0.5 0.1", "colours 0.0 0.5", "stopwatch 1.0 0.5", "rings 0.5 0.7" | ForEach-Object { $k, $x, $y = $_ -split " "; "[[widgets]]`nkind = '$k'`nx = $x`ny = $y`nplate = true" }
 Set-Content "$folder\desktop.toml" "on = true`nwallpaper = ''`n$($widgets -join "`n")"
 $papers = @{ blue = @(30, 70, 190); red = @(190, 40, 40); grey = @(120, 120, 120) }
