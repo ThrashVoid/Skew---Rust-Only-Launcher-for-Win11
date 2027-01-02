@@ -48,10 +48,10 @@ pub fn pinned(st: &State) -> Vec<String> {
 }
 /// What is listed below the pins, each with its title: the apps and the games. Hidden apps and extras stand among them
 /// if they are wanted, because at the end of a long list nobody would find them.
-fn listed(st: &State) -> Vec<(&'static str, Vec<&App>)> {
+pub(super) fn listed(st: &State, always: bool) -> Vec<(&'static str, Vec<&App>)> {
     let s = &st.cfg.search;
     // Whoever asks for all apps wants to see them, also without the usual list.
-    if !s.all_apps && !s.everything {
+    if !s.all_apps && !s.everything && !always {
         return vec![];
     }
     let (mut apps, mut games) = (vec![], vec![]);
@@ -89,7 +89,7 @@ fn listed_height(st: &State) -> f32 {
     let part = |n: usize| 34.0 + n.div_ceil(cols) as f32 * high;
     let own = own(st).len();
     let mine = if own > 0 { part(own) } else { 0.0 };
-    mine + listed(st).iter().map(|s| part(s.1.len())).sum::<f32>()
+    mine + listed(st, false).iter().map(|s| part(s.1.len())).sum::<f32>()
 }
 /// The recent files with their heading, or nothing.
 fn recent_height(st: &State) -> f32 {
@@ -105,7 +105,7 @@ fn recent_cols(st: &State) -> usize {
         2
     }
 }
-fn searching(st: &State) -> bool {
+pub(super) fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
@@ -114,6 +114,9 @@ fn wide(st: &State, ctx: Ctx) -> f32 {
     (2.0 * PAD + st.cfg.search.columns as f32 * WIDTH).max(NARROW).min(ctx.w - 24.0)
 }
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if !st.pal.design.classic() {
+        return super::begin::size(st, ctx);
+    }
     let compact = st.cfg.search.compact;
     if searching(st) && compact {
         // As high for one result as for many, or the field would jump about while typing.
@@ -134,6 +137,9 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 
 pub fn draw(ui: &mut Ui) {
+    if !ui.c.design.classic() {
+        return super::begin::draw(ui);
+    }
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let field = a.cut_top(FIELD);
@@ -180,7 +186,7 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
 }
 
-fn icon_of(st: &State, id: &str) -> IconRef {
+pub(super) fn icon_of(st: &State, id: &str) -> IconRef {
     IconRef::App(st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str()).into())
 }
 /// One line of the compact list: a picture and a name.
@@ -211,6 +217,9 @@ fn pin(ui: &mut Ui, r: Rect, id: &str) {
 }
 
 pub fn body(ui: &mut Ui) {
+    if !ui.c.design.classic() {
+        return super::begin::body(ui);
+    }
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     let compact = st.cfg.search.compact;
@@ -265,7 +274,7 @@ pub fn body(ui: &mut Ui) {
         }
     }
     // The list takes a moment after the start.
-    for (title, apps) in listed(st) {
+    for (title, apps) in listed(st, false) {
         let head = a.cut_top(34.0).inset(6.0, 0.0);
         ui.text(title, head, 13.0, 600, c.dim);
         ui.right(&apps.len().to_string(), head, 12.0, 400, c.faint);
@@ -277,7 +286,7 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
+pub(super) fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut foot = rect(foot.x + 6.0, foot.cy() - 10.0, foot.w - 6.0, 20.0);
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
@@ -294,7 +303,7 @@ fn results(ui: &mut Ui, mut a: Rect, foot: Rect) {
     }
     // What else can be done is in the menu of the right button too, where there is no room for the card.
     let mut side = None;
-    if !st.cfg.search.compact {
+    if !st.cfg.search.compact || !c.design.classic() {
         side = Some(a.cut_right(a.w * 0.4));
         a.cut_right(14.0);
     }
@@ -370,7 +379,7 @@ mod tests {
         let app = |id: &str, name: &str, extra| App { id: id.into(), name: name.into(), extra, ..Default::default() };
         st.apps = vec![app("a", "Alpha", false), app("b", "Alpha", true), app("c", "Beta Help", true), app("d", "Gamma", false), app("steam:1", "Quest", false)];
         st.cfg.search.hidden = vec!["d".into()];
-        let ids = |st: &State| listed(st).iter().flat_map(|s| s.1.iter().map(|a| a.id.clone())).collect::<Vec<_>>();
+        let ids = |st: &State| listed(st, false).iter().flat_map(|s| s.1.iter().map(|a| a.id.clone())).collect::<Vec<_>>();
         assert_eq!(ids(&st), ["a", "steam:1"]);
         st.cfg.search.everything = true;
         assert_eq!(ids(&st), ["a", "c", "d", "steam:1"]);

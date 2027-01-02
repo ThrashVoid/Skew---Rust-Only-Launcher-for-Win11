@@ -248,9 +248,23 @@ pub fn tile(st: &State, id: &str, tone: Tone) -> Option<Tile> {
                 let (top, low) = k.colours();
                 Tile { sign: Sign::Kind(k.sign()), plate: Plate::Two(rgb(top), rgb(low)), ink: Color::WHITE }
             }
+            Some(k) => kind_tile(c, k),
             _ => Tile { sign: own().map_or_else(letter, |b| Sign::Picture(b, 1.0)), plate: Plate::Two(c.raised, c.well), ink: c.text },
         },
     })
+}
+/// One of Skew's own parts, which are no apps of their own.
+pub fn kind_tile(c: &Palette, k: Apps) -> Tile {
+    let (plate, ink) = match c.design {
+        Design::Clear => (Plate::Glass, Color::WHITE),
+        Design::Daylight => (Plate::Two(rgb(k.colours().0), rgb(k.colours().1)), Color::WHITE),
+        Design::Cove => {
+            let flat = rgb(k.colours().0).mix(rgb(k.colours().1), 0.6);
+            (Plate::Two(flat, flat), Color::WHITE)
+        }
+        _ => (Plate::Two(c.track, c.card), c.text),
+    };
+    Tile { sign: Sign::Kind(k.sign()), plate, ink }
 }
 pub fn draw_tile(p: &Painter, t: &Tile, r: Rect) {
     let r = p.crisp(r);

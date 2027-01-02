@@ -232,6 +232,7 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Tab(Tab),
+    Show(crate::views::begin::Show),
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -532,6 +533,8 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    /// The list that the Start of a theme shows.
+    pub show: crate::views::begin::Show,
     pub day: Date,
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
@@ -647,6 +650,7 @@ impl State {
             recent_kept: true,
             timer: None,
             tab: Tab::Stash,
+            show: Default::default(),
             day: Date::of(now),
             month: false,
             drafts: Default::default(),

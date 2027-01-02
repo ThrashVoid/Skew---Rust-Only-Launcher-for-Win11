@@ -1097,3 +1097,6 @@ Tools of Skew = Инструменты Skew
 Files, video editor, task manager and more, in a row of their own = Файлы, видеоредактор, диспетчер задач и другое в отдельном ряду
 This page as it was in the beginning. What you pinned, hid or muted stays = Эта страница как в самом начале. Закреплённое, скрытое и заглушённое останется
 While SkewPlay plays = Пока играет SkewPlay
+Open, find or calculate = Открыть, найти или посчитать
+Search everything = Искать везде
+All {} apps = Все приложения ({})

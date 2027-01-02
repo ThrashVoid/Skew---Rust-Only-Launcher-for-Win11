@@ -471,6 +471,18 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
+                // In the themes a panel belongs to the dock as a whole: to its middle, or to its right end.
+                w if hangs(st, w) && !st.cfg.look.design.classic() => {
+                    let (l, r) = places.iter().fold((f32::MAX, f32::MIN), |a, i| (a.0.min(i.1.x), a.1.max(i.1.right())));
+                    let x = if l > r {
+                        p.from.cx()
+                    } else if panel_owner(w) == Some(Island::Status) {
+                        r - s.0 / 2.0
+                    } else {
+                        (l + r) / 2.0
+                    };
+                    layout::popover(st, cx.ctx, rect(x, p.from.y, 0.0, p.from.h), s)
+                }
                 w if hangs(st, w) => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }

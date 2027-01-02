@@ -47,7 +47,7 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         if let Some(d) = val("theme").and_then(|t| Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(t))) {
             st.cfg.look.design = d;
-            st.pal = st.cfg.look.palette(d.dark().unwrap_or(st.pal.dark), st.pal.accent, 0.0);
+            st.pal = st.cfg.look.palette(d.dark().unwrap_or(!has("light")), st.accent, 0.0);
         }
         // One of the looks that are ready to be taken.
         if let Some(r) = val("look").and_then(|l| Ready::ALL.into_iter().find(|r| format!("{r:?}").to_lowercase() == l)) {

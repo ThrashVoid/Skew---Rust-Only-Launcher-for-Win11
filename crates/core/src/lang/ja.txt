@@ -1100,3 +1100,6 @@ Tools of Skew = Skew のツール
 Files, video editor, task manager and more, in a row of their own = ファイル、動画編集、タスク マネージャーなどを専用の行に表示します
 This page as it was in the beginning. What you pinned, hid or muted stays = このページを最初の状態に戻します。ピン留め、非表示、ミュートしたものは残ります
 While SkewPlay plays = SkewPlay の再生中
+Open, find or calculate = 開く、探す、計算する
+Search everything = すべてを検索
+All {} apps = すべてのアプリ ({})
