@@ -567,7 +567,7 @@ impl Page {
                     }
                     if fresh && s.magnify {
                         holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
-                        if cx.st.cfg.bar.magnify && !cx.motion.reduced {
+                        if cx.st.magnifies() && !cx.motion.reduced {
                             cx.lens.attach(&holder.cast()?, 92.0 * k, cx.st.cfg.bar.growth.growth())?;
                         }
                     }
@@ -576,7 +576,9 @@ impl Page {
                     }
                     if fresh && !first {
                         fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
-                        scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        if !matches!(s.draw, Drawn::Words(..)) {
+                            scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        }
                     }
                 }
             }
@@ -968,6 +970,7 @@ impl Surface {
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
+        glass.set_bare(matches!(what, What::Island(_)) && !cx.st.cfg.look.design.classic());
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r, home: None };

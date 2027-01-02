@@ -48,6 +48,26 @@ pub fn sign(bgra: &[u8], w: usize, h: usize) -> Vec<u8> {
     out
 }
 
+/// Only the light shapes of `plate`, in one tone: what was dark lets the ground show. For themes that draw the plate themselves.
+pub fn shape(bgra: &[u8], w: usize, h: usize, tone: u8) -> Vec<u8> {
+    let Some(tones) = Tones::of(bgra, w, h) else { return bgra.to_vec() };
+    let (l, t, bw, bh) = tones.bounds;
+    // What lies on a tile is drawn as large as what stands alone.
+    let k = if tones.tile { bw.max(bh) * 0.74 } else { bw.max(bh) } / w.min(h) as f32;
+    let (cx, cy) = (l + bw / 2.0, t + bh / 2.0);
+    let mut out = vec![0; w * h * 4];
+    for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (dx, dy) = ((i % w) as f32 + 0.5 - w as f32 / 2.0, (i / w) as f32 + 0.5 - h as f32 / 2.0);
+        let (light, a) = sample(bgra, w, h, cx + dx * k, cy + dy * k, k);
+        let v = tones.map(light);
+        // Something without a plate has to stay whole, so its dark parts are only dimmed.
+        let a = a * if tones.tile { ((v - 0.17) / 0.79).clamp(0.0, 1.0) } else { 0.35 + 0.65 * v };
+        p[..3].fill((tone as f32 * a + 0.5) as u8);
+        p[3] = (a * 255.0 + 0.5) as u8;
+    }
+    out
+}
+
 struct Tones {
     /// Left, top, width and height of what can be seen.
     bounds: (f32, f32, f32, f32),
@@ -194,8 +214,15 @@ mod tests {
         assert!(at(&sign(&p, N, N), 16, 16)[0] > 200);
     }
     #[test]
+    fn a_shape_has_no_plate() {
+        let tile = picture(|x, y| if (12..20).contains(&x) && (12..20).contains(&y) { [160, 60, 20, 255] } else { [250, 250, 250, 255] });
+        let q = shape(&tile, N, N, 255);
+        assert!(at(&q, 3, 16)[3] < 12 && at(&q, 16, 16)[3] > 200, "{:?} {:?}", at(&q, 3, 16), at(&q, 16, 16));
+        assert!(shape(&tile, N, N, 0).as_chunks::<4>().0.iter().all(|p| p[..3] == [0; 3]));
+    }
+    #[test]
     fn nothing_stays_nothing() {
         assert_eq!(plate(&vec![0; N * N * 4], N, N), vec![0; N * N * 4]);
-        assert_eq!(plate(&[], 0, 0), Vec::<u8>::new());
+        assert_eq!((plate(&[], 0, 0), shape(&[], 0, 0, 255)), (vec![], vec![]));
     }
 }

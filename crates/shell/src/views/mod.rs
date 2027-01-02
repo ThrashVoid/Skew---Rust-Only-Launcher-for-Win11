@@ -2,6 +2,7 @@
 pub mod bar;
 pub mod clips;
 pub mod crop;
+pub mod dock;
 pub mod home;
 mod lyrics;
 pub mod market;

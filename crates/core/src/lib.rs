@@ -12,6 +12,7 @@ pub mod edit;
 pub mod feeds;
 pub mod i18n;
 pub mod ics;
+pub mod kinds;
 pub mod laptop;
 pub mod layout;
 pub mod looks;

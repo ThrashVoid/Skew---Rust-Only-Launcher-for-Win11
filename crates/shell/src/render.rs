@@ -499,7 +499,9 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-    p.stroke(r, radius, 1.0, st.pal.rim);
+    if st.pal.rim.a > 0.0 {
+        p.stroke(r, radius, 1.0, st.pal.rim);
+    }
     p.shared().set_corners(st.cfg.look.round());
 }
 
@@ -513,7 +515,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
-        for s in &out.sprites {
+        // Dots lie under the pictures.
+        let (low, high): (Vec<_>, Vec<_>) = out.sprites.iter().partition(|s| matches!(s.draw, Drawn::Dot(_)));
+        for s in low.into_iter().chain(high) {
             draw_sprite(p, &st.pal, &s.draw, s.r);
         }
         if let Some((r, c)) = out.wave {
@@ -574,9 +578,14 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             first if first.is_none() || scene => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 let off = h - ctx.h;
+                for r in layout::plates(st, ctx, &all) {
+                    glass(p, st, r.offset(0.0, off), st.cfg.look.design.kit().dock_round);
+                }
                 for (i, r) in &all {
                     let what = What::Island(*i);
-                    glass(p, st, r.offset(0.0, off), views::radius(st, &what, r.h));
+                    if st.cfg.look.design.classic() {
+                        glass(p, st, r.offset(0.0, off), views::radius(st, &what, r.h));
+                    }
                     view(p, st, ctx, &what, r.offset(0.0, off));
                 }
                 for (x, at) in list.iter().zip([0.36, 0.665]) {

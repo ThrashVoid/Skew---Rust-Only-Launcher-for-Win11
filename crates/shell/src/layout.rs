@@ -2,8 +2,10 @@
 use crate::state::State;
 use crate::ui::Ctx;
 use crate::views::bar;
+use crate::views::dock::{self, Dims};
 use skew_compose::painter::Shared;
 use skew_core::config::{Align, Edge, Island};
+use skew_core::design::Design;
 use skew_core::layout::{fit_apps, grow, row, Item, Placed};
 use skew_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -12,23 +14,29 @@ use std::cmp::Ordering;
 pub const MARGIN: f32 = 8.0;
 /// The strip kept free for the bar.
 pub fn strip(st: &State) -> f32 {
-    bar::PILL_H + st.cfg.bar.distance.margin() + 4.0
+    let d = Dims::of(st);
+    d.pill + d.margin + if st.cfg.look.design.classic() { 4.0 } else { 8.0 }
 }
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let (order, gap) = (st.cfg.row(), st.cfg.bar.gap.gap());
+    let d = Dims::of(st);
+    let (order, gap) = (st.cfg.row(), d.gap);
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    // In the themes the pill is only there when it has something to say.
+    items.retain(|i| i.kind != Island::Pill || i.w > 0.0);
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
-    let n = st.tasks_on(ctx.monitor).len();
+    let tasks = st.tasks_on(ctx.monitor);
+    let n = tasks.len();
+    let ends = if st.cfg.look.design.classic() { 10.0 } else { dock::extra(st, sh, &tasks) };
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + gap).sum();
-        let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
-        ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        let (least, room) = (ends + d.slot, ctx.w - MARGIN * 2.0 - others);
+        ctx.apps = fit_apps(n, d.slot, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
@@ -90,19 +98,51 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // Like everything next to a panel, it leaves when there is no room for both.
     placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + gap <= c.x)));
     let bottom = st.cfg.bar.edge == Edge::Bottom;
-    let distance = st.cfg.bar.distance.margin();
-    let line = if bottom { ctx.h - distance - bar::PILL_H / 2.0 } else { distance + bar::PILL_H / 2.0 };
+    let line = if bottom { ctx.h - d.margin - d.pill / 2.0 } else { d.margin + d.pill / 2.0 };
     let place = |p: Placed<Island>| {
-        let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
+        let rest = if p.kind == Island::Pill { d.pill } else { d.h };
         let h = match grown {
             Some((i, s)) if i == p.kind => s.1,
             _ if p.kind == Island::Pill => bar::pill_height(st),
-            _ => bar::H,
+            _ => d.h,
         };
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
     placed.into_iter().map(place).collect()
+}
+
+/// The pieces of glass that the islands of a theme lie on, from left to right. In Classic each has its own.
+pub fn plates(st: &State, ctx: Ctx, places: &[(Island, Rect)]) -> Vec<Rect> {
+    let design = st.cfg.look.design;
+    if design.classic() {
+        return vec![];
+    }
+    let join = |a: Rect, b: Rect| rect(a.x, a.y.min(b.y), b.right() - a.x, a.bottom().max(b.bottom()) - a.y.min(b.y));
+    let clock = |i: Island| matches!(i, Island::Status | Island::Tray);
+    let mut out: Vec<Rect> = vec![];
+    let mut last = None;
+    for (i, r) in places {
+        let mut r = *r;
+        let fresh = match last {
+            None => true,
+            Some(_) if cornered(ctx, *i, r) => true,
+            Some(l) => design == Design::Clear && (*i == Island::Apps || clock(l) != clock(*i)),
+        };
+        if let (Island::Apps, Some(w)) = (i, dock::start_piece(st)) {
+            out.push(rect(r.x, r.y, w, r.h));
+            let by = w + Dims::of(st).gap;
+            r = rect(r.x + by, r.y, r.w - by, r.h);
+            out.push(r);
+        } else {
+            match out.last_mut().filter(|_| !fresh) {
+                Some(p) => *p = join(*p, r),
+                None => out.push(r),
+            }
+        }
+        last = Some(*i);
+    }
+    out
 }
 
 /// Whether this is the button for the desktop, in a corner of its own.
@@ -112,8 +152,8 @@ pub fn cornered(ctx: Ctx, i: Island, r: Rect) -> bool {
 
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
-    let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
-    let inset = st.cfg.bar.distance.margin() + bar::pill_height(st) + gap;
+    let gap = if st.magnifies() { 16.0 } else { 10.0 };
+    let inset = Dims::of(st).margin + bar::pill_height(st) + gap;
     let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
     let h = size.1.min((ctx.h - inset - MARGIN).max(1.0));
     let x = (from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
@@ -124,9 +164,9 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
-    let distance = st.cfg.bar.distance.margin();
-    let bottom = ctx.h - distance - bar::PILL_H;
-    let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(distance + bar::PILL_H - 3.0) + gap };
+    let Dims { margin: distance, pill, .. } = Dims::of(st);
+    let bottom = ctx.h - distance - pill;
+    let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(distance + pill - 3.0) + gap };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
@@ -151,7 +191,31 @@ mod tests {
     use skew_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = skew_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        let mut st = State::new(Default::default(), look);
+        st.cfg.look.design = Design::Classic;
+        (Ctx { apps: 0, monitor: 0, w, h }, st)
+    }
+    #[test]
+    fn every_theme_has_a_dock_that_fits() {
+        let sh = shared();
+        for design in Design::ALL.into_iter().filter(|d| !d.classic()) {
+            for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (1080.0, 1920.0)] {
+                let (mut ctx, mut st) = screen(w, h);
+                st.cfg.look.design = design;
+                st.tasks = (0..30).map(|i| skew_core::tasks::Task { id: format!("app{i}"), windows: vec![i], pinned: false }).collect();
+                st.active = 1;
+                let v = islands(&st, &sh, &mut ctx, None);
+                assert!(!v.iter().any(|i| i.0 == Island::Pill), "{design:?}: nothing to say");
+                assert!(ctx.apps >= 4, "{design:?} {ctx:?}");
+                let plates = plates(&st, ctx, &v);
+                assert_eq!(plates.len(), if design == Design::Clear { 3 } else { 1 }, "{design:?}");
+                assert!(plates.windows(2).all(|p| p[0].right() + 5.0 < p[1].x));
+                let (first, last) = (plates[0], plates[plates.len() - 1]);
+                assert!(first.x >= MARGIN && last.right() <= w - MARGIN && first.bottom() <= h - 7.0, "{design:?} on {w}: {plates:?}");
+                let start = popover(&st, ctx, v[0].1, (640.0, 615.0));
+                assert!(start.bottom() + 9.0 <= first.y);
+            }
+        }
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()

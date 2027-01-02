@@ -1,12 +1,15 @@
 # file view options
+g-bar bar-full dark theme=graphite scale=1.3
+c-bar bar dark theme=clear
+d-bar bar dark theme=daylight
+v-bar bar light theme=cove
+k-bar bar dark theme=classic
 g-set settings-look dark theme=graphite
 c-set settings-look dark theme=clear
 d-set settings-look dark theme=daylight
 v-set settings-look light theme=cove
-k-set settings-look dark theme=classic
 g-quick quick dark theme=graphite
 c-start start dark theme=clear
 d-home home light theme=daylight
-v-start start dark theme=cove
 g-hello welcome2 dark theme=graphite
 g-scene scene dark theme=graphite

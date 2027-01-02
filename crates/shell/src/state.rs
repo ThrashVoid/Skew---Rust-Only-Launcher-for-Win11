@@ -443,6 +443,9 @@ pub enum Pill {
     Idle,
 }
 
+/// A picture, and the sign made out of it.
+type Shape = (Rc<Bitmap>, Rc<Bitmap>);
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -466,6 +469,8 @@ pub struct State {
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<skew_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
+    /// Signs made out of them, light or dark, each with the picture it was made from.
+    shapes: RefCell<HashMap<(String, bool), Shape>>,
     /// The folder of the profile in use.
     pub profile: std::path::PathBuf,
     pub crop: Option<Crop>,
@@ -592,6 +597,7 @@ impl State {
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
+            shapes: Default::default(),
             profile: Default::default(),
             crop: None,
             wanted: Default::default(),
@@ -710,6 +716,23 @@ impl State {
                 None
             }
         }
+    }
+    /// Whether app icons grow under the pointer. The docks of the themes are too full for that.
+    pub fn magnifies(&self) -> bool {
+        self.cfg.bar.magnify && self.cfg.look.design.classic()
+    }
+    /// The picture of an app as a plain sign, light or dark, for the themes.
+    pub fn shape(&self, key: &str, dark: bool) -> Option<Rc<Bitmap>> {
+        let own = self.icon(key)?;
+        let at = (key.to_string(), dark);
+        if let Some((from, made)) = self.shapes.borrow().get(&at) {
+            if Rc::ptr_eq(from, &own) {
+                return Some(made.clone());
+            }
+        }
+        let made = Bitmap::new(own.w, own.h, skew_core::mono::shape(&own.bgra, own.w as usize, own.h as usize, if dark { 12 } else { 255 }));
+        self.shapes.borrow_mut().insert(at, (own, made.clone()));
+        Some(made)
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {
