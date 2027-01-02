@@ -105,6 +105,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // Plugged in, when nothing is left out to save power.
+        "bar-plugged" => {
+            st.laptop = Default::default();
+            return Some(vec![]);
+        }
         // The dock with a panel on each side.
         "scene" => return Some(vec![What::Start, What::Home]),
         "bar-full" => {

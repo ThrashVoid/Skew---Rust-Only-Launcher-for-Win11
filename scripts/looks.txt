@@ -1,12 +1,4 @@
 # file view options
-d-bar bar light theme=daylight
-d-barfull bar-full light theme=daylight
-d-bar13 bar dark theme=daylight scale=1.3
-g-bar bar dark theme=graphite
-o-bar bar light theme=classic
+d-bar bar-plugged light theme=daylight
+d-bar13 bar-plugged light theme=daylight scale=1.3
 d-sbar settings-bar light theme=daylight
-g-toast pill-toast dark theme=graphite
-c-toast pill-toast dark theme=clear
-v-toast pill-toast light theme=cove
-d-toast pill-toast light theme=daylight
-g-volume pill-volume dark theme=graphite
