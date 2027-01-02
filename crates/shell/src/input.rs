@@ -1216,6 +1216,18 @@ impl App {
         self.st.switch = self.switch_all.clone();
         self.st.selected = 0;
         self.st.drafts.remove(&Field::Filter);
+        if !self.st.pal.design.classic() {
+            // The one used last comes first, so it is also the first to find a seat.
+            let open: Vec<&str> = self.st.switch.iter().filter_map(|w| self.st.owner.get(w)).map(|s| s.as_str()).collect();
+            if self.st.seats.welcome(&open, util::local_now()) {
+                self.unsaved.seats = true;
+                self.after(Tick::Save, 2000);
+            }
+            self.st.seat_keys = skew_core::seats::KEYS.map(|scan| {
+                let k = unsafe { MapVirtualKeyW(scan as u32, MAPVK_VSC_TO_VK) };
+                char::from_u32(k).filter(|c| c.is_ascii_alphanumeric()).unwrap_or('?')
+            });
+        }
     }
     /// Show the windows to choose from without Alt being held. `false` if there are none.
     fn show_switch(&mut self) -> bool {
@@ -1320,6 +1332,14 @@ impl App {
         match k {
             VK_ESCAPE => return self.end_switch(true),
             VK_TAB => return self.choose(if win::held(VK_SHIFT) { -1 } else { 1 }),
+            VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if !self.st.pal.design.classic() => {
+                return self.go_seat(match k {
+                    VK_LEFT => (-1.0, 0.0),
+                    VK_RIGHT => (1.0, 0.0),
+                    VK_UP => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                })
+            }
             VK_LEFT => return self.choose(-1),
             VK_RIGHT => return self.choose(1),
             VK_UP | VK_DOWN => return self.go_switcher(if k == VK_UP { -1.0 } else { 1.0 }),
@@ -1335,6 +1355,15 @@ impl App {
                 return;
             }
             VK_RETURN => return self.key(keys::Key::SwitchDone),
+            // The apps that have no seat.
+            VIRTUAL_KEY(0x31..=0x39) if !filter && !self.st.pal.design.classic() => {
+                if let Some(s) = crate::views::seats::seated(&self.st).1.get((k.0 - VK_1.0) as usize).copied() {
+                    self.pick(s.window);
+                    self.key(keys::Key::SwitchDone);
+                }
+                return;
+            }
+            _ if !filter && self.seat_key(k) => return,
             VIRTUAL_KEY(0x31..=0x39) if !filter => {
                 let i = (k.0 - VK_1.0) as usize;
                 if i < self.st.switch.len() {
@@ -1351,6 +1380,45 @@ impl App {
             }
         }
         self.filter_switcher();
+    }
+    fn pick(&mut self, window: isize) {
+        if let Some(i) = self.st.switch.iter().position(|w| *w == window) {
+            self.st.selected = i;
+            self.dirty |= topic::VIEW;
+        }
+    }
+    /// The key of a seat leads to its app at once. If the app has several windows it goes around them, until Alt is let go.
+    fn seat_key(&mut self, k: VIRTUAL_KEY) -> bool {
+        if self.st.pal.design.classic() {
+            return false;
+        }
+        let Some(seat) = self.st.seat_keys.iter().position(|c| *c as u32 == k.0 as u32) else { return false };
+        let Some((window, only)) = crate::views::seats::behind(&self.st, seat) else { return false };
+        self.pick(window);
+        if only {
+            self.key(keys::Key::SwitchDone);
+        } else if self.waiting(Tick::Switcher) {
+            self.later(Tick::Switcher, 0);
+        }
+        true
+    }
+    /// To the next seat in this direction.
+    fn go_seat(&mut self, (dx, dy): (f32, f32)) {
+        let Some((n, slot)) = self.front() else { return };
+        let Some(s) = self.screens[n].surface(slot) else { return };
+        let all: Vec<(isize, Rect)> = s.page.out.spots.iter().filter_map(|s| if let Act::Window(w) = s.act { Some((w, s.r)) } else { None }).collect();
+        let now = self.st.switch.get(self.st.selected).copied();
+        let Some(here) = all.iter().find(|a| Some(a.0) == now).map(|a| a.1) else { return };
+        let (cx, cy) = (here.cx(), here.cy());
+        // How far it lies ahead, and how far beside.
+        let away = |r: &Rect| ((r.cx() - cx) * dx + (r.cy() - cy) * dy, ((r.cx() - cx) * dy).abs() + ((r.cy() - cy) * dx).abs());
+        let best = all.iter().filter(|a| away(&a.1).0 > 1.0).min_by(|a, b| {
+            let d = |r: &Rect| away(r).0 + away(r).1 * 3.0;
+            d(&a.1).total_cmp(&d(&b.1))
+        });
+        if let Some((w, _)) = best.copied() {
+            self.pick(w);
+        }
     }
     /// One row up or down.
     fn go_switcher(&mut self, dy: f32) {

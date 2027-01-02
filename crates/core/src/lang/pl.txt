@@ -1097,3 +1097,6 @@ Tools of Skew = Narzędzia Skew
 Files, video editor, task manager and more, in a row of their own = Pliki, edytor wideo, menedżer zadań i inne, we własnym rzędzie
 This page as it was in the beginning. What you pinned, hid or muted stays = Ta strona jak na początku. To, co przypięto, ukryto lub wyciszono, zostaje
 While SkewPlay plays = Gdy gra SkewPlay
+Open, find or calculate = Otwórz, znajdź lub oblicz
+Search everything = Szukaj wszędzie
+All {} apps = Wszystkie aplikacje ({})

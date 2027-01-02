@@ -9,6 +9,14 @@ use std::rc::Rc;
 
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
+/// How high a wide tile and a slider are.
+fn heights(st: &State) -> (f32, f32) {
+    if st.pal.design.classic() {
+        (62.0, 38.0)
+    } else {
+        (64.0, 44.0)
+    }
+}
 const TRAY_COLS: usize = 8;
 
 fn tray(st: &State) -> Vec<usize> {
@@ -55,7 +63,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * heights(st).0 + 8.0 + 12.0 + sliders * (heights(st).1 + 10.0) + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
@@ -115,6 +123,9 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
 #[allow(clippy::too_many_arguments)]
 fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
     let c = ui.c;
+    if !c.design.classic() {
+        return wide_themed(ui, r, glyph, title, sub, on, act, more);
+    }
     ui.p.fill(r, 17.0, if on { c.accent.alpha(0.24) } else { c.card });
     let s = ui.spot(r, &format!("{title}: {sub}"), 17.0, act);
     s.role = Role::Toggle(on);
@@ -132,13 +143,33 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
     ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
 }
 
+/// In the themes the whole tile lights up.
+#[allow(clippy::too_many_arguments)]
+fn wide_themed(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
+    let (c, q) = (ui.c, ui.c.design.kit().card);
+    ui.p.fill(r, q, if on { c.accent } else { c.card });
+    let (ink, soft) = if on { (c.on_accent, c.on_accent.alpha(0.68)) } else { (c.text, c.dim) };
+    ui.spot(r, &format!("{title}: {sub}"), q, act).role = Role::Toggle(on);
+    let mut a = r.inset(14.0, 0.0);
+    ui.p.icon(glyph, a.cut_left(20.0), 19.0, ink);
+    a.cut_left(13.0);
+    if let Some(m) = more {
+        let b = a.cut_right(16.0);
+        ui.p.icon(g::RIGHT, b, 11.0, soft);
+        ui.spot(rect(b.x - 8.0, r.y, r.right() - b.x + 8.0, r.h), &format!("{title}: {}", tr("more")), q, m);
+    }
+    ui.text(title, rect(a.x, a.cy() - 18.0, a.w, 18.0), 13.5, 600, ink);
+    ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 17.0), 12.0, 400, soft);
+}
+
 fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
     let c = ui.c;
     let lit = on == Some(true);
-    ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
+    let round = if c.design.classic() { 15.0 } else { c.design.kit().card.min(22.0) };
+    ui.p.fill(r, round, if lit { c.accent } else { c.card });
     ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, if lit { c.on_accent } else { c.text });
     ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
-    let s = ui.spot(r, label, 15.0, act);
+    let s = ui.spot(r, label, round, act);
     if let Some(v) = on {
         s.role = Role::Toggle(v);
     }
@@ -155,7 +186,8 @@ pub fn mode_name(m: Mode) -> &'static str {
 fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let n = &st.net;
-    let row = a.cut_top(62.0).columns(2, 8.0);
+    let (tile, bar) = heights(st);
+    let row = a.cut_top(tile).columns(2, 8.0);
     let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
     match n.wifi {
         Some(on) if n.wireless || n.name.is_empty() => {
@@ -181,7 +213,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     };
     wide(ui, row[1], g::BLUETOOTH, "Bluetooth", sub, bt, Act::Bluetooth(!bt), n.bluetooth.map(|_| Act::Open(What::Quick(Quick::Bluetooth))));
     a.cut_top(8.0);
-    let row = a.cut_top(62.0).columns(2, 8.0);
+    let row = a.cut_top(tile).columns(2, 8.0);
     let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
     wide(
         ui,
@@ -198,11 +230,11 @@ fn main(ui: &mut Ui, mut a: Rect) {
     wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
     a.cut_top(12.0);
     if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        ui.slider(a.cut_top(bar), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
         a.cut_top(10.0);
     }
-    let mut volume = a.cut_top(38.0);
-    let button = volume.cut_right(38.0);
+    let mut volume = a.cut_top(bar);
+    let button = volume.cut_right(bar);
     volume.cut_right(6.0);
     ui.slider(volume, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);

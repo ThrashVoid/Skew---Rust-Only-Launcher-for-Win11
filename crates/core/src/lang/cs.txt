@@ -1098,3 +1098,6 @@ Tools of Skew = Nástroje Skew
 Files, video editor, task manager and more, in a row of their own = Soubory, editor videa, správce úloh a další ve vlastní řadě
 This page as it was in the beginning. What you pinned, hid or muted stays = Tato stránka jako na začátku. Co jste připnuli, skryli nebo ztlumili, zůstane
 While SkewPlay plays = Když hraje SkewPlay
+Open, find or calculate = Otevřít, najít nebo spočítat
+Search everything = Hledat všude
+All {} apps = Všech {} aplikací

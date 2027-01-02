@@ -47,7 +47,7 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         if let Some(d) = val("theme").and_then(|t| Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(t))) {
             st.cfg.look.design = d;
-            st.pal = st.cfg.look.palette(d.dark().unwrap_or(st.pal.dark), st.pal.accent, 0.0);
+            st.pal = st.cfg.look.palette(d.dark().unwrap_or(!has("light")), st.accent, 0.0);
         }
         // One of the looks that are ready to be taken.
         if let Some(r) = val("look").and_then(|l| Ready::ALL.into_iter().find(|r| format!("{r:?}").to_lowercase() == l)) {
@@ -202,7 +202,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(true);
             What::Home
         }
-        "switcher" => What::Switcher,
+        "switcher" => {
+            st.lean.to = crate::views::seats::chosen(st);
+            What::Switcher
+        }
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
@@ -284,6 +287,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-power" => What::Menu(Menu::Power),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
@@ -499,7 +503,9 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-    p.stroke(r, radius, 1.0, st.pal.rim);
+    if st.pal.rim.a > 0.0 {
+        p.stroke(r, radius, 1.0, st.pal.rim);
+    }
     p.shared().set_corners(st.cfg.look.round());
 }
 
@@ -513,7 +519,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
-        for s in &out.sprites {
+        // Dots lie under the pictures.
+        let (low, high): (Vec<_>, Vec<_>) = out.sprites.iter().partition(|s| matches!(s.draw, Drawn::Dot(_)));
+        for s in low.into_iter().chain(high) {
             draw_sprite(p, &st.pal, &s.draw, s.r);
         }
         if let Some((r, c)) = out.wave {
@@ -574,9 +582,14 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             first if first.is_none() || scene => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 let off = h - ctx.h;
+                for r in layout::plates(st, ctx, &all) {
+                    glass(p, st, r.offset(0.0, off), st.cfg.look.design.kit().dock_round);
+                }
                 for (i, r) in &all {
                     let what = What::Island(*i);
-                    glass(p, st, r.offset(0.0, off), views::radius(st, &what, r.h));
+                    if st.cfg.look.design.classic() {
+                        glass(p, st, r.offset(0.0, off), views::radius(st, &what, r.h));
+                    }
                     view(p, st, ctx, &what, r.offset(0.0, off));
                 }
                 for (x, at) in list.iter().zip([0.36, 0.665]) {
@@ -668,6 +681,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.active = 21;
     st.attention.insert(61);
     st.switch = st.wins.iter().map(|w| w.hwnd).collect();
+    let open: Vec<&str> = st.switch.iter().filter_map(|w| st.owner.get(w)).map(|s| s.as_str()).collect();
+    st.seats.welcome(&open, 1);
     st.selected = 1;
     let mut cover = vec![];
     for y in 0..96u32 {
