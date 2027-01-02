@@ -34,22 +34,26 @@ $null = Wait 30 { (Parts "--watch").Count -gt 0 }; Start-Sleep 6
 $dock = Get-CimInstance Win32_Process -Filter "Name = 'skew.exe'" | Where-Object { $_.CommandLine -notmatch " --\w" } | Select-Object -First 1 -ExpandProperty ProcessId
 Say "      on it: $(Names $dock)"
 Shot "1-dock"
-# How much of the mark on Start looks different a moment later.
-function Turning($at) {
-  $n = [int](16 * $Scale / 100); $two = foreach ($i in 1, 2) {
-    $b = New-Object Drawing.Bitmap (2 * $n), (2 * $n); $g = [Drawing.Graphics]::FromImage($b)
-    $g.CopyFromScreen($at[0] - $n, $at[1] - $n, 0, 0, $b.Size); $g.Dispose(); $b; Start-Sleep -Milliseconds 110
-  }
+function Look($at) {
+  $n = [int](16 * $Scale / 100); $b = New-Object Drawing.Bitmap (2 * $n), (2 * $n); $g = [Drawing.Graphics]::FromImage($b)
+  $g.CopyFromScreen($at[0] - $n, $at[1] - $n, 0, 0, $b.Size); $g.Dispose(); $b
+}
+# How much of the mark on Start looks different a moment later, or than it did in the picture given.
+function Turning($at, $was) {
+  $n = [int](16 * $Scale / 100); $one = if ($was) { $was } else { Look $at; Start-Sleep -Milliseconds 110 }; $two = $one, (Look $at)
   $k = 0
   for ($y = 0; $y -lt 2 * $n; $y += 2) { for ($x = 0; $x -lt 2 * $n; $x += 2) { if ([Math]::Abs($two[0].GetPixel($x, $y).G - $two[1].GetPixel($x, $y).G) -gt 40) { $k++ } } }
   $two | ForEach-Object { $_.Dispose() }; $k / ($n * $n)
 }
 $at = Where-Is $dock "Start"
 if ($at) {
+  [Hand]::Away(); Start-Sleep 1; $was = Look $at
   [Hand]::Point($at[0], $at[1]); Start-Sleep -Milliseconds 600
   $on = Turning $at; [Hand]::Away(); Start-Sleep 2; $off = Turning $at
   Say ("      the mark: {0:p0} moves under the pointer, {1:p0} without it" -f $on, $off)
   Check "the mark swirls under the pointer, and rests without it" ($on -gt 0.03 -and $off -lt 0.01)
+  $other = Turning $at $was
+  Check ("the mark is afterwards what it was before: {0:p0} differs" -f $other) ($other -lt 0.03)
 }
 $null = Point $dock "Start"
 Check "a click opens Start" (There $dock "Search apps, files and the web")

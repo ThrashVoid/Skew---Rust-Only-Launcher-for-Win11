@@ -317,7 +317,7 @@ impl Overlay {
         for (_, c) in self.plates.drain(list.len().min(self.plates.len())..) {
             self.bars.Children()?.Remove(&c.visual)?;
         }
-        let round = st.cfg.look.design.kit().dock_round;
+        let round = views::dock::round(st);
         for (i, r) in list.iter().enumerate() {
             let shape = Shape { rect: px(*r, k), radius: round.min(r.h / 2.0) * k };
             if let Some((g, _)) = self.plates.get(i) {

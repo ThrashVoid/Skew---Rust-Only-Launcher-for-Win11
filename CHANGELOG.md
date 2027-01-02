@@ -2,6 +2,12 @@
 
 What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](docs/SMOOTH-CHANGELOG.md).
 
+## 1.0.1
+
+- The dock is slim in every theme: 44 to 50 points high, where it was 54 to 80. "App icon size" in Settings, Bar makes the whole dock smaller or larger.
+- The mark on Start keeps its size and place after the pointer was on it.
+- A long song title no longer touches the cover next to it.
+
 ## 1.0.0
 
 - Five themes, each with a dock, a Start and an Alt+Tab of its own: Graphite, Clear, Daylight, Cove, and Classic, which is the look from before. Graphite is the one Skew starts with. Settings, Appearance changes the theme at once, and nothing else in the settings is lost.

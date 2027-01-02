@@ -588,7 +588,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 let all = layout::islands(st, sh, &mut ctx, None);
                 let off = h - ctx.h;
                 for r in layout::plates(st, ctx, &all) {
-                    glass(p, st, r.offset(0.0, off), st.cfg.look.design.kit().dock_round);
+                    glass(p, st, r.offset(0.0, off), views::dock::round(st));
                 }
                 for (i, r) in &all {
                     let what = What::Island(*i);

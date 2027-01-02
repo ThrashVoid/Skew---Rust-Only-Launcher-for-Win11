@@ -671,6 +671,8 @@ impl Page {
                 }
             })?;
             l.stretch()?;
+            // Painted with twice the pixels, and as large as before.
+            l.visual.SetSize(Vector2 { X: (r.w * cx.scale).round(), Y: (r.h * cx.scale).round() })?;
         }
         let rest = if self.turned { HALF } else { 0.0 };
         if on {

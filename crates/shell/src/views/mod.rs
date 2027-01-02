@@ -227,7 +227,7 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
         let k = design.kit();
         return match w {
             What::Switcher if seats::full(st) => 0.0,
-            What::Island(_) => (h / 2.0).min(k.dock_round),
+            What::Island(_) => (h / 2.0).min(dock::round(st)),
             What::Menu(_) | What::Weather | What::Windows(_) => k.panel.min(30.0),
             What::Carried(_) | What::Tip(_) => k.row,
             What::Widget(_) => k.card,

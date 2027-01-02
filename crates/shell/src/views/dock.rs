@@ -34,18 +34,26 @@ impl Dims {
         let k = design.kit();
         // What was chosen for the size of icons and for distances counts here in proportion.
         let f = (bar.icon_size / 26.0).clamp(0.7, 1.4);
-        let icon = (k.icon * f).min(k.dock - 18.0).round();
+        let icon = (k.icon * f).round();
+        // The dock grows and shrinks with its icons.
+        let h = k.dock + icon - k.icon;
         let room = |r: skew_core::config::Room| r.margin() / skew_core::config::Room::Normal.margin();
         Dims {
-            h: k.dock,
-            pill: k.dock,
+            h,
+            pill: h,
             slot: (k.slot + icon - k.icon).round(),
             icon,
             pad: k.pad,
-            gap: if design == Design::Clear { (12.0 * room(bar.gap)).clamp(6.0, 24.0) } else { 0.0 },
+            gap: if design == Design::Clear { (8.0 * room(bar.gap)).clamp(4.0, 20.0) } else { 0.0 },
             margin: (k.edge * room(bar.distance).clamp(0.4, 1.8)).round(),
         }
     }
+}
+
+/// How round the plates of a theme are.
+pub fn round(st: &State) -> f32 {
+    let k = st.cfg.look.design.kit();
+    Dims::of(st).h * k.dock_round / k.dock
 }
 
 /// The piece of Clear that holds only the button of Start.
@@ -64,14 +72,14 @@ fn named(st: &State, sh: &Shared, t: &Task) -> Option<(String, f32)> {
     Some((name, w))
 }
 /// How large the sign of an app is next to the live picture of its window, and what is between them.
-const SIGN: f32 = 24.0;
-const BY: f32 = 5.0;
+const SIGN: f32 = 16.0;
+const BY: f32 = 4.0;
 fn shot(d: Dims) -> (f32, f32) {
     ((d.icon * 1.45).round(), d.icon)
 }
 /// What a live picture takes more than the sign alone.
 fn wider(d: Dims) -> f32 {
-    (shot(d).0 + BY + SIGN + 14.0 - d.slot).max(0.0)
+    (shot(d).0 + BY + SIGN + 11.0 - d.slot).max(0.0)
 }
 /// In Daylight the open windows stand in the dock as live pictures, from the left for as long as there is room. One that is
 /// minimised has none, so the dock tells what is on the desktop.
@@ -120,16 +128,16 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, d, sh) = (f.c, Dims::of(st), f.sh);
     let design = c.design;
     let (mark, button) = match design {
-        Design::Clear => (30.0, d.h),
+        Design::Clear => (20.0, d.h),
         Design::Daylight => (d.icon, d.slot),
-        Design::Cove => (26.0, d.slot),
-        _ => (18.0, d.slot - 4.0),
+        Design::Cove => (20.0, d.slot),
+        _ => (15.0, d.slot - 2.0),
     };
     if design != Design::Clear {
         f.gap(d.pad);
     }
     f.add(button, |ui, r| {
-        let a = if design == Design::Clear { r } else { r.center(button.min(r.w), (d.h - 14.0).min(r.h)) };
+        let a = if design == Design::Clear { r } else { r.center(button.min(r.w), (d.h - 8.0).min(r.h)) };
         ui.out.sprites.push(Sprite { key: super::bar::START.into(), r: a.center(mark, mark), draw: Drawn::Mark, magnify: true });
         let s = ui.spot(a, tr("Start"), a.h / 2.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Power));
@@ -148,8 +156,8 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let name = st.app_name(&t.id);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let place = if design == Design::Graphite { rect(r.x + 1.0, r.cy() - 20.0, r.w - 2.0, 40.0) } else { r.center(r.w - 2.0, (d.h - 8.0).min(d.icon + 10.0)) };
-            let round = if design == Design::Graphite { 20.0 } else { place.h * 0.34 };
+            let place = if design == Design::Graphite { r.center(r.w - 2.0, d.h - 10.0) } else { r.center(r.w - 2.0, (d.h - 4.0).min(d.icon + 8.0)) };
+            let round = if design == Design::Graphite { place.h / 2.0 } else { place.h * 0.34 };
             let s = ui.spot(place, &format!("{name}{open}"), round, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.tip = Some(name.clone());
@@ -165,12 +173,12 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             } else {
                 Tone::Open
             };
-            let up = if front && design == Design::Cove { 7.0 } else { 0.0 };
-            let pic = live.map(|h| (h, rect(r.x + 7.0, r.cy() - shot(d).1 / 2.0, shot(d).0, shot(d).1)));
+            let up = if front && design == Design::Cove { 4.0 } else { 0.0 };
+            let pic = live.map(|h| (h, rect(r.x + 5.0, r.cy() - shot(d).1 / 2.0, shot(d).0, shot(d).1)));
             if let Some((h, at)) = pic {
                 let round = (at.h * 0.24).round();
                 if front {
-                    ui.out.sprites.push(Sprite { key: "front:".into(), r: at.inset(-4.0, -4.0), draw: Drawn::Plate(c.text, round + 4.0, 2.5), magnify: false });
+                    ui.out.sprites.push(Sprite { key: "front:".into(), r: at.inset(-3.0, -3.0), draw: Drawn::Plate(c.text, round + 3.0, 2.0), magnify: false });
                 }
                 ui.out.sprites.push(Sprite { key: format!("live:{}", t.id), r: at.inset(-1.0, -1.0), draw: Drawn::Plate(c.track, round + 1.0, 0.0), magnify: false });
                 ui.out.thumbs.push((h, at));
@@ -196,9 +204,9 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             // In Graphite a sign that is bright runs, so a mark only says that it wants something.
             let marked = !t.windows.is_empty() && (live.is_none() || alert) && marks != Marks::Hidden && !front && (design != Design::Graphite || alert);
             if marked {
-                let (w, h) = if marks == Marks::Dots || t.windows.len() < 2 { (4.0, 4.0) } else { (9.0, 4.0) };
-                let y = if design == Design::Graphite { r.cy() + 14.0 } else { (r.cy() + d.icon / 2.0 + r.bottom()) / 2.0 - h / 2.0 };
-                let (x, y) = if live.is_some() { (icon.cx(), icon.y - 10.0) } else { (r.cx(), y) };
+                let (w, h) = if marks == Marks::Dots || t.windows.len() < 2 { (3.0, 3.0) } else { (8.0, 3.0) };
+                let y = if design == Design::Graphite { r.cy() + d.icon / 2.0 + 3.0 } else { (r.cy() + d.icon / 2.0 + r.bottom()) / 2.0 - h / 2.0 };
+                let (x, y) = if live.is_some() { (icon.cx(), icon.y - 7.0) } else { (r.cx(), y) };
                 ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(x - w / 2.0, y, w, h), draw: Drawn::Dot(if alert { c.warn } else { c.text }), magnify: false });
             }
         });
@@ -219,7 +227,7 @@ fn chunk(f: &mut Flow, label: &str, detail: String, act: Act, side: f32, draw: &
     f.gap(side);
     draw(f);
     f.gap(side);
-    let h = (f.h - 12.0).min(48.0);
+    let h = (f.h - 10.0).min(40.0);
     let r = rect(from, (f.h - h) / 2.0, f.x - from, h);
     if let Some(ui) = &mut f.ui {
         let s = ui.spot(r, label, h / 2.0, act);
@@ -234,18 +242,18 @@ pub(super) fn status(f: &mut Flow, st: &State) {
     let day = Date::of(st.now);
     // The signs, their distance, the clock.
     let (sign, side, clock) = match design {
-        Design::Clear => (21.0, 9.0, 20.0),
-        Design::Daylight => (19.0, 9.0, 20.0),
-        Design::Cove => (18.0, 8.0, 17.0),
-        _ => (18.0, 8.0, 14.5),
+        Design::Clear => (18.0, 8.0, 16.0),
+        Design::Daylight => (17.0, 8.0, 15.5),
+        Design::Cove => (17.0, 8.0, 15.0),
+        _ => (17.0, 7.0, 13.5),
     };
     if design == Design::Clear {
-        f.gap(14.0);
+        f.gap(8.0);
     } else {
         divider(f, 6.0, 6.0);
     }
     if let Some(w) = &st.weather {
-        chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), side, &mut |f| f.text(&degrees(st, w.temp), 13.5, 500, c.dim));
+        chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), side, &mut |f| f.text(&degrees(st, w.temp), 13.0, 500, c.dim));
     }
     let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
     chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), side, &mut |f| {
@@ -264,7 +272,7 @@ pub(super) fn status(f: &mut Flow, st: &State) {
             f.gap(9.0);
             let col = if b.percent <= 10 && !b.plugged { c.bad } else { c.text };
             if design == Design::Graphite {
-                f.sized(&percent(b.percent as f32 / 100.0), "88%", 13.5, 400, if col == c.bad { col } else { c.dim });
+                f.sized(&percent(b.percent as f32 / 100.0), "88%", 13.0, 400, if col == c.bad { col } else { c.dim });
             } else {
                 f.icon(battery_glyph(b), sign + 3.0, col);
             }
@@ -289,10 +297,10 @@ pub(super) fn status(f: &mut Flow, st: &State) {
     chunk(f, tr("Home"), now, Act::Toggle(What::Home), side, &mut |f| {
         // Daylight has the height for two lines; elsewhere the day stands there only if it was asked for.
         if design == Design::Daylight && !beside.is_empty() {
-            let w = f.sh.measure(&time(true), clock, 600, None).0.max(f.sh.measure(&beside, 12.5, 400, None).0).ceil() + 1.0;
+            let w = f.sh.measure(&time(true), clock, 600, None).0.max(f.sh.measure(&beside, 11.0, 400, None).0).ceil() + 1.0;
             return f.add(w, |ui, r| {
-                ui.right(&time(false), rect(r.x, r.cy() - 22.0, r.w, 26.0), clock, 600, c.text);
-                ui.right(&beside, rect(r.x, r.cy() + 3.0, r.w, 17.0), 12.5, 400, c.dim);
+                ui.right(&time(false), rect(r.x, r.cy() - 17.0, r.w, 20.0), clock, 600, c.text);
+                ui.right(&beside, rect(r.x, r.cy() + 1.0, r.w, 15.0), 11.0, 400, c.dim);
             });
         }
         if st.cfg.bar.beside == Beside::Date {
@@ -301,5 +309,5 @@ pub(super) fn status(f: &mut Flow, st: &State) {
         }
         f.sized(&time(false), &time(true), clock, 600, c.text);
     });
-    f.gap(if design == Design::Clear { 12.0 } else { 8.0 });
+    f.gap(if design == Design::Clear { 8.0 } else { 6.0 });
 }

@@ -195,7 +195,7 @@ impl Marquee {
     pub fn new(gfx: &Rc<Gfx>, r: Rect, scale: f32, text: &str, style: TextStyle) -> Result<Marquee> {
         let c = &gfx.compositor;
         // The edge on the left lies before the text, so its first letter is whole at rest.
-        const SOFT: f32 = 8.0;
+        const SOFT: f32 = 5.0;
         let r = rect(r.x - SOFT * scale, r.y, r.w + SOFT * scale, r.h);
         let one = gfx.shared.measure(text, style.size, style.weight, None).0.ceil() + 36.0;
         let (w, h) = (r.w / scale, r.h / scale);
