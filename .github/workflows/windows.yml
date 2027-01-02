@@ -3,7 +3,7 @@ name: windows
 on:
   push:
     branches: ["claude/project-thread-6h6uy6"]
-    paths: [scripts/windows.txt, .github/workflows/windows.yml]
+    paths: [scripts/windows.txt, scripts/windows.ps1, .github/workflows/windows.yml]
 permissions:
   contents: read
 concurrency:
@@ -34,6 +34,9 @@ jobs:
             $env:SKEW_THEME = $theme
             & ".\target\fast\examples\$program.exe" --picture "views\$name.png" @how 2>&1 | Write-Host
           }
+      - run: .\scripts\windows.ps1 -Bin target\fast\examples -Out views
+        if: always()
+        shell: pwsh
       - run: .\scripts\show-pictures.ps1 views
         if: always()
         shell: pwsh
