@@ -15,4 +15,4 @@ pub use gfx::{Gfx, Layer};
 pub use glass::{Backdrop, Glass, GlassStyle, Shape};
 pub use painter::{Align, Bitmap, Painter, TextStyle};
 pub use ripple::{Ripple, Rippled};
-pub use thumbs::Thumbs;
+pub use thumbs::{Thumbs, Within};

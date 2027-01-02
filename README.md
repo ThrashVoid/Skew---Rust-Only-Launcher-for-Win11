@@ -2,8 +2,10 @@
 
 A desktop shell for Windows 11 by [ThrashVoid](https://github.com/ThrashVoid), written entirely in Rust. No Electron, no Chromium, no browser engine.
 
-> **[Download Skew 0.1.6](../../releases/latest)**. It passed every test on Windows 11 build machines, but has not been tried on
+> **[Download Skew 1.0.0](../../releases/latest)**. It passed every test on Windows 11 build machines, but has not been tried on
 > many real computers yet. The file is not signed, so Windows may warn before it opens.
+
+Five themes, each with its own dock, Start and Alt+Tab: Graphite, Clear, Daylight, Cove and Classic.
 
 ![The dock on a desktop](docs/images/scene-dark.jpg)
 

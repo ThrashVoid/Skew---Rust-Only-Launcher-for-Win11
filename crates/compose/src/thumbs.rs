@@ -52,11 +52,26 @@ pub struct Thumbs {
     win: HWND,
     tree: Option<Tree>,
     shown: Vec<Pic>,
-    /// The last list applied on the current tree, including windows DWM refused to register.
-    wanted: Vec<(isize, Rect)>,
+    /// The last lists applied on the current tree, including windows DWM refused to register.
+    wanted: [Wanted; 2],
+}
+
+/// Who shows pictures. Each keeps its own list, and both can show the same window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Within {
+    Panel,
+    Dock,
+}
+
+#[derive(Clone, Default)]
+struct Wanted {
+    list: Vec<(isize, Rect)>,
+    radius: f32,
+    fill: bool,
 }
 
 struct Pic {
+    spot: Within,
     source: isize,
     /// The place it was given, and the part of it that it fills.
     at: Rect,
@@ -95,7 +110,7 @@ fn settled(tree_valid: bool, wanted: &[(isize, Rect)], list: &[(isize, Rect)]) -
 
 impl Thumbs {
     pub fn new(win: isize) -> Thumbs {
-        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: vec![] }
+        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: Default::default() }
     }
     /// Whether the composition device, if created, is still valid.
     pub fn healthy(&self) -> bool {
@@ -111,58 +126,71 @@ impl Thumbs {
         self.tree.as_ref()
     }
     /// Whether this exact list has already been applied on a healthy device.
-    pub fn shows(&self, list: &[(isize, Rect)]) -> bool {
-        settled(self.healthy(), &self.wanted, list)
+    pub fn shows(&self, spot: Within, list: &[(isize, Rect)]) -> bool {
+        settled(self.healthy(), &self.wanted[spot as usize].list, list)
     }
     /// Drop the composition device so the next preview builds a fresh one after a display or DWM reset.
     pub fn recover(&mut self) {
-        self.clear();
+        self.clear(Within::Panel);
+        self.clear(Within::Dock);
         self.tree = None;
     }
     /// The same windows as now, wherever they are to be.
-    pub fn same(&self, list: &[(isize, Rect)]) -> bool {
-        !list.is_empty() && self.healthy() && self.wanted.len() == list.len() && self.wanted.iter().zip(list).all(|(a, b)| a.0 == b.0)
+    pub fn same(&self, spot: Within, list: &[(isize, Rect)]) -> bool {
+        let wanted = &self.wanted[spot as usize].list;
+        !list.is_empty() && self.healthy() && wanted.len() == list.len() && wanted.iter().zip(list).all(|(a, b)| a.0 == b.0)
     }
     /// Show exactly these windows at these places, in pixels of our window. Each is fitted inside its place, or `fill`s it
-    /// with its upper left part.
-    pub fn show(&mut self, list: &[(isize, Rect)], radius: f32, fill: bool) {
+    /// with its upper left part. Those that have only moved take `glide` seconds for it.
+    pub fn show(&mut self, spot: Within, list: &[(isize, Rect)], radius: f32, fill: bool, glide: f32) {
         if !self.healthy() {
             self.recover();
         }
-        if self.wanted == list {
+        if self.wanted[spot as usize].list == list {
             return;
         }
-        self.apply(list, radius, fill, true);
+        self.wanted[spot as usize] = Wanted { list: list.to_vec(), radius, fill };
+        self.apply(spot, glide, true);
         let mut rebuilt = false;
         loop {
             let ok = self.tree.as_ref().is_none_or(|t| unsafe { t.dev.Commit() }.is_ok());
-            match after_commit(ok, rebuilt) {
+            let rounded = match after_commit(ok, rebuilt) {
                 Recovery::Done => break,
-                Recovery::Rebuild => {
-                    rebuilt = true;
-                    self.recover();
-                    self.apply(list, radius, fill, true);
-                }
-                Recovery::Plain => {
-                    self.recover();
-                    self.apply(list, radius, fill, false);
-                    break;
-                }
+                Recovery::Rebuild => true,
+                Recovery::Plain => false,
+            };
+            rebuilt = true;
+            // Everything goes with the device, so both lists have to come back.
+            let wanted = self.wanted.clone();
+            self.recover();
+            self.wanted = wanted;
+            self.apply(Within::Panel, 0.0, rounded);
+            self.apply(Within::Dock, 0.0, rounded);
+            if !rounded {
+                break;
             }
         }
-        self.wanted.clear();
-        self.wanted.extend_from_slice(list);
     }
-    fn apply(&mut self, list: &[(isize, Rect)], radius: f32, fill: bool, rounded: bool) {
-        let mut old = std::mem::take(&mut self.shown);
-        for (source, at) in list {
+    fn apply(&mut self, spot: Within, glide: f32, rounded: bool) {
+        let Wanted { list, radius, fill } = self.wanted[spot as usize].clone();
+        let (mut old, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.shown).into_iter().partition(|p| p.spot == spot);
+        self.shown = rest;
+        for (source, at) in &list {
             // Starting over makes it blink, so one that has only moved is moved. Rounding to whole
             // pixels may have changed its size by one.
             let same = |p: &Pic| p.source == *source && (fill || (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5);
             let pic = match old.iter().position(same) {
-                Some(i) if fill => Some(old.remove(i).filling(*at, radius)),
-                Some(i) => Some(old.remove(i).moved(*at)),
-                None => self.add(*source, *at, radius, fill, rounded),
+                Some(i) if old[i].at == *at => Some(old.remove(i)),
+                Some(i) => {
+                    let p = old.remove(i);
+                    let by = (p.at.x - at.x, p.at.y - at.y);
+                    let p = if fill { p.filling(*at, radius) } else { p.moved(*at) };
+                    if let (Some(t), Some((v, _))) = (&self.tree, &p.page) {
+                        let _ = travel(t, v, by, glide);
+                    }
+                    Some(p)
+                }
+                None => self.add(spot, *source, *at, radius, fill, rounded),
             };
             self.shown.extend(pic);
         }
@@ -171,18 +199,24 @@ impl Thumbs {
         }
     }
     /// Whether any of these windows is on show.
-    pub fn any(&self, list: &[(isize, Rect)]) -> bool {
-        self.shown.iter().any(|p| list.iter().any(|l| l.0 == p.source))
+    pub fn any(&self, spot: Within, list: &[(isize, Rect)]) -> bool {
+        self.shown.iter().any(|p| p.spot == spot && list.iter().any(|l| l.0 == p.source))
     }
-    pub fn clear(&mut self) {
-        self.wanted.clear();
-        if self.shown.is_empty() {
+    /// What the last list had in it.
+    pub fn sources(&self, spot: Within) -> Vec<isize> {
+        self.wanted[spot as usize].list.iter().map(|w| w.0).collect()
+    }
+    pub fn clear(&mut self, spot: Within) {
+        self.wanted[spot as usize].list.clear();
+        if !self.shown.iter().any(|p| p.spot == spot) {
             if !self.healthy() {
                 self.tree = None;
             }
             return;
         }
-        for p in std::mem::take(&mut self.shown) {
+        let (go, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.shown).into_iter().partition(|p| p.spot == spot);
+        self.shown = stay;
+        for p in go {
             self.drop_pic(p);
         }
         if let Some(t) = &self.tree {
@@ -199,7 +233,7 @@ impl Thumbs {
             }
         }
     }
-    fn add(&mut self, src: isize, at: Rect, radius: f32, fill: bool, rounded: bool) -> Option<Pic> {
+    fn add(&mut self, spot: Within, src: isize, at: Rect, radius: f32, fill: bool, rounded: bool) -> Option<Pic> {
         let win = self.win;
         let source = HWND(src as _);
         unsafe {
@@ -228,13 +262,13 @@ impl Thumbs {
                         let v = IUnknown::from_raw(v);
                         if let Ok(page) = place(t, &v, q, k, radius) {
                             let _ = DwmUnregisterThumbnail(plain);
-                            return Some(Pic { source: src, at, fills: q, k, id, size: (w, h), page: Some(page) });
+                            return Some(Pic { spot, source: src, at, fills: q, k, id, size: (w, h), page: Some(page) });
                         }
                         let _ = DwmUnregisterThumbnail(id);
                     }
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, size: (w, h), page: None };
+            let p = Pic { spot, source: src, at, fills: q, k, id: plain, size: (w, h), page: None };
             p.put();
             Some(p)
         }
@@ -289,6 +323,25 @@ impl Pic {
     }
 }
 
+/// Come from `by` pixels away, quickly at first. Nothing of ours has to run for it.
+fn travel(t: &Tree, v: &IDCompositionVisual2, by: (f32, f32), time: f32) -> Result<()> {
+    unsafe {
+        if time <= 0.0 {
+            v.SetOffsetX2(0.0)?;
+            return v.SetOffsetY2(0.0);
+        }
+        // by * (1 - t / time)^3
+        let way = |by: f32| -> Result<IDCompositionAnimation> {
+            let a = t.dev.CreateAnimation()?;
+            a.AddCubic(0.0, by, -3.0 * by / time, 3.0 * by / time.powi(2), -by / time.powi(3))?;
+            a.End(time as f64, 0.0)?;
+            Ok(a)
+        };
+        v.SetOffsetX(&way(by.0)?)?;
+        v.SetOffsetY(&way(by.1)?)
+    }
+}
+
 /// Show this much of a window from its upper left corner, all in its own points.
 fn cut(clip: &IDCompositionRectangleClip, size: (f32, f32), q: f32) -> Result<()> {
     unsafe {
@@ -322,7 +375,8 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, radius: f32) -> Result<(IDCom
 
 impl Drop for Thumbs {
     fn drop(&mut self) {
-        self.clear();
+        self.clear(Within::Panel);
+        self.clear(Within::Dock);
     }
 }
 

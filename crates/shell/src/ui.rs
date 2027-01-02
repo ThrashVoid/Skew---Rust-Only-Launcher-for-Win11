@@ -148,6 +148,8 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    /// The place of a live picture: how round it is, and how thick its outline; 0 for a filled one.
+    Plate(Color, f32, f32),
     /// An app in a theme that gives all of them the same make.
     Tile(Tile),
     /// One line of text, as high as it.
@@ -161,6 +163,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Plate(a, x, l), Drawn::Plate(b, y, m)) => a == b && x == y && l == m,
             (Drawn::Tile(a), Drawn::Tile(b)) => a == b,
             (Drawn::Words(a, c), Drawn::Words(b, d)) => a == b && c == d,
             (Drawn::Mark, Drawn::Mark) => true,
@@ -578,6 +581,8 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Plate(col, q, line) if *line > 0.0 => p.stroke(r.inset(line / 2.0, line / 2.0), q - line / 2.0, *line, *col),
+        Drawn::Plate(col, q, _) => p.fill(r, *q, *col),
         Drawn::Tile(t) => draw_tile(p, t, r),
         Drawn::Words(s, col) => p.text(s, r, Ui::style(13.5, 600, *col, Align::Left)),
         Drawn::Mark if !c.design.classic() => theme_mark(p, c, r),

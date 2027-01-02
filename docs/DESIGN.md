@@ -85,6 +85,18 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+## Themes
+
+`[look] design` picks one of five, and `skew_shapes::design` is the one place for what they are made of: `Palette::of` for colours, `Design::kit` for measures, corners and
+typefaces. A view asks for those and otherwise stays the same. Three things are different in kind and have code for each theme: the dock (`views/dock.rs`), Start
+(`views/begin.rs`) and the switcher (`views/seats.rs`). `Design::classic()` leads to what was there before.
+
+In the switcher of the themes a place belongs to an app and not to the order of use (`core/seats.rs`, kept in `seats.json`): the hand learns where things are. The keys are
+taken by their place on the keyboard, and the letters shown are those of its layout. An app that was away for long gives its seat to a new one when all nine are taken.
+
+The glass of Clear bends at the rim, which the compositor cannot do. So `shapes/lens.rs` works the picture out once, on another thread, from the wallpaper, and only for the
+dock while it stands still with no window behind it. As soon as one of that changes, the live blur is back.
+
 ## Blocks
 
 The second look (`look.skin`) is decided in `compose`, and views know nothing of it. The painter gets the palette of the look (`Shared::set_skin`) and then

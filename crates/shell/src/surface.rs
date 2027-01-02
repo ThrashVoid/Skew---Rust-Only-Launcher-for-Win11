@@ -528,9 +528,10 @@ impl Page {
             let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None });
             let q = r.h / 2.0;
             match &s.draw {
-                Drawn::Dot(col) => {
+                Drawn::Dot(col) | Drawn::Plate(col, ..) => {
+                    let (q, line) = if let Drawn::Plate(_, q, line) = s.draw { (q * k, line * k) } else { (q, 0.0) };
                     if live.dot.is_none() {
-                        let f = Frame::new(cx.gfx, (self.size.w * 4.0, self.size.h * 2.0), 0.0, *col)?;
+                        let f = Frame::new(cx.gfx, (self.size.w * 4.0, self.size.h * 2.0), line, *col)?;
                         kids.InsertAtBottom(&f.visual)?;
                         live.dot = Some(f);
                     }

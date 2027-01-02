@@ -520,7 +520,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
         // Dots lie under the pictures.
-        let (low, high): (Vec<_>, Vec<_>) = out.sprites.iter().partition(|s| matches!(s.draw, Drawn::Dot(_)));
+        let (low, high): (Vec<_>, Vec<_>) = out.sprites.iter().partition(|s| matches!(s.draw, Drawn::Dot(_) | Drawn::Plate(..)));
         for s in low.into_iter().chain(high) {
             draw_sprite(p, &st.pal, &s.draw, s.r);
         }
@@ -540,7 +540,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.fill(r, 0.8, st.pal.accent);
         }
         for (_, r) in &out.thumbs {
-            p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
+            p.fill_gradient(*r, out.round.unwrap_or(9.0), &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
         }
         if let Some((r, h)) = out.body {
             p.clip(r);

@@ -63,11 +63,48 @@ fn named(st: &State, sh: &Shared, t: &Task) -> Option<(String, f32)> {
     let w = (sh.measure(&name, 13.5, 600, None).0.ceil() + 1.0).min(190.0);
     Some((name, w))
 }
+/// How large the sign of an app is next to the live picture of its window, and what is between them.
+const SIGN: f32 = 24.0;
+const BY: f32 = 5.0;
+fn shot(d: Dims) -> (f32, f32) {
+    ((d.icon * 1.45).round(), d.icon)
+}
+/// What a live picture takes more than the sign alone.
+fn wider(d: Dims) -> f32 {
+    (shot(d).0 + BY + SIGN + 14.0 - d.slot).max(0.0)
+}
+/// In Daylight the open windows stand in the dock as live pictures, from the left for as long as there is room. One that is
+/// minimised has none, so the dock tells what is on the desktop.
+fn previews(st: &State, ctx: Ctx, tasks: &[Task]) -> Vec<Option<isize>> {
+    let d = Dims::of(st);
+    let on = st.cfg.look.design == Design::Daylight && st.cfg.bar.previews && !st.laptop.light;
+    // The rest of the dock and some of the desktop beside it.
+    let mut room = if on { ctx.w * 0.72 - 330.0 - (tasks.len() + 1) as f32 * d.slot } else { 0.0 };
+    let window = |t: &Task| {
+        let open = |h: &isize| st.wins.iter().any(|w| w.hwnd == *h && !w.minimized);
+        if t.windows.contains(&st.active) && open(&st.active) {
+            return Some(st.active);
+        }
+        // The list of windows goes from front to back.
+        st.wins.iter().find(|w| !w.minimized && t.windows.contains(&w.hwnd)).map(|w| w.hwnd)
+    };
+    tasks
+        .iter()
+        .map(|t| {
+            let w = window(t).filter(|_| room >= wider(d))?;
+            room -= wider(d);
+            Some(w)
+        })
+        .collect()
+}
 /// How much wider the apps are than their slots.
-pub fn extra(st: &State, sh: &Shared, tasks: &[Task]) -> f32 {
+pub fn extra(st: &State, sh: &Shared, ctx: Ctx, tasks: &[Task]) -> f32 {
     let d = Dims::of(st);
     let start = start_piece(st).map_or(0.0, |w| w + d.gap - d.slot) + if st.cfg.look.design == Design::Daylight { 16.0 } else { 0.0 };
-    start + d.pad * 2.0 + tasks.iter().filter_map(|t| named(st, sh, t)).map(|(_, w)| w + 28.0 + d.icon - d.slot + 8.0).fold(0.0, f32::max)
+    start
+        + d.pad * 2.0
+        + tasks.iter().filter_map(|t| named(st, sh, t)).map(|(_, w)| w + 28.0 + d.icon - d.slot + 8.0).fold(0.0, f32::max)
+        + previews(st, ctx, tasks).iter().flatten().count() as f32 * wider(d)
 }
 
 /// A thin line between two parts of the dock.
@@ -103,10 +140,10 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
-    for t in &tasks[..n] {
+    for (t, live) in tasks[..n].iter().zip(previews(st, ctx, &tasks)) {
         let front = t.windows.contains(&st.active);
         let title = named(st, sh, t);
-        let w = title.as_ref().map_or(d.slot, |(_, w)| w + 28.0 + d.icon + 8.0 + 4.0);
+        let w = title.as_ref().map_or(if live.is_some() { d.slot + wider(d) } else { d.slot }, |(_, w)| w + 28.0 + d.icon + 8.0 + 4.0);
         f.add(w, |ui, r| {
             let name = st.app_name(&t.id);
             let alert = st.alert(t);
@@ -129,7 +166,18 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Tone::Open
             };
             let up = if front && design == Design::Cove { 7.0 } else { 0.0 };
+            let pic = live.map(|h| (h, rect(r.x + 7.0, r.cy() - shot(d).1 / 2.0, shot(d).0, shot(d).1)));
+            if let Some((h, at)) = pic {
+                let round = (at.h * 0.24).round();
+                if front {
+                    ui.out.sprites.push(Sprite { key: "front:".into(), r: at.inset(-4.0, -4.0), draw: Drawn::Plate(c.text, round + 4.0, 2.5), magnify: false });
+                }
+                ui.out.sprites.push(Sprite { key: format!("live:{}", t.id), r: at, draw: Drawn::Plate(c.raised, round, 0.0), magnify: false });
+                ui.out.thumbs.push((h, at));
+                ui.out.round = Some(round);
+            }
             let icon = match &title {
+                _ if pic.is_some() => pic.map(|(_, a)| rect(a.right() + BY, a.bottom() - SIGN, SIGN, SIGN)).unwrap_or(r),
                 Some(_) => rect(place.x + 13.0, r.cy() - d.icon / 2.0, d.icon, d.icon),
                 None => r.center(d.icon, d.icon).offset(0.0, -up),
             };
@@ -146,11 +194,12 @@ pub(super) fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             }
             let marks = if alert && st.cfg.bar.marks == Marks::Hidden { Marks::Dots } else { st.cfg.bar.marks };
             // In Graphite a sign that is bright runs, so a mark only says that it wants something.
-            let marked = !t.windows.is_empty() && marks != Marks::Hidden && !front && (design != Design::Graphite || alert);
+            let marked = !t.windows.is_empty() && (live.is_none() || alert) && marks != Marks::Hidden && !front && (design != Design::Graphite || alert);
             if marked {
                 let (w, h) = if marks == Marks::Dots || t.windows.len() < 2 { (4.0, 4.0) } else { (9.0, 4.0) };
                 let y = if design == Design::Graphite { r.cy() + 14.0 } else { (r.cy() + d.icon / 2.0 + r.bottom()) / 2.0 - h / 2.0 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, y, w, h), draw: Drawn::Dot(if alert { c.warn } else { c.text }), magnify: false });
+                let (x, y) = if live.is_some() { (icon.cx(), icon.y - 10.0) } else { (r.cx(), y) };
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(x - w / 2.0, y, w, h), draw: Drawn::Dot(if alert { c.warn } else { c.text }), magnify: false });
             }
         });
     }
