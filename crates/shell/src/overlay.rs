@@ -516,13 +516,21 @@ impl Overlay {
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
+                    if p.what == What::Switcher && views::seats::full(st) {
+                        s.glass.show()?;
+                        skew_compose::glass::fade(&s.glass.root, Some(0.0), 1.0, motion.popover().mul_f32(0.5), Duration::ZERO)?;
+                        *slot = Some(s);
+                        continue;
+                    }
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
                     s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)?;
                     *slot = Some(s);
                 }
                 (Some(_), None) => {
                     let s = slot.take().unwrap();
-                    if !s.go_home(&cx)? {
+                    if s.what == What::Switcher && views::seats::full(st) {
+                        s.glass.fade_out(motion.popover().mul_f32(0.5))?;
+                    } else if !s.go_home(&cx)? {
                         s.glass.pop_out(motion.popover().mul_f32(0.8))?;
                     }
                     self.leaving.push((s, None));
@@ -579,7 +587,7 @@ impl Overlay {
             self.thumbs_at = None;
             self.thumbs_for.clear();
             let list = self.wanted_pictures();
-            self.thumbs.show(&list, 9.0 * self.scale);
+            self.show_pictures(&list);
         }
 
         let k = self.scale;
@@ -651,6 +659,12 @@ impl Overlay {
     /// cannot travel with it: they go when it sets out, and come when it is there.
     fn pictures(&mut self, motion: Motion) {
         let list = self.wanted_pictures();
+        // A switcher that makes room for the chosen window moves its pictures along.
+        if self.thumbs.same(&list) && self.sheet.is_some() {
+            self.thumbs_at = None;
+            self.thumbs_for.clear();
+            return self.show_pictures(&list);
+        }
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
         let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };
@@ -674,6 +688,11 @@ impl Overlay {
                 self.thumbs_at = Some(at);
             }
         }
+    }
+    fn show_pictures(&mut self, list: &[(isize, Rect)]) {
+        // In the seats of the themes a picture fills its place; everywhere else the whole window is shown.
+        let seats = self.sheet.as_ref().filter(|s| s.what == What::Switcher).and_then(|s| s.page.out.round);
+        self.thumbs.show(list, seats.unwrap_or(9.0) * self.scale, seats.is_some());
     }
     fn wanted_pictures(&self) -> Vec<(isize, Rect)> {
         let k = self.scale;
@@ -1023,7 +1042,7 @@ impl Overlay {
             self.thumbs_at = None;
             self.thumbs_for.clear();
             let list = self.wanted_pictures();
-            self.thumbs.show(&list, 9.0 * self.scale);
+            self.show_pictures(&list);
         }
         soon(self.thumbs_at);
         let panels = &self.panels;

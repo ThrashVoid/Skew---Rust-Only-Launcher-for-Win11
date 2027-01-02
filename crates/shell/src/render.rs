@@ -202,7 +202,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(true);
             What::Home
         }
-        "switcher" => What::Switcher,
+        "switcher" => {
+            st.lean.to = crate::views::seats::chosen(st);
+            What::Switcher
+        }
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
@@ -677,6 +680,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.active = 21;
     st.attention.insert(61);
     st.switch = st.wins.iter().map(|w| w.hwnd).collect();
+    let open: Vec<&str> = st.switch.iter().filter_map(|w| st.owner.get(w)).map(|s| s.as_str()).collect();
+    st.seats.welcome(&open, 1);
     st.selected = 1;
     let mut cover = vec![];
     for y in 0..96u32 {

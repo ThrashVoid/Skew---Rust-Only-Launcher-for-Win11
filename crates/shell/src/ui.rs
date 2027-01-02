@@ -307,6 +307,8 @@ pub struct Out {
     pub wave: Option<(Rect, Color)>,
     pub ripple: Option<skew_compose::Rippled>,
     pub thumbs: Vec<(isize, Rect)>,
+    /// They fill their places, whose corners are this round.
+    pub round: Option<f32>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// The picture of the touchpad that fingers show on.

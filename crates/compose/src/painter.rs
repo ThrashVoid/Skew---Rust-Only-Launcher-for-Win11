@@ -876,6 +876,18 @@ impl<'a> Painter<'a> {
         let to = r(self.crisp(a.center(b.w as f32 * k, b.h as f32 * k)));
         unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
     }
+    /// Draw inside `r` turned to the left: what would go to the right goes up.
+    pub fn turned(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
+        if !self.sees(r) {
+            return;
+        }
+        let k = self.scale;
+        let base = Matrix3x2 { M11: 0.0, M12: -1.0, M21: 1.0, M22: 0.0, M31: self.base.M31 + r.x * k, M32: self.base.M32 + r.bottom() * k };
+        let mut p = Painter::new(self.dc, self.gfx, base, k, (r.h, r.w));
+        draw(&mut p);
+        drop(p);
+        unsafe { self.dc.SetTransform(&self.base) }
+    }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
         let base = Matrix3x2 { M31: self.base.M31 + r.x * self.scale, M32: self.base.M32 + r.y * self.scale, ..self.base };

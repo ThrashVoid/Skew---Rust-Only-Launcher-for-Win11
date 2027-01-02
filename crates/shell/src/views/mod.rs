@@ -9,6 +9,7 @@ mod lyrics;
 pub mod market;
 pub mod menu;
 pub mod quick;
+pub mod seats;
 pub mod settings;
 pub mod start;
 pub mod switcher;
@@ -225,6 +226,7 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
     if !design.classic() {
         let k = design.kit();
         return match w {
+            What::Switcher if seats::full(st) => 0.0,
             What::Island(_) => (h / 2.0).min(k.dock_round),
             What::Menu(_) | What::Weather | What::Windows(_) => k.panel.min(30.0),
             What::Carried(_) | What::Tip(_) => k.row,

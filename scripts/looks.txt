@@ -1,13 +1,8 @@
 # file view options
-g-start start dark theme=graphite
-c-start start dark theme=clear
-d-start start dark theme=daylight
-v-start start light theme=cove
-n-start start dark theme=cove
-g-search search dark theme=graphite
-c-search search dark theme=clear
-d-search search dark theme=daylight
-v-search search light theme=cove
-k-start start dark theme=classic
-g-scene scene dark theme=graphite
-d-scene scene dark theme=daylight
+g-seats switcher dark theme=graphite scale=0.8
+c-seats switcher dark theme=clear scale=0.8
+d-seats switcher dark theme=daylight scale=0.8
+v-seats switcher light theme=cove
+k-seats switcher dark theme=classic
+c-bar bar dark theme=clear
+v-bar bar light theme=cove

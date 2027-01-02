@@ -27,6 +27,7 @@ pub mod quotes;
 pub mod release;
 pub mod removal;
 pub mod search;
+pub mod seats;
 pub mod shortcut;
 pub mod stash;
 pub mod store;

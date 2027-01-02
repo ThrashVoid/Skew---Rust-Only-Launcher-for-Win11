@@ -550,6 +550,10 @@ pub struct State {
     /// The shortcut that waits for its new keys.
     pub catching: Option<Goal>,
     pub switch: Vec<isize>,
+    /// Who sits where in the switcher of the themes, what is printed on the keys, and which seat is growing.
+    pub seats: skew_core::seats::Seats,
+    pub seat_keys: [char; skew_core::seats::COUNT],
+    pub lean: crate::views::seats::Lean,
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
@@ -663,6 +667,9 @@ impl State {
             wifi_ask: None,
             catching: None,
             switch: vec![],
+            seats: Default::default(),
+            seat_keys: ['Q', 'W', 'E', 'A', 'S', 'D', 'Z', 'X', 'C'],
+            lean: Default::default(),
             monitor: 0,
             main: 0,
             claude_ready: false,
