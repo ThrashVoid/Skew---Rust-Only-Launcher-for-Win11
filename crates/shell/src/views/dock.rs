@@ -111,7 +111,7 @@ pub fn extra(st: &State, sh: &Shared, ctx: Ctx, tasks: &[Task]) -> f32 {
     let start = start_piece(st).map_or(0.0, |w| w + d.gap - d.slot) + if st.cfg.look.design == Design::Daylight { 16.0 } else { 0.0 };
     start
         + d.pad * 2.0
-        + tasks.iter().filter_map(|t| named(st, sh, t)).map(|(_, w)| w + 28.0 + d.icon - d.slot + 8.0).fold(0.0, f32::max)
+        + tasks.iter().filter_map(|t| named(st, sh, t)).map(|(_, w)| w + 28.0 + d.icon + 8.0 + 4.0 - d.slot).fold(0.0, f32::max)
         + previews(st, ctx, tasks).iter().flatten().count() as f32 * wider(d)
 }
 
