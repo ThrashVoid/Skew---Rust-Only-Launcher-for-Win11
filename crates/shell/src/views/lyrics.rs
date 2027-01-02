@@ -36,6 +36,10 @@ fn music(ui: &mut Ui) {
     if st.reading {
         words(ui, top.inset(10.0, 4.0));
     } else {
+        if let Some(act) = super::home::player_target(st, &t.app) {
+            let s = ui.spot(top, tr("Open"), k.card, act);
+            (s.glow, s.detail) = (None, t.title.clone());
+        }
         match &st.cover {
             Some(b) => ui.p.image(&b.1, top, k.card, 1.0),
             None => {
@@ -53,20 +57,15 @@ fn music(ui: &mut Ui) {
     let s = ui.spot(b, tr("Lyrics"), 20.0, Act::Words);
     s.role = Role::Toggle(st.reading);
     s.tip = Some(tr("Lyrics").into());
+    if t.sources > 1 {
+        ui.icon_button(head.cut_right(40.0).center(36.0, 36.0), g::CAST, tr("Another player"), Act::Media(Cmd::Other));
+    }
     head.cut_right(8.0);
     ui.text(&t.title, rect(head.x, head.y + 10.0, head.w, 27.0), 21.0, 600, c.text);
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(head.x, head.y + 37.0, head.w, 20.0), 13.5, 400, c.dim);
     if t.duration > 0.0 {
         let l = line.inset(8.0, 0.0);
-        let v = (t.now() / t.duration).clamp(0.0, 1.0) as f32;
-        let bar = rect(l.x, l.y + 8.0, l.w, 4.0);
-        ui.p.fill(bar, 2.0, c.track);
-        ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.accent);
-        if t.can_seek {
-            ui.p.circle(bar.x + bar.w * v, bar.cy(), 6.0, c.accent);
-            let s = ui.spot(rect(l.x, l.y, l.w, 20.0), tr("Position"), 0.0, Act::Slide(Slide::Seek));
-            (s.role, s.glow, s.value) = (Role::Slider, None, v);
-        }
+        super::home::position(ui, rect(l.x, l.y + 3.0, l.w, 14.0), c.accent);
         let times = rect(l.x, l.y + 18.0, l.w, 18.0);
         ui.text(&countdown(t.now() as i64), times, 12.0, 400, c.dim);
         ui.right(&countdown(t.duration as i64), times, 12.0, 400, c.dim);

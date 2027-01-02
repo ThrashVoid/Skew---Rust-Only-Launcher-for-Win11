@@ -52,7 +52,8 @@ pub fn draw(ui: &mut Ui) {
 /// A field without a box of its own.
 fn field(ui: &mut Ui, r: Rect, sign: f32, gap: f32, size: f32, text: &str) {
     let mut a = r;
-    let s = ui.spot(r, text, 0.0, Act::Field(Field::Search));
+    // Whatever stands in it, for a screen reader it is the same field in every theme.
+    let s = ui.spot(r, tr("Search apps, files and the web"), 0.0, Act::Field(Field::Search));
     s.role = Role::Field;
     s.glow = None;
     ui.p.icon(g::SEARCH, a.cut_left(sign), sign, ui.c.dim);

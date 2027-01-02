@@ -1180,6 +1180,9 @@ mod tests {
     fn floating_panels_leave_their_islands_in_place() {
         let look = skew_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
+        // In the themes every panel floats.
+        assert_eq!(grows_from(&st, &What::Home), None);
+        st.cfg.look.design = skew_core::design::Design::Classic;
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
             for what in [What::Home, What::Lyrics, What::Clips, What::Code, What::Shot, What::Update] {

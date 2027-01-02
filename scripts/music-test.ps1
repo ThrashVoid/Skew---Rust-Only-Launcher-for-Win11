@@ -14,7 +14,7 @@ $null = [Hand]::Size(1920, 1080); Start-Sleep 2; $null = [Hand]::Scale($Scale); 
 $env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-music-test"
 Remove-Item $env:SKEW_HOME -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
-Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ntheme = `"dark`""
+Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ndesign = `"classic`"`ntheme = `"dark`""
 # A cover like the one of a red record.
 $cover = "$env:SKEW_HOME\cover.png"
 $i = New-Object Drawing.Bitmap 300, 300; $g = [Drawing.Graphics]::FromImage($i); $g.Clear([Drawing.Color]::FromArgb(120, 14, 22)); $g.FillEllipse([Drawing.Brushes]::Crimson, 60, 60, 180, 180); $g.Dispose(); $i.Save($cover); $i.Dispose()

@@ -205,7 +205,7 @@ mod tests {
         for design in Design::ALL.into_iter().filter(|d| !d.classic()) {
             for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (1080.0, 1920.0)] {
                 let (mut ctx, mut st) = screen(w, h);
-                st.cfg.look.design = design;
+                (st.cfg.look.design, st.pal.design) = (design, design);
                 st.tasks = (0..30).map(|i| skew_core::tasks::Task { id: format!("app{i}"), windows: vec![i], pinned: false }).collect();
                 st.active = 1;
                 let v = islands(&st, &sh, &mut ctx, None);
