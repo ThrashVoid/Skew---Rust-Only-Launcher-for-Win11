@@ -132,8 +132,9 @@ foreach ($part in "--tasks", "--view", "--video", "--debloat", "--wallpaper") {
   if ($h -eq [IntPtr]::Zero) { Check "$part shows a window" $false; continue }
   $null = Point $id "Maximize"; $big = Wait 3 { [Hand]::IsZoomed($h) }
   $null = Point $id "Maximize"; $small = Wait 3 { -not [Hand]::IsZoomed($h) }
-  $was = [Hand]::Place($h); $top = [int]($was[1] + 26 * [Hand]::Dpi($h) / 96); $m = Where-Is $id "Minimize"
-  if ($m) { $x = $m[0] - [int](40 * [Hand]::Dpi($h) / 96); [Hand]::Drag($x, $top, $x + 60, $top + 40) }
+  $was = [Hand]::Place($h); $top = [int]($was[1] + 26 * [Hand]::Dpi($h) / 96); $x = [int]($was[0] + 50 * [Hand]::Dpi($h) / 96)
+  # By the title, as buttons and choices fill the rest in the themes. To the left, so that Close stays on a small screen.
+  [Hand]::Drag($x, $top, $x - 30, $top + 30)
   $moved = Wait 3 { $now = [Hand]::Place($h); $now[0] -ne $was[0] -and $now[1] -ne $was[1] }
   $null = Point $id "Minimize"; $least = Wait 3 { [Hand]::IsIconic($h) }
   [void][Hand]::ShowWindow($h, 9); Start-Sleep 1
