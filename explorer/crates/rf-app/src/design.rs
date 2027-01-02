@@ -148,7 +148,9 @@ pub(crate) fn folders() -> Option<u32> {
             let c = of_number(COLOUR.load(Ordering::Relaxed));
             Some(number(Color::oklch(0.84, if c.hsl().1 < 0.15 { 0.02 } else { 0.08 }, c.hue())))
         }
-        Design::Cove => Some(crate::theme::accent_base()),
+        // (the wallpaper's colour itself can be a pale grey: the theme's accent is made from it)
+        Design::Cove if OWN_COLOUR.load(Ordering::Relaxed) => Some(crate::theme::accent_base()),
+        Design::Cove => Some(number(table(d, crate::settings::effective_dark()).accent)),
         Design::Daylight | Design::Classic => None,
     }
 }
