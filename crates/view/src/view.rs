@@ -6,15 +6,17 @@ use crate::show::Show;
 use crate::{kinds, words};
 use skew_compose::{Align, Bitmap, TextStyle};
 use skew_core::color::Color;
+use skew_core::design::Design;
 use skew_core::i18n::tr;
 use skew_core::media::{kind, order, Kind as Sort, FILMS, PICTURES};
 use skew_core::{rect, Rect};
 use skew_platform::clipboard;
 use skew_platform::image::{save_png, Pixels};
 use skew_platform::slow::note;
-use skew_platform::{disk, util};
+use skew_platform::{apps, disk, util};
 use skew_play::{pictures, News, Player};
-use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui, TOP};
+use skew_window::{design, head, run as open_window, size as opens, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -40,6 +42,12 @@ const PEEK: (f32, f32) = (176.0, 128.0);
 const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// How long a word about what happened stays.
 const WORD: u64 = 5000;
+
+/// The neighbours in the folder, which the themes show below a picture: how high that part is, how large one of them is
+/// and the one that is shown, and how many there are to each side at most.
+const STRIP: f32 = 88.0;
+const SMALL: (f32, f32, f32) = (54.0, 92.0, 60.0);
+const SIDES: usize = 7;
 
 const STAGE: Id = "stage";
 const BAR: Id = "bar";
@@ -87,6 +95,8 @@ enum Act {
     Open,
     Stage,
     Go(isize),
+    /// The one with this number.
+    To(usize),
     Zoom(f32),
     Fit,
     Turn,
@@ -120,6 +130,7 @@ enum Msg {
     /// The files around the one that was opened.
     Folder(PathBuf, usize, Vec<PathBuf>),
     Chosen(Vec<PathBuf>),
+    Small(PathBuf, Option<Pixels>),
     Shot(Job, Result<Shot>),
     Frame(u64, Pixels),
     Player(u64, News),
@@ -282,6 +293,8 @@ struct Viewer {
     /// How many are still on their way there, and whether the last one is wanted back as soon as it has arrived.
     binning: usize,
     back: bool,
+    /// Small pictures of the neighbours. `None` for one that was asked for and has not come.
+    small: HashMap<PathBuf, Option<Rc<Bitmap>>>,
     /// For a picture of the window without a window.
     still: Option<Rc<Bitmap>>,
 }
@@ -378,6 +391,7 @@ impl Viewer {
             binned: None,
             binning: 0,
             back: false,
+            small: HashMap::new(),
             still: None,
         }
     }
@@ -460,7 +474,41 @@ impl Viewer {
         } else {
             self.wonder();
         }
+        self.nearby();
         self.learn();
+    }
+    /// The neighbours are shown below the picture.
+    fn strip(&self) -> bool {
+        !design().classic() && !self.full && !self.watching() && self.files.len() > 1
+    }
+    /// The numbers of those that are shown, as far as they have room.
+    fn near(&self, wide: f32) -> std::ops::Range<usize> {
+        let n = ((wide - SMALL.1 - 24.0) / 2.0 / (SMALL.0 + 6.0)).clamp(0.0, SIDES as f32) as usize;
+        self.now.saturating_sub(n)..(self.now + n + 1).min(self.files.len())
+    }
+    /// Get small pictures of the neighbours that have none yet, the nearest first.
+    fn nearby(&mut self) {
+        let Some(l) = self.link.clone().filter(|_| self.strip()) else { return };
+        let mut all: Vec<usize> = self.near(f32::MAX).collect();
+        all.sort_by_key(|i| i.abs_diff(self.now));
+        let close: Vec<PathBuf> = all.iter().map(|i| self.files[*i].clone()).collect();
+        // Whoever walks through a large folder leaves most of it behind.
+        if self.small.len() > 80 {
+            self.small.retain(|p, _| close.contains(p));
+        }
+        let new: Vec<PathBuf> = close.into_iter().filter(|p| !self.small.contains_key(p)).collect();
+        if new.is_empty() {
+            return;
+        }
+        self.small.extend(new.iter().map(|p| (p.clone(), None)));
+        util::thread("neighbours", move || {
+            for p in new {
+                let b = apps::preview(&p.to_string_lossy(), 160);
+                if !l.send(Msg::Small(p, b)) {
+                    return;
+                }
+            }
+        });
     }
     /// Size and date, but only for whoever wants to know.
     fn learn(&mut self) {
@@ -810,9 +858,12 @@ impl Viewer {
         if self.full {
             rect(0.0, 0.0, size.0, size.1)
         } else if self.watching() {
-            rect(EDGE, TOP, size.0 - 2.0 * EDGE, size.1 - TOP - EDGE)
+            rect(EDGE, head(), size.0 - 2.0 * EDGE, size.1 - head() - EDGE)
         } else {
-            rect(0.0, TOP, size.0, size.1 - TOP)
+            let low = if self.strip() { STRIP } else { 0.0 };
+            // In the themes a picture has room around it.
+            let gap = if design().classic() || self.files.is_empty() { 0.0 } else { 16.0 };
+            rect(gap, head() + gap, size.0 - 2.0 * gap, size.1 - head() - low - gap - gap.min(10.0))
         }
     }
     fn bar(&self, size: (f32, f32)) -> Rect {
@@ -900,6 +951,53 @@ impl Viewer {
         put(ui, a.cut_left(38.0), g::MORE, "More", Act::More);
         put(ui, a.cut_left(38.0), if self.full { g::WINDOW } else { g::FULL }, if self.full { "Leave full screen" } else { "Full screen" }, Act::Full);
     }
+    /// What can be done with a picture, in the title of the window. Returns what is left of it.
+    fn tools(&self, ui: &mut Ui<Act>, mut r: Rect) -> Rect {
+        r.cut_right(6.0);
+        let put = |ui: &mut Ui<Act>, r: &mut Rect, glyph: char, label: &'static str, act: Act| ui.icon_button(r.cut_right(36.0).center(34.0, 34.0), glyph, tr(label), act);
+        // The name has to keep some room; what goes is on keys and in the menu.
+        let room = r.w > 560.0;
+        put(ui, &mut r, g::FULL, "Full screen", Act::Full);
+        put(ui, &mut r, g::MORE, "More", Act::More);
+        put(ui, &mut r, g::BIN, "Delete", Act::Bin);
+        if room {
+            put(ui, &mut r, if self.slides.is_some() { g::STOP } else { g::SLIDES }, "Slide show", Act::Slides);
+        }
+        put(ui, &mut r, g::TURN, "Turn", Act::Turn);
+        put(ui, &mut r, g::PLUS, "Zoom in", Act::Zoom(1.4));
+        let pct = self.pic.as_ref().map_or(String::new(), |p| format!("{:.0} %", p.frame.k * 100.0));
+        let b = r.cut_right(54.0);
+        ui.center(&pct, b, 12.5, 600, ui.c.dim);
+        ui.spot(b.center(52.0, 30.0), tr("Real size, or all of it"), Some(15.0), Act::Fit);
+        put(ui, &mut r, g::MINUS, "Zoom out", Act::Zoom(1.0 / 1.4));
+        if room && self.files.len() > 1 {
+            put(ui, &mut r, g::RIGHT, "Next", Act::Go(1));
+            put(ui, &mut r, g::LEFT, "Previous", Act::Go(-1));
+        }
+        r.cut_right(8.0);
+        r
+    }
+    fn neighbours(&self, ui: &mut Ui<Act>, a: Rect) {
+        let c = ui.c;
+        let all = self.near(a.w);
+        let wide = (all.len() - 1) as f32 * (SMALL.0 + 6.0) + SMALL.1;
+        let mut x = (a.cx() - wide / 2.0).round();
+        let round = ui.kit().row.min(18.0);
+        for i in all {
+            let on = i == self.now;
+            let r = rect(x, a.y + 10.0, if on { SMALL.1 } else { SMALL.0 }, SMALL.2);
+            x = r.right() + 6.0;
+            if on {
+                ui.p.fill(r.inset(-3.0, -3.0), round + 3.0, c.accent);
+            }
+            ui.p.fill(r, round, if on { c.solid } else { ui.soft() });
+            match self.small.get(&self.files[i]) {
+                Some(Some(b)) => ui.p.image(b, r, round, 1.0),
+                _ => ui.p.icon(if kind(&name(&self.files[i])) == Some(Sort::Film) { g::FILM } else { g::PICTURE }, r, 16.0, c.faint),
+            }
+            ui.spot(r, &name(&self.files[i]), Some(round), Act::To(i));
+        }
+    }
     fn empty(&self, ui: &mut Ui<Act>, a: Rect) {
         let c = ui.c;
         let mut b = a.center(460.0, 250.0);
@@ -959,14 +1057,29 @@ impl App for Viewer {
         if self.full {
             ui.p.fill(whole, 0.0, Color::BLACK);
         } else {
-            let mut top = ui.top(rect(0.0, 0.0, whole.w, TOP)).inset(16.0, 0.0);
+            if !ui.classic() && !self.files.is_empty() {
+                // Pictures lie deeper than the window.
+                let deep = match c.design {
+                    Design::Graphite => skew_core::color::rgb(0x070707),
+                    Design::Clear => Color::BLACK.alpha(0.2),
+                    _ => c.well,
+                };
+                ui.p.fill(rect(0.0, head(), whole.w, whole.h - head()), 0.0, deep);
+            }
+            let themed = !ui.classic();
+            let mut top = ui.top(rect(0.0, 0.0, whole.w, head()));
+            if themed && !film && !self.files.is_empty() {
+                top = self.tools(ui, top);
+            }
+            let mut top = top.inset(if themed { ui.pad() } else { 16.0 }, 0.0);
+            let big = if themed { ui.kit().title_size.min(20.0) } else { 14.0 };
             match self.file() {
-                None => ui.text(tr("Pictures and videos"), top, 14.0, 600, c.text),
+                None => ui.text(tr("Pictures and videos"), top, big, 600, c.text),
                 Some(f) => {
                     let name = name(f);
                     let more = if self.files.len() > 1 { format!("{} / {}", self.now + 1, self.files.len()) } else { String::new() };
-                    let w = ui.p.measure(&name, 14.0, 600).min(top.w - 90.0);
-                    ui.text(&name, top.cut_left(w + 2.0), 14.0, 600, c.text);
+                    let w = ui.p.measure(&name, big, 600).min(top.w - 90.0);
+                    ui.text(&name, top.cut_left(w + 2.0), big, 600, c.text);
                     top.cut_left(12.0);
                     ui.text(&more, top, 12.5, 400, c.dim);
                 }
@@ -976,6 +1089,9 @@ impl App for Viewer {
         if self.files.is_empty() {
             return self.empty(ui, a);
         }
+        if self.strip() {
+            self.neighbours(ui, rect(0.0, a.bottom(), a.w, STRIP));
+        }
         ui.spot(a, &self.title(), None, Act::Stage);
         let blind = self.film.as_ref().is_some_and(|f| f.blind);
         if self.bad || blind {
@@ -983,6 +1099,7 @@ impl App for Viewer {
         }
         if let Some(b) = &self.still {
             let k = if film { (a.w / b.w as f32).min(a.h / b.h as f32) } else { (a.w / b.w as f32).max(a.h / b.h as f32) };
+            let k = if ui.classic() { k } else { (a.w / b.w as f32).min(a.h / b.h as f32) };
             ui.p.clip(a);
             ui.p.image(b, a.center(b.w as f32 * k, b.h as f32 * k), if film { 12.0 } else { 0.0 }, 1.0);
             ui.p.unclip();
@@ -992,7 +1109,8 @@ impl App for Viewer {
             ui.stage(STAGE, a);
         }
         let bar = self.bar(size);
-        if self.awake {
+        // A picture has all of this in the title, except when there is none.
+        if self.awake && (film || self.full || ui.classic()) {
             ui.float(BAR, bar, Some(if film { 26.0 } else { bar.h / 2.0 }));
             if let (true, Some(f)) = (self.full, self.file()) {
                 let w = (ui.p.measure(&name(f), 13.0, 600) + 36.0).min(a.w * 0.6);
@@ -1126,6 +1244,15 @@ impl App for Viewer {
                 self.set_slides(false, cx);
                 self.go(by);
             }
+            Act::To(i) => {
+                if i < self.files.len() && i != self.now {
+                    self.set_slides(false, cx);
+                    self.leave();
+                    self.dir = if i > self.now { 1.0 } else { -1.0 };
+                    self.now = i;
+                    self.enter();
+                }
+            }
             Act::Zoom(by) => {
                 if let Some(k) = self.pic.as_ref().map(|p| p.frame.k) {
                     self.zoom(k * by, None, cx)
@@ -1156,6 +1283,7 @@ impl App for Viewer {
                     self.fetch(cx);
                 }
             }
+            Act::More if !design().classic() && !self.full && !self.watching() => self.menu(how.at, cx),
             Act::More => {
                 let b = self.bar(cx.size);
                 self.menu((b.right() - 60.0, b.y - 8.0), cx)
@@ -1447,6 +1575,15 @@ impl App for Viewer {
                 (self.files, self.now) = (files, i);
                 self.files[i] = first;
                 self.wonder();
+                self.nearby();
+            }
+            Msg::Small(p, b) => {
+                if let Some(s) = self.small.get_mut(&p) {
+                    *s = b.map(|b| Bitmap::new(b.w, b.h, b.bgra));
+                }
+                if !self.strip() {
+                    cx.still();
+                }
             }
             Msg::Chosen(f) => self.open(f),
             Msg::Shot(j, r) => {
@@ -1830,8 +1967,8 @@ fn picture(args: &[String]) -> Result<()> {
         })?;
         b.ok_or(windows::Win32::Foundation::E_FAIL.into())
     };
-    let size = if has("small") { LEAST } else { SIZE };
-    v.room = (size.0, size.1 - TOP);
+    let size = if has("small") { LEAST } else { opens(SIZE) };
+    v.room = (size.0, size.1 - head());
     if has("film") {
         v.files = ["Fjord crossing.mp4", "Midnight sun.mkv"].map(PathBuf::from).into();
         v.start_film(Path::new("x"));
@@ -1843,7 +1980,14 @@ fn picture(args: &[String]) -> Result<()> {
         v.still = Some(shot(12.0, 1080)?);
     } else if !has("empty") {
         v.files = (1..=27).map(|i| PathBuf::from(format!("Bergen {i}.jpg"))).collect();
-        v.now = 1;
+        v.now = 3;
+        if v.strip() {
+            let a = v.area(size);
+            v.room = (a.w, a.h);
+            for i in 0..8 {
+                v.small.insert(v.files[i].clone(), shot(2.0 + 5.0 * i as f64, 160).ok());
+            }
+        }
         v.bad = has("bad");
         if v.bad {
             v.files = vec!["Bergen 2.heic".into()];

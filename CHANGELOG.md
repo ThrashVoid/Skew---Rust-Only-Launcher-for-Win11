@@ -4,6 +4,7 @@ What Smooth did before Skew started from it is in [docs/SMOOTH-CHANGELOG.md](doc
 
 ## Next
 
+- The task manager, Debloat, wallpaper, picture viewer and video editor windows come in every theme, with its letters, signs, corners and colours. The task manager ends a program from its own line, Debloat has a list of its parts at the left, and the viewer shows the neighbours of a picture below it.
 - Skins: a new page in the wallpaper window opens ".rmskin" packages and puts their meters, clocks and graphs on the desktop. They cost nothing while none is used. Skins may not start programs, and a click opens web links only.
 - While SkewPlay plays, its moving cover and lyrics can be the wallpaper, behind the icons. It fades in with the song and goes with it, and rests while windows cover it. It is off by default and needs SkewPlay 5.4.0.
 

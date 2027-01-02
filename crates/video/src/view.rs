@@ -9,7 +9,7 @@ use skew_platform::image::{save_png, Pixels};
 use skew_platform::slow;
 use skew_platform::util;
 use skew_play::{pictures, recode, News, Player};
-use skew_window::{run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui, TOP};
+use skew_window::{head, run as open_window, snapshot, App, Button, Cx, Drag, How, Id, Item, Key, Kind, Link, Mods, Options, Phase, Stage, Ui};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -271,7 +271,12 @@ impl Head {
             v.SetOffset(Vector3 { X: 0.0, Y: y * s.scale, Z: 0.0 })?;
             Ok(v)
         };
-        let (line, knob) = (make(2.0, STRIP + 2.0 + KNOB, RULER - KNOB)?, make(10.0, KNOB, RULER - KNOB)?);
+        let (line, knob) = (make(2.0, STRIP + 2.0 + KNOB, RULER - KNOB)?, make(10.0, if s.c.design.classic() { KNOB } else { 10.0 }, RULER - KNOB)?);
+        if !s.c.design.classic() {
+            let (d, r) = (10.0 * s.scale, 5.0 * s.scale);
+            let r = Vector2 { X: r, Y: r };
+            knob.SetClip(&s.compositor.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, d, d, r, r, r, r)?)?;
+        }
         let all = s.visual.Children()?;
         all.RemoveAll()?;
         all.InsertAtTop(&line)?;
@@ -668,7 +673,7 @@ impl Editor {
 
         let strip = a.cut_top(STRIP);
         ui.p.clip(strip);
-        ui.p.fill(strip, 10.0, c.track);
+        ui.p.fill(strip, if ui.classic() { 10.0 } else { 14.0 }, ui.chosen_or_track());
         if source.video().is_some() {
             let w = tile(source);
             for (i, k) in self.places(strip.w).into_iter().enumerate() {
@@ -705,10 +710,14 @@ impl Editor {
                 ui.p.fill(b, 0.0, c.accent.alpha(0.34));
                 ui.p.fill(rect(b.x, b.y, 2.0, b.h), 0.0, c.accent);
             }
-            ui.p.stroke(rect(l, strip.y - 1.0, r - l, strip.h + 2.0), 8.0, if on { 2.5 } else { 1.0 }, ink);
+            ui.p.stroke(rect(l, strip.y - 1.0, r - l, strip.h + 2.0), if ui.classic() { 8.0 } else { 14.0 }, if on { 2.5 } else { 1.0 }, ink);
             if on {
                 for at in [l, r - 9.0] {
-                    ui.p.fill(rect(at, strip.y - 1.0, 9.0, strip.h + 2.0), 4.0, ink);
+                    if ui.classic() {
+                        ui.p.fill(rect(at, strip.y - 1.0, 9.0, strip.h + 2.0), 4.0, ink);
+                    } else {
+                        ui.p.fill(rect(at, strip.cy() - 13.0, 9.0, 26.0), 4.5, ink);
+                    }
                     ui.p.fill(rect(at + 3.5, strip.cy() - 7.0, 2.0, 14.0), 1.0, c.on_accent);
                 }
             }
@@ -730,7 +739,11 @@ impl Editor {
         if self.still.is_some() {
             let at = x(m.at);
             ui.p.fill(rect(at - 1.0, strip.y - KNOB, 2.0, STRIP + 2.0 + KNOB), 0.0, c.text);
-            ui.p.fill(rect(at - 5.0, strip.y - KNOB, 10.0, KNOB), 0.0, c.text);
+            if ui.classic() {
+                ui.p.fill(rect(at - 5.0, strip.y - KNOB, 10.0, KNOB), 0.0, c.text);
+            } else {
+                ui.p.circle(at, strip.y - KNOB + 5.0, 5.0, c.text);
+            }
         }
     }
     fn controls(&self, ui: &mut Ui<Act>, a: Rect) {
@@ -751,7 +764,7 @@ impl Editor {
         let mut right = a;
         for (label, glyph, act) in [("Split", Some(g::CUT), Act::Split), ("End here", None, Act::Mark(Edge::To)), ("Start here", None, Act::Mark(Edge::From))] {
             let w = ui.p.measure(tr(label), 13.0, 600) + if glyph.is_some() { 58.0 } else { 36.0 };
-            ui.button(right.cut_right(w).center(w, 34.0), glyph, tr(label), Kind::Normal, act);
+            ui.button(right.cut_right(w).center(w, ui.kit().button), glyph, tr(label), Kind::Normal, act);
             right.cut_right(8.0);
         }
 
@@ -789,7 +802,14 @@ impl Editor {
         a.cut_right(14.0);
         if self.m.clips().len() > 1 {
             let can = self.m.joins();
-            for (label, on) in [("One file", true), ("Separate files", false)] {
+            let kinds = [("One file", true), ("Separate files", false)];
+            let themed = !ui.classic();
+            if themed && can {
+                let all = kinds.map(|(label, on)| (tr(label), self.m.joined == on, Act::Join(on)));
+                let w = ui.choice_width(&all);
+                ui.choice(a.cut_left(w), &all);
+            }
+            for (label, on) in kinds.into_iter().filter(|_| !(themed && can)) {
                 let w = ui.p.measure(tr(label), 13.0, 600) + 32.0;
                 let r = a.cut_left(w);
                 let lit = self.m.joined == on;
@@ -897,15 +917,22 @@ impl App for Editor {
     fn draw(&self, ui: &mut Ui<Act>) {
         let c = ui.c;
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(TOP)).inset(PAD, 0.0);
+        let mut top = ui.top(a.cut_top(head())).inset(PAD, 0.0);
+        let themed = !ui.classic();
         let name = tr("Video editor");
-        let w = ui.p.measure(name, 15.0, 600);
-        ui.text(name, top.cut_left(w + 2.0), 15.0, 600, c.text);
+        if themed {
+            ui.name(&mut top, name);
+        } else {
+            let w = ui.p.measure(name, 15.0, 600);
+            ui.text(name, top.cut_left(w + 2.0), 15.0, 600, c.text);
+        }
         let Some(source) = self.m.current().filter(|_| !self.m.clips().is_empty()) else { return self.empty(ui, a) };
-        top.cut_left(14.0);
+        top.cut_left(if themed { 0.0 } else { 14.0 });
         let w = ui.p.measure(tr("Add a video"), 13.0, 600) + 56.0;
-        ui.button(top.cut_left(w).center(w, 32.0), Some(g::OPEN), tr("Add a video"), Kind::Normal, Act::Open);
-        top.cut_left(14.0);
+        // In the themes at the other end, next to the buttons of the window.
+        let add = if themed { top.cut_right(w) } else { top.cut_left(w) };
+        ui.button(add.center(w, if themed { ui.kit().button } else { 32.0 }), Some(g::OPEN), tr("Add a video"), Kind::Normal, Act::Open);
+        top.cut_left(if themed { 0.0 } else { 14.0 });
         ui.text(&if self.opening > 0 { tr("Opening…").into() } else { source.path.file_name().unwrap_or_default().to_string_lossy() }, top, 13.0, 400, c.dim);
 
         let mut a = a.inset(PAD, 0.0);
@@ -925,7 +952,13 @@ impl App for Editor {
         if self.m.exactly() {
             let mut foot = side.cut_bottom(40.0);
             foot.cut_top(8.0);
-            for (label, on) in [("Exact cuts", true), ("No re-encoding", false)] {
+            let kinds = [("Exact cuts", true), ("No re-encoding", false)];
+            if themed {
+                let all = kinds.map(|(label, on)| (tr(label), self.m.exact == on, Act::Exact(on)));
+                let w = ui.choice_width(&all).min(foot.w);
+                ui.choice(foot.cut_left(w), &all);
+            }
+            for (label, on) in kinds.into_iter().filter(|_| !themed) {
                 let r = foot.cut_left(ui.p.measure(tr(label), 12.5, 600) + 28.0);
                 let lit = self.m.exact == on;
                 if lit {
@@ -969,16 +1002,21 @@ impl App for Editor {
         let Some(p) = self.m.clips().get(i) else { return };
         let on = self.m.chosen() == Some(i);
         let q = r.inset(0.0, 3.0);
+        let themed = !ui.classic();
+        let round = if themed { ui.kit().row } else { 12.0 };
         if on {
-            ui.p.fill(q, 12.0, c.track);
-            ui.p.fill(rect(q.x + 8.0, q.cy() - 9.0, 3.0, 18.0), 1.5, c.accent);
+            ui.p.fill(q, round, ui.chosen_or_track());
+            if !themed {
+                ui.p.fill(rect(q.x + 8.0, q.cy() - 9.0, 3.0, 18.0), 1.5, c.accent);
+            }
         }
-        ui.spot(q, &format!("{} {}", tr("Piece"), i + 1), Some(12.0), Act::Row(i));
-        let mut a = q.inset(20.0, 0.0);
+        ui.spot(q, &format!("{} {}", tr("Piece"), i + 1), Some(round), Act::Row(i));
+        let mut a = q.inset(if themed { 8.0 } else { 20.0 }, 0.0);
+        let small = if themed { 12.0 } else { 7.0 };
         let face = a.cut_left(70.0).center(70.0, 40.0);
-        ui.p.fill(face, 7.0, c.track);
+        ui.p.fill(face, small, c.track);
         match self.face(i).and_then(|(s, k)| self.near(s, k)) {
-            Some(b) => ui.p.image(b, face, 7.0, 1.0),
+            Some(b) => ui.p.image(b, face, small, 1.0),
             None => ui.p.icon(if self.m.sources[p.source].video().is_some() { g::FILM } else { g::NOTE }, face, 16.0, c.faint),
         }
         a.cut_left(12.0);

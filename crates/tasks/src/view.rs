@@ -9,7 +9,7 @@ use skew_core::{rect, Rect};
 use skew_platform::image::Pixels;
 use skew_platform::procs::{self, Ended, Looker};
 use skew_platform::{stats, util, wins};
-use skew_window::{run, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui, TOP};
+use skew_window::{design, head, run, size, snapshot, App, Button, Cx, How, Item, Kind as Look, Link, Options, Ui};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Sender};
@@ -19,6 +19,14 @@ use windows::core::Result;
 
 const SIZE: (f32, f32) = (860.0, 660.0);
 const ROW: f32 = 36.0;
+/// How high a line is.
+fn row() -> f32 {
+    if design().classic() {
+        ROW
+    } else {
+        design().kit().row_high + 2.0
+    }
+}
 const LIST: &str = "processes";
 const FIND: &str = "find";
 /// How often everything is looked at.
@@ -79,6 +87,8 @@ impl Pace {
         paused
     }
 }
+
+type Shown = (char, &'static str, String, String, Vec<f32>, By);
 
 struct Tasks {
     m: Model,
@@ -156,9 +166,12 @@ impl App for Tasks {
     }
 
     fn draw(&self, ui: &mut Ui<Act>) {
+        if !ui.classic() {
+            return self.themed(ui);
+        }
         let (m, c) = (&self.m, ui.c);
         let mut a = ui.area();
-        let mut top = ui.top(a.cut_top(TOP)).inset(20.0, 0.0);
+        let mut top = ui.top(a.cut_top(head())).inset(20.0, 0.0);
         let title = tr("Task Manager");
         let w = ui.p.measure(title, 15.0, 600) + 24.0;
         ui.text(title, top.cut_left(w), 15.0, 600, c.text);
@@ -191,7 +204,7 @@ impl App for Tasks {
         if m.rows.is_empty() && !m.groups.is_empty() {
             ui.center(tr("Nothing matches"), list, 13.0, 400, c.faint);
         }
-        ui.list(LIST, list, ROW, m.rows.len());
+        ui.list(LIST, list, row(), m.rows.len());
         self.foot(ui, foot);
     }
 
@@ -201,14 +214,15 @@ impl App for Tasks {
         let pick = m.pick(row);
         let on = m.chosen.as_ref() == Some(&pick);
         let q = r.inset(4.0, 1.0);
+        let round = if ui.classic() { 9.0 } else { ui.kit().row };
         if on {
-            ui.p.fill(q, 9.0, c.raised);
+            ui.p.fill(q, round, ui.chosen());
         }
         let [name, cells @ ..] = columns(q);
         match row {
             Row::Group(n) => {
                 let g = &m.groups[n];
-                ui.spot(q, &g.name, Some(9.0), Act::Choose(pick));
+                ui.spot(q, &g.name, Some(round), Act::Choose(pick));
                 let mut a = name;
                 let fold = a.cut_left(20.0);
                 if g.procs.len() > 1 {
@@ -216,7 +230,11 @@ impl App for Tasks {
                     ui.p.icon(if open { g::DOWN } else { g::RIGHT }, fold, 9.0, c.dim);
                     ui.spot(rect(q.x, q.y, fold.right() - q.x + 4.0, q.h), &g.name, None, Act::Toggle(g.key.clone()));
                 }
-                let icon = a.cut_left(20.0).center(20.0, 20.0);
+                if on {
+                    self.tools(ui, &mut a);
+                }
+                let side = if ui.classic() { 20.0 } else { 26.0 };
+                let icon = a.cut_left(side).center(side, side);
                 ui.picture(self.icons.get(&g.path).and_then(|b| b.as_deref()), &g.name, icon);
                 a.cut_left(12.0);
                 let w = ui.p.measure(&g.name, 13.0, 500).min(a.w);
@@ -231,9 +249,12 @@ impl App for Tasks {
             }
             Row::Proc(n, k) => {
                 let (g, p) = (&m.groups[n], &m.groups[n].procs[k]);
-                ui.spot(q, &format!("{} {}", g.name, p.id.pid), Some(9.0), Act::Choose(pick));
+                ui.spot(q, &format!("{} {}", g.name, p.id.pid), Some(round), Act::Choose(pick));
                 let mut a = name;
-                a.cut_left(52.0);
+                a.cut_left(if ui.classic() { 52.0 } else { 58.0 });
+                if on {
+                    self.tools(ui, &mut a);
+                }
                 let w = ui.p.measure(&p.name, 12.5, 400).min(a.w);
                 ui.text(&p.name, a, 12.5, 400, c.dim);
                 a.cut_left(w + 8.0);
@@ -354,29 +375,112 @@ impl App for Tasks {
 }
 
 impl Tasks {
-    /// The whole computer in four readings. A click sorts the list by what is shown there.
-    fn meters(&self, ui: &mut Ui<Act>, r: Rect) {
-        let (m, c, now) = (&self.m, ui.c, &self.m.now);
+    /// The same window in the themes: cards for the readings, and what can be done with a line in the line itself.
+    fn themed(&self, ui: &mut Ui<Act>) {
+        let (m, c, pad) = (&self.m, ui.c, ui.pad());
+        let mut a = ui.area();
+        let mut top = ui.top(a.cut_top(head())).inset(pad, 0.0);
+        ui.name(&mut top, tr("Task Manager"));
+        let kinds = [(tr("All"), None), (tr("Apps"), Some(Kind::App)), (tr("Background"), Some(Kind::Background)), ("Windows", Some(Kind::Windows))];
+        let kinds = kinds.map(|(label, kind)| (label, m.kind == kind, Act::Kind(kind)));
+        let (w, high) = (ui.choice_width(&kinds), ui.kit().button);
+        // In a small window the choice goes below.
+        let fits = top.w > w + 150.0;
+        let find = top.cut_right(if fits { (top.w - w - 10.0).min(210.0) } else { top.w.min(240.0) });
+        ui.field(find.center(find.w, high), FIND, tr("Search by name or number"), Some(g::SEARCH));
+        if fits {
+            top.cut_right(10.0);
+            ui.choice(top.cut_right(w).center(w, high), &kinds);
+        } else {
+            let r = a.cut_top(high + 12.0);
+            ui.choice(rect(r.x + pad, r.y + 6.0, w, high), &kinds);
+        }
+        a.cut_top(if head() > 52.0 { 4.0 } else { 14.0 });
+        let high = if a.h > 420.0 { 132.0 } else { 96.0 };
+        self.cards(ui, a.cut_top(high).inset(pad, 0.0));
+        a.cut_top(6.0);
+        let edge = pad - 4.0;
+        if m.says().is_some() && m.group().is_some() {
+            let foot = a.cut_bottom(80.0);
+            let foot = rect(pad, foot.y + 4.0, foot.w - 2.0 * pad, 64.0);
+            ui.card(foot);
+            self.foot(ui, foot.inset(18.0, 6.0));
+        } else {
+            a.cut_bottom(10.0);
+        }
+        self.headings(ui, a.cut_top(32.0).inset(edge, 0.0));
+        let list = rect(a.x + edge, a.y, a.w - 2.0 * edge, a.h);
+        if m.rows.is_empty() && !m.groups.is_empty() {
+            ui.center(tr("Nothing matches"), list, 13.0, 400, c.faint);
+        }
+        ui.list(LIST, list, row(), m.rows.len());
+    }
+    /// What can be done with the chosen line, at the end of its name.
+    fn tools(&self, ui: &mut Ui<Act>, a: &mut Rect) {
+        // The words below have the same buttons.
+        if ui.classic() || self.m.says().is_some() {
+            return;
+        }
+        let high = ui.kit().row_high - 12.0;
+        if self.m.care() != Care::Never {
+            let label = tr("End task");
+            let w = ui.p.measure(label, 13.0, 600) + 30.0;
+            ui.button(a.cut_right(w).center(w, high), None, label, Look::Main, Act::End);
+            a.cut_right(4.0);
+        }
+        if self.m.group().is_some_and(|g| !g.path.is_empty()) {
+            ui.icon_button(a.cut_right(high).center(high, high), g::FOLDER, tr("Show in folder"), Act::Reveal);
+            a.cut_right(6.0);
+        }
+    }
+    fn cards(&self, ui: &mut Ui<Act>, r: Rect) {
+        let c = ui.c;
+        for (cell, (_, label, value, more, v, by)) in r.columns(4, 12.0).into_iter().zip(self.readings()) {
+            let on = self.m.by == by;
+            ui.card(cell);
+            let mut a = cell.inset(18.0, 14.0);
+            ui.text(label, a.cut_top(18.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+            let mut big = a.cut_top(32.0);
+            // A long number gets smaller before it is cut off.
+            let size = (24.0 * big.w / ui.p.measure(&value, 24.0, 600).max(1.0)).clamp(15.0, 24.0);
+            let w = ui.p.measure(&value, size, 600);
+            ui.text(&value, big, size, 600, c.text);
+            big.cut_left(w + 8.0);
+            if ui.p.measure(&more, 12.0, 400) <= big.w {
+                ui.text(&more, big.offset(0.0, 3.0), 12.0, 400, c.faint);
+            }
+            a.cut_top(4.0);
+            let part = a.w * v.len().saturating_sub(1) as f32 / (History::LEN - 1) as f32;
+            ui.p.chart(rect(a.right() - part, a.y, part, a.h), &v, 1.6, if on { c.accent } else { c.dim }, true);
+            ui.spot(cell, format!("{label}, {value} {more}").trim_end(), Some(ui.kit().card), Act::Sort(by));
+        }
+    }
+    /// A sign, a name, the number, more about it, the graph, and what a click sorts by.
+    fn readings(&self) -> [Shown; 4] {
+        let (m, now) = (&self.m, &self.m.now);
         let net = now.down + now.up;
         let zero = |s: String| if s.is_empty() { format!("{}/s", bytes(0)) } else { s };
         // A quiet line is not blown up to a mountain: a megabit per second is the least a graph shows.
         let lines = m.graphs.net.top(125_000.0);
-        let all: [(char, &str, String, String, &History, f32, By); 4] = [
-            (g::CPU, tr("Processor"), percent(now.cpu), String::new(), &m.graphs.cpu, 1.0, By::Cpu),
+        [
+            (g::CPU, tr("Processor"), percent(now.cpu), String::new(), m.graphs.cpu.of(1.0), By::Cpu),
             (
                 g::MEMORY,
                 tr("Memory"),
                 percent(now.used as f32 / now.total.max(1) as f32),
                 tr("{} of {}").replacen("{}", &bytes(now.used), 1).replacen("{}", &bytes(now.total), 1),
-                &m.graphs.memory,
-                1.0,
+                m.graphs.memory.of(1.0),
                 By::Memory,
             ),
-            (g::DISK, tr("Disk"), percent(now.disk), String::new(), &m.graphs.disk, 1.0, By::Moved),
-            (g::NETWORK, tr("Network"), zero(speed(net)), String::new(), &m.graphs.net, lines, By::Moved),
-        ];
+            (g::DISK, tr("Disk"), percent(now.disk), String::new(), m.graphs.disk.of(1.0), By::Moved),
+            (g::NETWORK, tr("Network"), zero(speed(net)), String::new(), m.graphs.net.of(lines), By::Moved),
+        ]
+    }
+    /// The whole computer in four readings. A click sorts the list by what is shown there.
+    fn meters(&self, ui: &mut Ui<Act>, r: Rect) {
+        let (m, c) = (&self.m, ui.c);
         let cells = r.columns(4, 18.0);
-        for (i, ((glyph, label, value, more, history, most, by), cell)) in all.into_iter().zip(cells).enumerate() {
+        for (i, ((glyph, label, value, more, v, by), cell)) in self.readings().into_iter().zip(cells).enumerate() {
             if i > 0 {
                 ui.p.fill(rect(cell.x - 9.5, r.cy() - 24.0, 1.0, 34.0), 0.5, c.line);
             }
@@ -397,7 +501,6 @@ impl Tasks {
             }
             a.cut_top(4.0);
             // New readings come in at the right, however many there are.
-            let v = history.of(most);
             let part = a.w * v.len().saturating_sub(1) as f32 / (History::LEN - 1) as f32;
             ui.p.fill(rect(a.x, a.bottom() - 1.0, a.w, 1.0), 0.5, c.line);
             ui.p.chart(rect(a.right() - part, a.y + 1.0, part, a.h - 2.0), &v, 1.6, col, on);
@@ -432,7 +535,7 @@ impl Tasks {
         let zero = percent(0.0);
         let texts = [Some(percent(cpu)).filter(|s| *s != zero).unwrap_or_default(), bytes(memory), speed(moved)];
         for ((cell, heat), text) in cells.into_iter().zip(heat).zip(texts) {
-            if heat > 0.04 {
+            if heat > 0.04 && c.design.coloured() {
                 ui.p.fill(rect(cell.x + 12.0, cell.y + 4.0, cell.w - 4.0, cell.h - 8.0), 9.0, c.accent.alpha((heat * 0.7).clamp(0.08, 0.55)));
             }
             ui.right(&text, cell, 12.5, if heat > 0.25 { 600 } else { 400 }, ink);
@@ -651,6 +754,6 @@ pub fn picture(args: &[String]) -> Result<()> {
     } else {
         t.m.act(Act::Choose(Pick::Group(k)));
     }
-    let size = if has("small") { (600.0, 420.0) } else { SIZE };
+    let size = if has("small") { (600.0, 420.0) } else { size(SIZE) };
     skew_platform::image::save_png(args.first().map_or("tasks.png", |s| s.as_str()).as_ref(), &snapshot(&t, size, 2.0, !has("light"), 0.0)?)
 }

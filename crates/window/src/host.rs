@@ -1,5 +1,5 @@
 //! The window itself: its frame, what it shows, and everything that reaches it.
-use crate::ui::{Float, Hit, Out, Spot, Ui};
+use crate::ui::{asked, wear, Float, Hit, Out, Spot, Ui};
 use crate::uia::{self, Ask as Asked, Node, Role};
 use crate::{block, most, App, Button, Drag, How, Id, Item, Key, Mods, Options, Phase, Stage};
 use skew_compose::effect::Effect;
@@ -8,6 +8,7 @@ use skew_compose::parts::{glide, Frame};
 use skew_compose::{Gfx, Layer};
 use skew_core::color::{Color, Palette};
 use skew_core::config::{Config, MotionSpeed, MotionStyle, Skin};
+use skew_core::design::Design;
 use skew_core::edit::{Move, TextBox};
 use skew_core::pixel;
 use skew_core::{i18n, profile, rect, Rect};
@@ -37,7 +38,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryPoint, SetCurrentProcessExplicitAppUserModelID, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{CompositionColorBrush, CompositionEffectSourceParameter, ContainerVisual, InsetClip, SpriteVisual};
+use windows::UI::Composition::{CompositionBorderMode, CompositionColorBrush, CompositionEffectSourceParameter, ContainerVisual, InsetClip, SpriteVisual};
 use windows_numerics::Vector2;
 
 const CLASS: PCWSTR = w!("SkewWindow");
@@ -353,7 +354,13 @@ struct Host<A: App> {
     glass: bool,
     /// What was set when it was last dressed.
     worn: Look,
+    /// All of it, cut to the corners of the theme.
+    root: ContainerVisual,
+    /// What is behind the window, blurred, where Windows does not do that itself.
+    behind: SpriteVisual,
     ground: SpriteVisual,
+    /// The line around the window.
+    rim: Frame,
     base: Plane<A::Act>,
     caret: SpriteVisual,
     lists: HashMap<Id, List<A::Act>>,
@@ -408,6 +415,9 @@ fn look(dark: Option<bool>) -> Look {
     if dark.is_some() && std::env::var_os("SKEW_SKIN").is_some_and(|s| s == "pixel") {
         cfg.look.skin = Skin::Pixel;
     }
+    if let Some(d) = asked().filter(|_| dark.is_some()) {
+        cfg.look.design = d;
+    }
     // A picture in a given look comes in the language that was set before.
     if dark.is_none() {
         i18n::set_language(i18n::resolve(&cfg.general.language, sys.language));
@@ -433,6 +443,7 @@ fn look(dark: Option<bool>) -> Look {
     // Text on a window has to be read for longer than that on the dock, so its glass is denser.
     // Pictures have no wallpaper to go by.
     let other = if drawn { skew_core::color::rgb(0x7aa2f7) } else { skew_core::color::PLAIN };
+    wear(cfg.look.design);
     let c = cfg.look.palette(dark, accent.unwrap_or(other), 0.2);
     Look { c, motion, glass: sys.transparency && !cfg.look.solid(), size: cfg.general.size.factor(), font: cfg.look.font, language: i18n::tag(), dark_icons: cfg.look.dark_icons }
 }
@@ -539,7 +550,9 @@ impl<A: App> Host<A> {
         self.paint.push(Paint::All);
     }
     fn corners(&self) {
-        let how = if self.c.skin == Skin::Pixel || self.before.is_some() { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+        // The corners of the themes are rounder than those of Windows, so they cut their own.
+        let own = self.c.skin == Skin::Pixel || !self.c.design.classic();
+        let how = if own || self.before.is_some() { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
         let _ = unsafe { DwmSetWindowAttribute(hwnd(self.window), DWMWA_WINDOW_CORNER_PREFERENCE, &how.0 as *const _ as _, 4) };
     }
 
@@ -553,16 +566,37 @@ impl<A: App> Host<A> {
         (self.c, self.motion, self.glass) = (l.c, l.motion, l.glass);
         self.worn = l.clone();
         self.scale = unsafe { GetDpiForWindow(hwnd(self.window)) } as f32 / 96.0 * l.size;
+        self.measure();
         let set = |k: DWMWINDOWATTRIBUTE, v: i32| unsafe { DwmSetWindowAttribute(hwnd(self.window), k, &v as *const _ as _, 4) };
         let _ = set(DWMWA_USE_IMMERSIVE_DARK_MODE, self.c.dark as i32);
         self.corners();
+        let own = !self.c.design.classic();
         // Windows blurs what is behind, puts the shadow around it, and does neither for a window nobody looks at.
-        let kind = if self.glass { DWMSBT_TRANSIENTWINDOW } else { DWMSBT_NONE };
+        // Its blur knows nothing of the corners of the themes, which take the one for brushes.
+        let kind = if self.glass && !own { DWMSBT_TRANSIENTWINDOW } else { DWMSBT_NONE };
         self.glass &= set(DWMWA_SYSTEMBACKDROP_TYPE, kind.0).is_ok();
+        let _ = set(DWMWA_USE_HOSTBACKDROPBRUSH, (self.glass && own) as i32);
+        let _ = set(DWMWA_BORDER_COLOR, if own { DWMWA_COLOR_NONE } else { DWMWA_COLOR_DEFAULT } as i32);
+        let side = if own { 0 } else { -1 };
+        // Windows would draw a line along the whole upper edge, past the round corners, and a shadow with square ones.
+        let _ = set(DWMWA_NCRENDERING_POLICY, if own { DWMNCRP_DISABLED.0 } else { DWMNCRP_USEWINDOWSTYLE.0 });
+        let _ = unsafe { DwmExtendFrameIntoClientArea(hwnd(self.window), &MARGINS { cxLeftWidth: side, cxRightWidth: side, cyTopHeight: side, cyBottomHeight: side }) };
+        if self.glass && own {
+            self.behind.SetBrush(&self.gfx.compositor.CreateHostBackdropBrush()?)?;
+        }
+        self.behind.SetIsVisible(self.glass && own)?;
+        // Without a shadow a white window needs a line that can be seen on white.
+        let rim = if self.c.design == Design::Daylight { Color::BLACK.alpha(0.14) } else { self.c.rim };
+        self.rim.color(&self.gfx, rim)?;
         // With "Show accent color on title bars" Windows paints a strip in that colour where its own caption would be,
         // under what we draw. The documentation names this value only for borders; scripts/top-test.ps1 shows that it works here.
         let _ = set(DWMWA_CAPTION_COLOR, DWMWA_COLOR_NONE as i32);
-        let ground = if self.glass { self.c.tint.0 } else { self.c.solid };
+        let ground = match self.glass {
+            // Text on a window is read for longer than that on a panel, so its glass is denser.
+            true if own => self.c.tint.1.alpha(self.c.tint.1.a.max(0.74)),
+            true => self.c.tint.0,
+            false => self.c.solid,
+        };
         if self.c.skin == Skin::Pixel {
             let k = (pixel::CELL * self.scale).round().max(1.0);
             self.ground.SetBrush(&tiles(&self.gfx, &pixel::ground(&self.c), pixel::TILE, k)?)?;
@@ -589,7 +623,21 @@ impl<A: App> Host<A> {
         let mut r = RECT::default();
         if unsafe { GetClientRect(hwnd(self.window), &mut r) }.is_ok() && r.right > 0 && r.bottom > 0 {
             self.size = (r.right as f32 / self.scale, r.bottom as f32 / self.scale);
+            let _ = self.round_off(r.right as f32, r.bottom as f32);
         }
+    }
+    /// Cut the window to the corners of the theme, unless it fills the screen.
+    fn round_off(&self, w: f32, h: f32) -> Result<()> {
+        let fills = self.before.is_some() || unsafe { IsZoomed(hwnd(self.window)) }.as_bool();
+        if self.c.design.classic() || fills {
+            self.root.SetClip(None)?;
+            return self.rim.hide(Duration::ZERO);
+        }
+        let q = self.c.design.kit().window * self.scale;
+        let v = Vector2 { X: q, Y: q };
+        self.root.SetBorderMode(CompositionBorderMode::Soft)?;
+        self.root.SetClip(&self.gfx.compositor.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, v, v, v, v)?)?;
+        self.rim.go(rect(0.0, 0.0, w, h), q, None, Duration::ZERO)
     }
     /// Paint what has changed.
     fn settle(&mut self) {
@@ -607,6 +655,7 @@ impl<A: App> Host<A> {
             let (w, h) = self.size;
             let whole = Vector2 { X: (w * k).ceil(), Y: (h * k).ceil() };
             self.ground.SetSize(whole)?;
+            self.behind.SetSize(whole)?;
             self.base.place(rect(0.0, 0.0, whole.X, whole.Y))?;
             let mut out = Out::default();
             let (app, c, active, fields, field) = (&self.app, self.c, self.active, &self.fields, self.field);
@@ -691,7 +740,7 @@ impl<A: App> Host<A> {
                 p.all.SetSize(size)?;
                 let r = if square { 0.0 } else { radius * k };
                 let r = Vector2 { X: r, Y: r };
-                p.all.SetBorderMode(windows::UI::Composition::CompositionBorderMode::Soft)?;
+                p.all.SetBorderMode(CompositionBorderMode::Soft)?;
                 p.all.SetClip(&self.gfx.compositor.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, r, r, r, r)?)?;
             }
             if let (Some(f), Some(to)) = (&mut l.float, float) {
@@ -1059,8 +1108,9 @@ impl<A: App> Host<A> {
         let (items, chosen) = (&m.items, m.chosen);
         m.plane.layer.paint(m.r.w, m.r.h, k, |p| {
             let whole = p.area();
-            p.fill(whole, 12.0, c.solid);
-            p.stroke(whole, 12.0, 1.0, c.line);
+            let round = if c.design.classic() { 12.0 } else { c.design.kit().row + 6.0 };
+            p.fill(whole, round, c.solid);
+            p.stroke(whole, round, 1.0, c.line);
             let mut ui = Ui { p, c, active: true, most: false, fields, field: None, out: &mut out };
             let mut a = whole.inset(6.0, 6.0);
             for (i, item) in items.iter().enumerate() {
@@ -1070,7 +1120,7 @@ impl<A: App> Host<A> {
                     Item::Act { glyph, label, hint, act } => {
                         let r = a.cut_top(MENU_ROW);
                         if chosen == Some(i) {
-                            ui.p.fill(r, 10.0, c.track);
+                            ui.p.fill(r, if ui.classic() { 10.0 } else { round - 6.0 }, if ui.classic() { c.track } else { ui.chosen() });
                         }
                         if let Some(g) = glyph {
                             ui.p.icon(*g, rect(r.x + 8.0, r.y, 20.0, r.h), 14.0, c.dim);
@@ -1495,8 +1545,9 @@ impl<A: App> Host<A> {
 
 fn draw_sheet<A: App>(app: &A, ui: &mut Ui<A::Act>) {
     let r = ui.area();
-    ui.p.fill(r, 16.0, ui.c.solid);
-    ui.p.stroke(r, 16.0, 1.0, ui.c.line);
+    let round = if ui.classic() { 16.0 } else { ui.kit().panel };
+    ui.p.fill(r, round, ui.c.solid);
+    ui.p.stroke(r, round, 1.0, ui.c.line);
     app.draw_sheet(r, ui);
 }
 fn mods() -> Mods {
@@ -1774,6 +1825,7 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         };
         RegisterClassExW(&class);
         let l = look(None);
+        let o = Options { size: crate::size(o.size), ..o };
         // Without a menu of the system Windows draws no buttons of its own, and snapping still works.
         let style = WS_OVERLAPPED | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
         let guess = GetDpiForSystem() as f32 / 96.0 * l.size;
@@ -1802,11 +1854,15 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
         let ground = gfx.compositor.CreateSpriteVisual()?;
         let base = Plane::new(&gfx, &l.c)?;
         let caret = gfx.compositor.CreateSpriteVisual()?;
+        let behind = gfx.compositor.CreateSpriteVisual()?;
+        root.Children()?.InsertAtTop(&behind)?;
         root.Children()?.InsertAtTop(&ground)?;
         root.Children()?.InsertAtTop(&base.holder)?;
         root.Children()?.InsertAtTop(&caret)?;
         let ring = Frame::new(&gfx, (8000.0, 8000.0), (2.0 * k).round(), l.c.accent)?;
         root.Children()?.InsertAtTop(&ring.visual)?;
+        let rim = Frame::new(&gfx, (8000.0, 8000.0), k.round().max(1.0), l.c.rim)?;
+        root.Children()?.InsertAtTop(&rim.visual)?;
         let (tx, rx) = channel();
         let window = util::id(h);
         let link = Link { tx, window, woken: Default::default(), waiting: Default::default() };
@@ -1821,7 +1877,10 @@ pub fn run<A: App>(o: Options, make: impl FnOnce(Link<A::Msg>) -> A) -> Result<(
             motion: l.motion,
             glass: l.glass,
             worn: l.clone(),
+            root,
+            behind,
             ground,
+            rim,
             base,
             caret,
             lists: HashMap::new(),
@@ -1920,7 +1979,7 @@ pub fn snapshot<A: App>(app: &A, size: (f32, f32), scale: f32, dark: bool, scrol
             p.unclip();
         }
         if let Some((w, h)) = app.sheet() {
-            p.fill(whole, 0.0, Color::BLACK.alpha(if dark { 0.45 } else { 0.25 }));
+            p.fill(whole, 0.0, Color::BLACK.alpha(if c.dark { 0.45 } else { 0.25 }));
             p.inner(rect(((whole.w - w) / 2.0).round(), ((whole.h - h) * 0.4).round(), w, h), |p| {
                 draw_sheet(app, &mut Ui { p, c, active: true, most: false, fields: &fields, field: None, out: &mut Out::default() });
             });
