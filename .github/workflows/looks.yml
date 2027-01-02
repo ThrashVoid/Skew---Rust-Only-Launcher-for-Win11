@@ -1,0 +1,39 @@
+# Draws the views listed in scripts/looks.txt, without waiting for everything else that ci does.
+name: looks
+on:
+  push:
+    branches: ["claude/project-thread-5yz2ui"]
+    paths: [scripts/looks.txt, .github/workflows/looks.yml]
+permissions:
+  contents: read
+concurrency:
+  group: looks-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  draw:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install --no-self-update
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: looks-${{ github.sha }}
+          restore-keys: looks-
+      - run: cargo test --profile fast --locked -p skew-compose --lib faces
+      - run: cargo build --profile fast --locked -p skew-shell --bin skew
+      - name: Draw
+        shell: pwsh
+        run: |
+          mkdir views | Out-Null
+          foreach ($l in Get-Content scripts\looks.txt) {
+            if (-not $l.Trim() -or $l[0] -eq "#") { continue }
+            $name, $view, $how = $l.Trim() -split "\s+"
+            .\target\fast\skew.exe --render $view "views\$name.png" @how 2>&1 | Write-Host
+          }
+      - run: .\scripts\show-pictures.ps1 views
+        if: always()
+        shell: pwsh
