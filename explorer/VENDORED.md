@@ -22,6 +22,9 @@ What Skew changes is in this folder's git history: the first commit is the untou
 - Its name is Skew Files on screen and `skewfiles` for files, settings, pipes and the registry. The icons are Skew's own
   (`scripts/explorer-marks.py`).
 - Colour, theme and language are Skew's (`crates/rf-app/src/skew.rs`), corners are rounder (`crates/rf-ui/src/tokens.rs`).
+- Skew's five themes: `crates/skew-table` takes the colours and measures out of `../crates/shapes`, and the letters out of
+  `../crates/compose/fonts`, and `crates/rf-app/src/design.rs` puts them over the explorer's own. Classic leaves everything as it was.
+  The thin icons (`crates/rf-ui/assets/signs`, Phosphor) are made by `scripts/explorer-signs.py`.
 - It registers nothing with Windows. Folders come to it through `skew.exe --files`, as long as Skew runs and the switch is on.
 - It keeps no index of all file names and does not stay in the background unless someone turns that on.
 

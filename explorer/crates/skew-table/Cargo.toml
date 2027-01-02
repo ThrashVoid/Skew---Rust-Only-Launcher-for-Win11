@@ -1,0 +1,10 @@
+[package]
+name = "skew-table"
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+description = "The table of Skew's themes, its colours and its typefaces, as the rest of Skew has them"
+
+[dependencies]
+serde.workspace = true

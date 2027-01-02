@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use gpui::App;
 
+use crate::design::{self, Design};
 use crate::i18n::Lang;
 use crate::settings::{Settings, SettingsExt as _, ThemePref};
 
@@ -32,6 +33,7 @@ pub fn data_dir() -> PathBuf {
 struct Look {
     accent: Option<u32>,
     theme: u8,
+    design: Design,
     language: String,
 }
 
@@ -59,6 +61,7 @@ fn look(data: &Path) -> Look {
             "dark" => 2,
             _ => 0,
         },
+        design: design::named(&get("look", "design"), &get("look", "skin")),
         language: get("general", "language"),
     }
 }
@@ -69,19 +72,23 @@ pub fn read() -> bool {
     let accent = l.accent.unwrap_or(WINDOWS);
     let mut changed = ACCENT.swap(accent, Ordering::Relaxed) != accent;
     changed |= THEME.swap(l.theme, Ordering::Relaxed) != l.theme;
+    changed |= design::set_theme(l.design, l.accent.or_else(|| rf_win::accent::system_palette().map(|p| p.base())).unwrap_or(PLAIN));
     let mut language = LANGUAGE.write();
     changed |= *language != l.language;
     *language = l.language;
     changed
 }
 
-/// The colour for `rf_win::accent::set_override`: the explorer's own where one is chosen, else Skew's. `None` is Windows' own.
+/// The colour for `rf_win::accent::set_override`: the explorer's own where one is chosen, else that of Skew's theme, else Skew's.
+/// `None` is Windows' own.
 pub fn accent(own: &str) -> Option<u32> {
-    rf_win::accent::parse_hex(own).or_else(|| Some(ACCENT.load(Ordering::Relaxed)).filter(|&c| c != WINDOWS))
+    rf_win::accent::parse_hex(own).or_else(design::colour).or_else(|| Some(ACCENT.load(Ordering::Relaxed)).filter(|&c| c != WINDOWS))
 }
 
 pub fn theme(own: ThemePref) -> ThemePref {
     match (own, THEME.load(Ordering::Relaxed)) {
+        // (Graphite and Clear are always dark, Daylight is always light)
+        (ThemePref::System, _) if let Some(dark) = design::now().dark() => if dark { ThemePref::Dark } else { ThemePref::Light },
         (ThemePref::System, 1) => ThemePref::Light,
         (ThemePref::System, 2) => ThemePref::Dark,
         _ => own,
@@ -269,14 +276,16 @@ mod tests {
         assert_eq!(look(&data), Look { accent: Some(PLAIN), ..Look::default() }, "no Skew");
         put("accent", "#7aa2f7\n");
         put("profiles/main/config.toml", "[general]\nlanguage = \"de\"\n[look]\ntheme = \"dark\"\naccent = \"\"\n");
-        assert_eq!(look(&data), Look { accent: Some(0x7AA2F7), theme: 2, language: "de".into() }, "the wallpaper's colour");
+        assert_eq!(look(&data), Look { accent: Some(0x7AA2F7), theme: 2, language: "de".into(), ..Look::default() }, "the wallpaper's colour");
         put("profiles/work/config.toml", "[look]\naccent = \"windows\"\n");
         put("profile.txt", "work");
         assert_eq!(look(&data), Look::default(), "another profile, Windows' colour");
         put("profile.txt", "../main");
         assert_eq!(look(&data).language, "de", "nothing leads out of the profiles");
         put("profiles/main/config.toml", "[look]\naccent = \"#112233\"\n");
-        assert_eq!(look(&data).accent, Some(0x112233));
+        assert_eq!((look(&data).accent, look(&data).design), (Some(0x112233), Design::Graphite));
+        put("profiles/main/config.toml", "[look]\ndesign = \"cove\"\n");
+        assert_eq!(look(&data).design, Design::Cove);
         std::fs::remove_dir_all(&data).unwrap();
     }
 }

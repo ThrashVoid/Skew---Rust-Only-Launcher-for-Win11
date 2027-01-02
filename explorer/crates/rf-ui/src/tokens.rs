@@ -14,20 +14,33 @@ pub mod radius {
         SHARE.store(percent, Ordering::Relaxed);
     }
 
-    fn of(full: f32) -> Pixels {
+    /// The corners of the theme, small, medium and large. 0: the classic ones.
+    static THEME: [AtomicU8; 3] = [const { AtomicU8::new(0) }; 3];
+
+    pub fn set_theme(sizes: Option<[u8; 3]>) {
+        for (is, to) in THEME.iter().zip(sizes.unwrap_or_default()) {
+            is.store(to, Ordering::Relaxed);
+        }
+    }
+
+    fn of(size: usize, classic: f32) -> Pixels {
+        let full = match THEME[size].load(Ordering::Relaxed) {
+            0 => classic,
+            own => f32::from(own),
+        };
         px(full * f32::from(SHARE.load(Ordering::Relaxed)) / 100.)
     }
 
     pub fn small() -> Pixels {
-        of(10.)
+        of(0, 10.)
     }
 
     pub fn medium() -> Pixels {
-        of(14.)
+        of(1, 14.)
     }
 
     pub fn large() -> Pixels {
-        of(18.)
+        of(2, 18.)
     }
 
     pub const PILL: Pixels = px(9999.);
@@ -293,11 +306,22 @@ pub mod typography {
         pub line_height: DefiniteLength,
     }
 
+    /// The typeface of titles, where the theme has one of its own for them.
+    static HEADLINE: std::sync::RwLock<Option<&'static str>> = std::sync::RwLock::new(None);
+
+    pub fn set_headline(family: Option<&'static str>) {
+        *HEADLINE.write().unwrap_or_else(|e| e.into_inner()) = family;
+    }
+
     impl Text {
         /// Inherit the chosen family, including a theme's override.
         #[inline]
         pub fn apply<T: Styled>(self, element: T) -> T {
-            element.text_size(self.size).font_weight(self.weight).line_height(self.line_height)
+            let element = element.text_size(self.size).font_weight(self.weight).line_height(self.line_height);
+            match *HEADLINE.read().unwrap_or_else(|e| e.into_inner()) {
+                Some(family) if self.size == TITLE.size => element.font_family(family),
+                _ => element,
+            }
         }
     }
 

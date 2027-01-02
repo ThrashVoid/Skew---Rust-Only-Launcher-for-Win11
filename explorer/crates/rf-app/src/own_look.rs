@@ -126,6 +126,9 @@ fn look_preview(p: &Palette, _: crate::settings_cards::View, i: usize) -> AnyEle
         _ => 0xEDEDED,
     })
     .into();
+    if look.theme == ThemePref::System && let Some(ground) = crate::design::solid(p.dark) {
+        back = ground;
+    }
     if let Some(tint) = look.tint {
         back = back.blend(Hsla::from(rgb(tint)).opacity(0.25));
     }
@@ -136,7 +139,7 @@ fn look_preview(p: &Palette, _: crate::settings_cards::View, i: usize) -> AnyEle
     let top = if look.accent_top { p.accent.opacity(0.55) } else { ink.opacity(0.14) };
     let r = px(7. * look.corners.scale());
     let folder: Hsla = match look.folders {
-        None => rgb(0xF7C64B).into(),
+        None => rgb(crate::design::folders().unwrap_or(0xF7C64B)).into(),
         Some(FOLDERS_FOLLOW_ACCENT) => p.accent,
         Some(c) => rgb(c).into(),
     };
@@ -241,7 +244,7 @@ static FOLDERS: AtomicU32 = AtomicU32::new(PLAIN);
 /// Takes the folder colour over from the settings; whether the pictures made so far are out of date.
 pub(crate) fn take_folder_colour(s: &Settings) -> bool {
     let colour = match s.folder_color {
-        None => PLAIN,
+        None => crate::design::folders().unwrap_or(PLAIN),
         Some(FOLDERS_FOLLOW_ACCENT) => crate::theme::accent_base(),
         Some(c) => c & 0xFF_FFFF,
     };

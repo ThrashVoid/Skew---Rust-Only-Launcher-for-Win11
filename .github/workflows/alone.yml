@@ -52,7 +52,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: skewfiles.exe
-          key: skewfiles-${{ hashFiles('explorer/**') }}
+          key: skewfiles-${{ hashFiles('explorer/**', 'crates/shapes/src/**', 'crates/compose/fonts/**') }}
           fail-on-cache-miss: true
       - run: Move-Item skewfiles.exe bin
         shell: pwsh

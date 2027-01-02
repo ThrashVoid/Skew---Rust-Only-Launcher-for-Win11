@@ -139,6 +139,11 @@ Check "--quit ends it, and says so" ($q.ExitCode -eq 0 -and (Ours).Count -eq 0)
 
 # Sending files listens on the network only once it is switched on; folders take the chosen colour; Settings opens.
 function Ports { @(Ours | ForEach-Object { Get-NetUDPEndpoint -OwningProcess $_.Id -ErrorAction SilentlyContinue; Get-NetTCPConnection -OwningProcess $_.Id -State Listen -ErrorAction SilentlyContinue }) }
+# (Classic has Windows' yellow folders)
+$env:SKEW_HOME = Join-Path ([IO.Path]::GetTempPath()) "skew-explorer-test-home"
+New-Item -ItemType Directory -Force "$env:SKEW_HOME\profiles\main" | Out-Null
+function Theme($t) { Set-Content "$env:SKEW_HOME\profiles\main\config.toml" "[general]`nwelcomed = true`nupdates = false`n[look]`ndesign = `"$t`"" }
+Theme "classic"
 Start-Process $Exe "`"$dir`""; $null = Wait 15 { (OurTitles).Count -gt 0 }; Start-Sleep 6
 Check "nothing listens on the network by itself" ((Ports).Count -eq 0); Shot "8-folders"
 & $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }
@@ -157,6 +162,24 @@ function Yellow($file) {
 }
 $was, $now = (Yellow "8-folders"), (Yellow "8-folders-blue"); Say "      yellow: $was, then $now"
 Check "folders take the chosen colour" ($was -gt 10 -and $now -lt $was / 3)
+& $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }
+[IO.File]::WriteAllLines($toml, [string[]]$had)
+
+Say "Skew's themes, changed while a window is open"
+Theme "classic"; Start-Process $Exe "`"$dir`""; $null = Wait 15 { (OurTitles).Count -gt 0 }; Start-Sleep 5; Shot "t-classic"
+# How much of the picture has this colour, in per cent, give or take 3 steps.
+function Ground($file, $r, $g, $b) {
+  $p = [Drawing.Bitmap]::FromFile("$Out\$file.png"); $n = 0; $all = 0
+  for ($y = 0; $y -lt $p.Height; $y += 4) { for ($x = 0; $x -lt $p.Width; $x += 4) { $c = $p.GetPixel($x, $y); $all++; if ([Math]::Abs($c.R - $r) -le 3 -and [Math]::Abs($c.G - $g) -le 3 -and [Math]::Abs($c.B - $b) -le 3) { $n++ } } }
+  $p.Dispose(); [int](100 * $n / $all)
+}
+foreach ($t in "graphite", "clear", "daylight", "cove") { Theme $t; Start-Sleep 4; Shot "t-$t" }
+$dark, $light = (Ground "t-graphite" 12 12 13), (Ground "t-daylight" 255 255 255)
+Say "      ground: Graphite $dark %, Daylight $light %, before $(Ground "t-classic" 12 12 13) and $(Ground "t-classic" 255 255 255) %"
+Check "an open window takes Skew's theme" ($dark -gt 15 -and $light -gt 15)
+Say "      $([int]((Ours | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB of its own after five themes"
+& $Exe --quit | Out-Null; $null = Wait 10 { (Ours).Count -eq 0 }; Remove-Item "$env:SKEW_HOME\profiles\main\config.toml"
+[IO.File]::WriteAllLines($toml, [string[]](@("ferry_enabled = true") + $had))
 foreach ($page in "appearance/theme", "files/view", "addons/ferry") {
   Start-Process $Exe "--settings=$page"; Start-Sleep 4; Shot "9-$($page -replace '\W', '-')"
   Check "Settings opens at $page" ((OurTitles) -match "Settings")

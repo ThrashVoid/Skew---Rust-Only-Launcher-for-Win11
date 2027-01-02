@@ -6529,7 +6529,7 @@ dependencies = [
 
 [[package]]
 name = "rf-app"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -6567,6 +6567,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "skew-table",
  "syntect",
  "toml 0.9.12+spec-1.1.0",
  "ttf-parser",
@@ -6581,7 +6582,7 @@ dependencies = [
 
 [[package]]
 name = "rf-archive"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "bzip2",
@@ -6606,7 +6607,7 @@ dependencies = [
 
 [[package]]
 name = "rf-convert"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "calamine",
@@ -6632,7 +6633,7 @@ dependencies = [
 
 [[package]]
 name = "rf-core"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chardetng",
@@ -6652,7 +6653,7 @@ dependencies = [
 
 [[package]]
 name = "rf-dialog"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6663,7 +6664,7 @@ dependencies = [
 
 [[package]]
 name = "rf-elevate"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "embed-resource",
  "rayon",
@@ -6672,7 +6673,7 @@ dependencies = [
 
 [[package]]
 name = "rf-glass"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "log",
@@ -6683,7 +6684,7 @@ dependencies = [
 
 [[package]]
 name = "rf-i18n"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "log",
@@ -6696,7 +6697,7 @@ dependencies = [
 
 [[package]]
 name = "rf-jxl"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "image",
  "jxl-image-rs-integration",
@@ -6706,7 +6707,7 @@ dependencies = [
 
 [[package]]
 name = "rf-linux"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6735,7 +6736,7 @@ dependencies = [
 
 [[package]]
 name = "rf-nearby"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6755,7 +6756,7 @@ dependencies = [
 
 [[package]]
 name = "rf-player"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "fast_image_resize",
@@ -6772,7 +6773,7 @@ dependencies = [
 
 [[package]]
 name = "rf-settings"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "dirs",
  "gpui",
@@ -6789,7 +6790,7 @@ dependencies = [
 
 [[package]]
 name = "rf-shellguard"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "embed-resource",
  "windows",
@@ -6797,11 +6798,11 @@ dependencies = [
 
 [[package]]
 name = "rf-startup"
-version = "0.1.5"
+version = "1.0.0"
 
 [[package]]
 name = "rf-ui"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "data-url",
  "gpui",
@@ -6812,7 +6813,7 @@ dependencies = [
 
 [[package]]
 name = "rf-win"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -7072,7 +7073,7 @@ dependencies = [
 
 [[package]]
 name = "rustdecoder"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -7577,6 +7578,13 @@ name = "siphasher"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
+
+[[package]]
+name = "skew-table"
+version = "1.0.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "skrifa"
