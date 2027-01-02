@@ -428,6 +428,17 @@ mod tests {
         assert_eq!(m.act(Act::Remove), Do::Remove(vec![("a".into(), "A".into())]));
     }
     #[test]
+    fn one_kind_of_changes_stands_without_a_headline() {
+        let mut m = fresh();
+        m.act(Act::Go(Page::Undo));
+        m.act(Act::Only(Some(Group::Privacy)));
+        assert_eq!(m.page(), Page::Changes);
+        assert!(m.lines().iter().all(|l| matches!(l, Line::Tweak(t) if t.group == Group::Privacy)) && !m.lines().is_empty());
+        assert!(m.looked.and_then(find).is_some_and(|t| t.group == Group::Privacy), "the side tells about one of them");
+        m.act(Act::Only(None));
+        assert!(matches!(m.lines()[0], Line::Head(_)));
+    }
+    #[test]
     fn undoing_all_takes_back_only_what_skew_did() {
         let mut m = fresh();
         assert_eq!(m.act(Act::BackAll), Do::Nothing);
